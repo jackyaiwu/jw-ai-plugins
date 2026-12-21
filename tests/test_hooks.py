@@ -375,6 +375,91 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertEqual(len(after_hooks["hooks"]["SessionStart"]), 1)
                 self.assertNotIn("PreToolUse", after_hooks["hooks"])
 
+    def test_practical_field_improvements_excluding_outline_org_layout(self) -> None:
+        # Verify improvements #1, #2, #3, #5, #6, #7 across all 20 targets while keeping #4 untouched.
+        for host in HOSTS:
+            solo_dir = REPO_ROOT / f"gzdc-sdlc-{host}"
+            solo_rules = (solo_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertLess(len(solo_rules.encode("utf-8")), 4500, f"{solo_dir} AGENTS.md should stay under 1 page")
+            for team_token in ("@Tech-Lead", "@Developer", "@Ops", "@QA", "👉 交接", "飞书", ".role."):
+                self.assertNotIn(team_token, solo_rules, f"{solo_dir} AGENTS.md leaked team directive: {team_token}")
+
+            tl_rules = (REPO_ROOT / f"gzdc-sdlc-TechLead-{host}" / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("👉 交接", tl_rules)
+
+            init_md = (solo_dir / "skills" / "gzdc-sdlc-init" / "SKILL.md").read_text(encoding="utf-8")
+            sprint_tpl = (solo_dir / "skills" / "gzdc-sdlc-init" / "resources" / "sprint.md.tpl").read_text(encoding="utf-8")
+            backlog_tpl = (solo_dir / "skills" / "gzdc-sdlc-init" / "resources" / "backlog.md.tpl").read_text(encoding="utf-8")
+            outline_ref_tpl = (
+                solo_dir / "skills" / "gzdc-sdlc-init" / "resources" / "scrum_outline_ref.md.tpl"
+            ).read_text(encoding="utf-8")
+            scrum_md = (solo_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md").read_text(encoding="utf-8")
+            migrate_md = (solo_dir / "skills" / "gzdc-sdlc-migrate-outline" / "SKILL.md").read_text(encoding="utf-8")
+            design_md = (solo_dir / "skills" / "gzdc-sdlc-design" / "SKILL.md").read_text(encoding="utf-8")
+            infra_md = (solo_dir / "skills" / "gzdc-sdlc-infra" / "SKILL.md").read_text(encoding="utf-8")
+            qa_md = (solo_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
+            auditor_path = (
+                solo_dir / "agents" / "gzdc-deliverable-auditor.toml"
+                if host == "codex"
+                else solo_dir / "agents" / "gzdc-deliverable-auditor.md"
+            )
+            auditor_text = auditor_path.read_text(encoding="utf-8")
+
+            # #1: Prototype & architecture confirmation first for greenfield / major redesign
+            self.assertIn("原型与架构确认", init_md)
+            self.assertIn("原型与架构确认", sprint_tpl)
+            self.assertIn("原型与架构确认", scrum_md)
+
+            # #2: Unescaped pipe guard & 300-char external link rule
+            self.assertIn("未转义竖线 `|`", sprint_tpl)
+            self.assertIn("未转义竖线 `|`", backlog_tpl)
+            self.assertIn("未转义竖线 `|`", scrum_md)
+            self.assertIn("未转义竖线 `|`", migrate_md)
+            self.assertIn("未转义竖线 `|`", auditor_text)
+            self.assertIn("300 字", scrum_md)
+            self.assertIn("300 字", auditor_text)
+
+            # #3: Frozen baseline snapshot & screenshot alternative
+            self.assertIn("设计快照", design_md)
+            self.assertIn("真实构建后的页面截图", design_md)
+            self.assertIn("设计快照", auditor_text)
+            self.assertIn("真实构建后的页面截图", auditor_text)
+
+            # Keep generic open-source `迭代管理` layout untouched
+            self.assertIn("`迭代管理`", outline_ref_tpl)
+            self.assertIn("`迭代管理`", init_md)
+
+            # #5: On-demand dockerfiles/ & auditor dev-check vs release-check modes
+            self.assertIn("仅启用容器部署时才按需创建", init_md)
+            self.assertIn("仅启用容器部署时创建", infra_md)
+            self.assertIn("dev-check", auditor_text)
+            self.assertIn("release-check", auditor_text)
+
+            # #6: Git disabled risk warning & re-enable guide
+            self.assertIn("无法按任务回滚", init_md)
+            self.assertIn("一键补开 Git", init_md)
+            self.assertIn("无法按任务回滚", qa_md)
+
+        # Runtime check for #6 in session-context.py
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_sdlc_repo(Path(tmp), manifest={"currentVersion": "0.1.0"})
+            msg_uninit = run_hook(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])[
+                "injectSteps"
+            ][0]["systemMessage"]["systemMessage"]
+            self.assertIn("无法按任务回滚", msg_uninit)
+            self.assertIn("git diff", msg_uninit)
+
+            (root / "_sdlc" / "manifest.json").write_text(
+                json.dumps({"currentVersion": "0.1.0", "git": {"enabled": False, "devBranch": "", "worktreeRoot": ""}}),
+                encoding="utf-8",
+            )
+            msg_disabled = run_hook(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])[
+                "injectSteps"
+            ][0]["systemMessage"]["systemMessage"]
+            self.assertIn("git diff", msg_disabled)
+            self.assertIn("gzdc-sdlc-init", msg_disabled)
+
+
 
 class TestSessionContextHook(unittest.TestCase):
     def test_non_sdlc_repo_stays_standby_across_all_4_hosts(self) -> None:

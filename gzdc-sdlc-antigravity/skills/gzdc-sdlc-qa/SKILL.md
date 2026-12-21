@@ -25,7 +25,7 @@ description: >-
    - **当 `git.enabled: true`**：
      - **跨机器防卡旧分支三步同步（`@QA` 必做）**：若有远端 `origin`，依次执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>`（获取最新真实活跃版本 `{x.y.z}`，并顺手 `git branch -d` 清理已合入 `<devBranch>` 的历史旧版本分支）→ `git checkout "{x.y.z}" && git pull origin "{x.y.z}"`（首次检出用 `git checkout -b "{x.y.z}" --track "origin/{x.y.z}"`），确保处于最新待测提交（严禁创建 `.WorkTree` 或执行归档合流）。
      - 若 `manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 先完成初始化。
-   - **当 `git.enabled: false`**（仅单机 `solo` 模式）：跳过 Git 命令，直接核查本地工作区。
+   - **当 `git.enabled: false`**（仅单机 `solo` 模式）：跳过 Git 命令，直接核查本地工作区。**降级说明**：无 `git diff` 可用，须按活跃 `sprint{x.y.z}` 各任务第 8 列「实施详情」声明的改动模块与文件逐项全量核对，并向用户提示存在漏看增量改动和无法按任务回滚的风险（可随时按 `gzdc-sdlc-init` 指引补开本机 `git init`）。
 2. 读取 `_sdlc/README.md` 与当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或经 `_sdlc/scrum/_ref.md` 通过 `outline` MCP 读取），明确当前目标环境：
    - **场景 A：`local` / `dev` / `test` / `uat`（所有非生产环境统一逻辑）** —— 若存在状态为 `🔵 待验收` 的任务（含重提复测的原 `❌ 未通过` 任务与 `🐛 缺陷` 修复单），锁定第 2 列「类型」、第 8 列「实施详情」及 `_sdlc/design/<subproject>/` HTML 原型执行完整审查与实测；若全部任务此前已在前置非生产环境标为 `✅ 通过`、本次为晋级到更高非生产环境（如从 `dev` 晋级至 `uat`），则对该批次任务与核心主链路执行回归与 Smoke Test 确认保持 `✅ 通过`；
    - **场景 B：`prd`（生产环境无损只读 Smoke Test）** —— 针对刚发布至生产的已 `✅ 通过` 任务集合与核心主链路执行严格无损只读的冒烟验证。

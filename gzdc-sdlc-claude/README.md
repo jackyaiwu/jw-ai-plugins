@@ -6,10 +6,9 @@
 
 ## 一、角色职责与硬门禁边界
 
-## 当前角色定位：单兵全栈模式（`solo`）
+## 当前角色定位：单兵全栈（`solo`）
 
-- 适用于 **1 名开发者 + AI 全流程辅助开发**（与多角色保持完全同构闭环）：当前 Agent 同时承担 Git 开发分支（`devBranch`）确认、需求对齐、HTML 原型设计、Sprint 任务管理、从 `devBranch` 切出 `{x.y.z}` 版本分支并在项目同级 `../.WorkTree` 按 Task 隔离开发后合并清理 worktree（置为 `🔵 待验收`）、按 `gzdc-sdlc-ops` 检查目标库真实存量数据（需补 `03_Data` 则回 `.WorkTree` 更新）并部署环境（`local/dev/uat` 自动部署，`prd` 经用户确认）、按 `gzdc-sdlc-qa` 执行独立审查实测与 Smoke Test（不出冗余报告，有问题直接在 Sprint 新增 `🐛 缺陷` 任务并标原任务 `❌ 未通过` / `✅ 通过`，再回 `.WorkTree` 修复直至全量 `✅ 通过`），以及正式上线后合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支的全闭环收口（若 `git.enabled: false` 则全程仅在本地文件修改）。
-- *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa`。)*
+- 适用于 1 名开发者 + AI 全流程开发：由当前 Agent 依次完成初始化、原型与方案确认、`../.WorkTree` 隔离开发、环境部署、独立审查实测与上线归档（`git.enabled: false` 时仅修改本地文件）。详细步骤见对应 `gzdc-sdlc-*` 技能，不在此重复。
 
 ---
 
@@ -35,7 +34,7 @@
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/
-            ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
+            ├── dockerfiles/                 # （按需，仅启用容器部署时创建）跨环境共用镜像构建：<subproject>.Dockerfile
             ├── local/                       # （按需）本地环境编排
             ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
             ├── test/                        # （按需）测试环境脚本

@@ -45,7 +45,7 @@ description: >-
 
 ### 分支 B：个人电脑 `solo` 模式（工作区根目录不存在 `.role.*.md`）—— 仅对未指定项集中确认一次
 结合盘点结果，将用户在当前对话未明确指定的以下 5 项一次性向用户确认（附上推荐值，**不问子项目/前端/废弃目录/数据库，也不问老项目 `migrate vs external_ref`**）：
-1. **Git 仓库与开发基准分支（`devBranch`）**：无 Git 时询问是否 `git init`（不启用记 `git.enabled: false`）；单分支或多分支时优先推荐 `dev` / `develop`（其次主干分支）请用户确认。
+1. **Git 仓库与开发基准分支（`devBranch`）**：无 Git 时**默认强烈推荐至少执行本机 `git init`**（无需配置远端即可获得本地提交历史、按任务回滚与 diff 审查能力），并必须明确告知风险：**选择不启用 Git（`git.enabled: false`）将导致无法按任务回滚，且 `gzdc-sdlc-qa` 无法做 `git diff` 审查（只能全量扫文件，容易漏看增量变化）**；单分支或多分支时优先推荐 `dev` / `develop`（其次主干分支）请用户确认。
 2. **项目名称与 3 字母大写短码（`projectCode`）**：如 `VoiceAI` -> `VAI`。
 3. **原型预览本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`）**：无需问是否 `remote`，不启用填 `none`。
 4. **起始基准版本号（纯数字 `{x.y.z}`，默认 `0.1.0`）与实际部署环境及对应 IP/K8s 标识**（如 `dev + prd` 或 `uat + prd`，按实际拥有环境填写，不强求全套）。
@@ -56,7 +56,12 @@ description: >-
 ## 第 3 步：落地执行、统一迁入 `_sdlc/` 与结果汇报
 
 ### 3.0 落实 Git 开发基准分支
-- **不启用 Git（仅 `solo`）**：写入 `"git": { "enabled": false, "devBranch": "", "worktreeRoot": "" }`。
+- **不启用 Git（仅 `solo`）**：写入 `"git": { "enabled": false, "devBranch": "", "worktreeRoot": "" }`，并在初始化摘要中保留「后续补开 Git」说明。
+- **后续从 `git.enabled: false` 一键补开 Git 指引**（用户后续希望恢复 `git diff` 审查与按任务回滚时执行）：
+  1. 在项目根目录执行本机初始化并建立基准分支：`git init -b <devBranch>`（如 `dev`，无需配置远端也可生效）；
+  2. 确认 `.gitignore` 已忽略本地敏感配置与锁文件后提交基线：`git add . && git commit -m "chore: init git baseline"`；
+  3. 更新 `_sdlc/manifest.json`：`"git": { "enabled": true, "devBranch": "<devBranch>", "worktreeRoot": "../.WorkTree" }`；
+  4. 同步更新 `_sdlc/README.md` 第 1 节中的 Git 工作流模式、开发基准分支与 Worktree 根目录（若当前处于活跃迭代 `{x.y.z}`，从 `<devBranch>` 切出 `{x.y.z}` 分支继续推进）。
 - **启用 Git**：如尚未初始化则 `git init`；若本地及远端尚无 `<devBranch>`，从当前主干执行 `git checkout -b <devBranch>`（已有则切换到 `<devBranch>` 并 `git pull`），写入 `"git": { "enabled": true, "devBranch": "<devBranch>", "worktreeRoot": "../.WorkTree" }`。
 
 ### 3.1 若 Scrum 为 Outline 模式：初始化云端标准文档树
@@ -64,12 +69,12 @@ description: >-
    - *(注：在 `agent-hub` `.role.*.md` 环境下，`outline` MCP 已由 `agent-hub` 预先自动注入，直接复用即可。)*
 2. **定位或幂等创建目标项目文档与插件标准 Scrum 页面树**（`title` 独立传参、正文不以 `# ` 开头、表格页 `fullWidth: true`）：
    - **若存在 `.role.*.md`（按 `outlineRootFolder` 自动建树）**：按 `/` 或 `›` 拆分 `outlineRootFolder`（如 `Personal/项目` 或 `项目`）——首段忽略大小写为 `personal` 时用 `collectionId: "personal"`，否则 `list_collections` 匹配同名 Collection（不存在则 `create_collection` 自动创建共享 Collection）；后续子路径段依次 `list_documents` / `create_document` 定位父目录文档；最后在其下按 `<项目名>` 查找或 `create_document` 创建项目主页文档。
-   - 在目标项目文档下依次创建 **`迭代管理`**（`icon: "🗂️"`, `fullWidth: true`）及其子页面 **`Backlog`**（`icon: "📋"`, `fullWidth: true`）、活跃 **`sprint{x.y.z}`**（`icon: "🚀"`, `fullWidth: true`）与 **`completed`**（`icon: "🏁"`）（老项目含旧本地计划文档时直接迁入对应页面）。
+   - 在目标项目文档下依次创建 **`迭代管理`**（`icon: "🗂️"`, `fullWidth: true`）及其子页面 **`Backlog`**（`icon: "📋"`, `fullWidth: true`）、活跃 **`sprint{x.y.z}`**（`icon: "🚀"`, `fullWidth: true`）与 **`completed`**（`icon: "🏁"`）（老项目含旧本地计划文档时直接迁入对应页面；**绿地项目或大改版迭代初始化时，`sprint{x.y.z}` 默认只放 1 条「原型与架构确认」任务，严禁在原型与接口边界定稿前预填大批粗粒度实现任务**）。
 3. **本地仅写 `_sdlc/scrum/_ref.md`**：严禁在本地 `_sdlc/scrum/` 双写 `README.md`、`backlog.md` 或 `sprint*.md`。
 
 ### 3.2 生成 `_sdlc/` 三域目录并统一迁入存量资产
 - **`.gitignore` 四端机密与锁文件保护（必做）**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁规则：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`。
-- **全新项目**：按 `resources/` 模板一次性生成极简三域目录树（`_sdlc/README.md`、`manifest.json`、`scrum/`、`design/<ui-subproject>/`、`deploy/db/<db_id>/{full,delta/{x.y.z}}/`［`db_id=none` 不建］、`deploy/infra/{dockerfiles,<env>}/`［仅建实际拥有的环境目录，不生成空 `.sql`/`.yaml`］）。
+- **全新项目**：按 `resources/` 模板一次性生成极简三域目录树（`_sdlc/README.md`、`manifest.json`、`scrum/`、`design/<ui-subproject>/`、`deploy/db/<db_id>/{full,delta/{x.y.z}}/`［`db_id=none` 不建］、`deploy/infra/<env>/`［仅建实际拥有的环境目录，不生成空 `.sql`/`.yaml`；**仅启用容器部署时才按需创建 `deploy/infra/dockerfiles/`，纯本地或非容器项目不建空的 `dockerfiles/` 目录**］）。绿地项目或大改版迭代初始化时，`sprint{x.y.z}` 默认只放 1 条「原型与架构确认」任务，待原型和接口边界确认后再一次性按“单测可独立验证”的粒度拆出开发任务。
 - **已有老项目（通过 `_sdlc/.init-lock` 一次性解锁迁移门禁）**：
   1. 在开始创建 `_sdlc/` 或调用 **`gzdc-project-onboarder`** 的 **`apply` 模式**前，先创建临时初始化锁 **`_sdlc/.init-lock`**（该锁仅在首次接入、Git 尚无 `_sdlc/manifest.json` 历史提交时有效，用于在迁移窗口内允许 `@Tech-Lead` 移动存量文件、合并初始 `full/` 基线并批量修正 `Makefile` / CI / 脚本中的路径引用）；
   2. 将存量数据库脚本、Dockerfile / Compose / K8s 部署脚本及静态原型统一物理迁移收敛至 `_sdlc/` 标准目录（优先 `git mv` 保留历史），并全仓检索同步更新所有构建脚本、Compose、CI 与文档中的路径引用；

@@ -75,7 +75,10 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
 
     if isinstance(git_cfg, dict) and isinstance(git_cfg.get("enabled"), bool):
         if not git_cfg["enabled"]:
-            return "Git 工作流：已禁用（纯本地文件修改模式，跳过分支/worktree/tag/push 操作）。"
+            return (
+                "Git 工作流：已禁用（纯本地文件修改模式，跳过分支/worktree/tag/push 操作；"
+                "注意：当前无按任务回滚点且 `gzdc-sdlc-qa` 无法做 `git diff` 审查，可随时按 `gzdc-sdlc-init` 补开本机 `git init`）。"
+            )
         dev_branch = str(git_cfg.get("devBranch") or "").strip()
         wt_root = str(git_cfg.get("worktreeRoot") or "../.WorkTree").strip() or "../.WorkTree"
         if dev_branch:
@@ -125,8 +128,8 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
     if not info["is_repo"]:
         return (
             "Git 状态（待确认）：当前工作区未初始化 Git。"
-            "开工前请先询问用户是否需要 `git init` 以及是否切出分支作为开发基准分支；"
-            "若用户不需要启用 Git，请将 `_sdlc/manifest.json` 记为 `git.enabled: false`（仅本地文件修改）。"
+            "默认强烈推荐至少执行本机 `git init`（无需远端即可获得按任务回滚与 `git diff` 审查能力），并确认是否切出开发基准分支；"
+            "请向用户明确提示：选择关闭 Git（`git.enabled: false`，仅本地文件修改）将导致无法按任务回滚，且 `gzdc-sdlc-qa` 无法做 `git diff` 审查。"
         )
 
     branches = info["branches"]

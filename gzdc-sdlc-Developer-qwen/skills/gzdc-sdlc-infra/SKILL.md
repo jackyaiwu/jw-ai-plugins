@@ -23,7 +23,7 @@ description: >-
 
 ```text
 _sdlc/deploy/infra/
-├── dockerfiles/                           # 跨环境共用的各子项目镜像构建文件
+├── dockerfiles/                           # （按需，仅启用容器部署时创建；纯本地/非容器项目不建空目录）跨环境共用镜像构建文件
 │   ├── server.Dockerfile                  # 例：docker build -f _sdlc/deploy/infra/dockerfiles/server.Dockerfile ./server
 │   └── admin.Dockerfile
 ├── local/                                 # （按需）本地环境编排（如全栈联调 docker-compose.yml / start.sh）

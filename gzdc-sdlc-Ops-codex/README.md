@@ -6,17 +6,10 @@
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@Ops`（Agent 3 · 部署与存量把关：多环境部署执行员 + 数据库存量影响核查员 · Dev / UAT / Prd 部署）
+## 当前专属角色：`@Ops`（部署与存量核查）
 
-1. **跨机器版本分支防卡旧版三步同步**：
-   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
-   - 每次执行环境部署前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交。
-2. **存量数据迁移预检、分环境审批门禁与 2 次熔断铁律**：
-   - **数据库存量影响核查（不写 Sprint 任务）**：若本版本含 DB 改动，部署前先只读连接目标环境数据库对比 `{x.y.z}_01_DDL` / `02_Seed` / `03_Data` 与真实存量数据。无需额外迁移或现有 `03_Data` 已完整覆盖则继续部署；若需要做 data migration / patch 或现有 `03_Data` 脚本有问题，**不在 Sprint 新建任务**：
-     - **`local` / `dev` / `test` / `uat`（全部非生产环境统一逻辑）**：免人工确认自动部署；若发现需补/修 `03_Data` 或执行部署脚本报错，直接在末尾输出 `👉 交接：@Developer` 打回修复后重部署——**若 `@Developer` 连续修改 2 次后仍未通过，立即中断部署并通知人类 PO**；
-     - **`prd`（唯一需询问确认的生产环境）**：**部署前必须先调 `gzdc-release-gatekeeper (pre-release)` 并获得人类 PO 显式确认**（无头模式下获 PO 当轮确认后创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除）；若 `prd` 部署前发现生产存量数据仍需补 `03_Data` 迁移，或 `prd` 部署过程报错，**立即中断 `prd` 部署并通知人类 PO 决策怎样处理**（绝不跳过非生产环境让 Developer 改完直发 Prd，也不擅自变更生产现场）。
-   - **链式交接 `@QA`**：部署与健康检查成功后在末尾单独输出 **`👉 交接：@QA`**（非生产环境交 `@QA` 执行 Code Review 与实测/回归；`Prd` 交 `@QA` 执行无损只读 Smoke Test）。
-   - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 四端硬 `deny` 强制锁定仓库内所有业务源码与 `_sdlc/`（含 `sprint*.md`、`design/`、`deploy/` SQL 与部署脚本）100% 只读**（仅允许在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 配置连接环境的 MCP/Skill/本地 Rule 及写系统 `/tmp/`）；严禁强推共享分支。
+- **职责**：按 `gzdc-sdlc-ops` 三步同步至 `{x.y.z}`，先核查 DB 改动对目标库真实存量数据的影响；`local/dev/test/uat` 免确认自动部署（缺 `03_Data` 或报错不建 Sprint 单，输出 `👉 交接：@Developer` 打回，连续 2 次未过中断通知 PO）；`prd` 须先过 `gzdc-release-gatekeeper (pre-release)` 并获 PO 显式确认（异常即刻中断通知 PO）；部署就绪后输出 `👉 交接：@QA`。
+- **硬门禁禁止**：严禁建 `../.WorkTree`、执行归档，Hook 全局锁定仓库代码与 `_sdlc/` 100% 只读（仅允许操作本机 CLI 隐藏目录与 `/tmp/`）。
 
 ---
 
@@ -42,7 +35,7 @@
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/
-            ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
+            ├── dockerfiles/                 # （按需，仅启用容器部署时创建）跨环境共用镜像构建：<subproject>.Dockerfile
             ├── local/                       # （按需）本地环境编排
             ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
             ├── test/                        # （按需）测试环境脚本

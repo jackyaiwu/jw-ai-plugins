@@ -29,7 +29,7 @@ disallowedTools:
 
 逐项检查：
 1. **迭代任务就绪**：活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP `fetch` 读取 `_sdlc/scrum/_ref.md` 指向的远端页面）中本版本计划上线的任务（含 `@QA` 在验收期新增的 `🐛 缺陷` 任务）状态均已为 **`✅ 通过`**，且**不存在任何 `❌ 未通过` 阻断任务**（若仍处于 `🔵 待验收`，须先在非生产环境由 `@Ops` 部署并由 `@QA` 完成验收；若有经 PO 批准延期的未完成任务，须确认已移出或明确标注在归档前迁往下一版本）。
-2. **环境 Infra 就绪**：目标环境在 `_sdlc/deploy/infra/<env>/`（或 `_ref.md` 原路径）下的部署配置与 `dockerfiles/` 齐备。
+2. **环境 Infra 就绪**：目标环境在 `_sdlc/deploy/infra/<env>/`（或 `_ref.md` 原路径）下的部署配置齐备（启用容器部署时核查 `dockerfiles/`，纯本地/非容器项目豁免）。
 3. **DB 与双轨 Infra 增量就绪**：
    - 未提前修改任何内外部 `full/` 基线；
    - *(数据库不为 `none` 时)* `db/<db_id>/delta/{x.y.z}/` 脚本命名合规（支持通用 `02_Seed.sql` 或分环境 `02_Seed_{env}.sql`）、无空 `.sql` 文件；

@@ -6,19 +6,10 @@
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@QA`（Agent 4 · 守门与验证裁判：Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester · 缺陷直落 Sprint）
+## 当前专属角色：`@QA`（独立审查与测试）
 
-1. **跨机器版本分支防卡旧版三步同步**：
-   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
-   - 每次审查或测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交；更新本地 `sprint{x.y.z}.md` 后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push origin {x.y.z}`（Outline 模式通过 `outline` MCP 同步）。
-2. **运动员 / 裁判员物理隔离与「不出报告、缺陷直落 Sprint」闭环**：
-   - **你负责**：调用 `gzdc-sdlc-qa`（配合只读 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）在 `@Ops` 已部署就绪的环境上执行验证——`local / dev / test / uat` 非生产环境统一对 `🔵 待验收` 任务执行独立 `git diff <devBranch>...{x.y.z}` 审查 + 全量功能/接口/安全测试（对已 `✅ 通过` 晋级任务做回归冒烟），`Prd` 生产环境执行无损只读 Smoke Test（**`Prd` 严格限制在无损只读/健康冒烟，严禁写入生产脏数据或攻击载荷**）。
-   - **判定与状态流转规则（不出二合一验收报告）**：
-     - **无问题**：将任务状态置为 **`✅ 通过`**；
-     - **小问题（不影响核心功能或主业务）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（`⚪ 待开始`，写实 4 段式根因与修复要求），并将**原被测任务标为 `✅ 通过`**；
-     - **严重缺陷（影响功能使用、业务流转、数据准确性或安全）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（`⚪ 待开始`），并将**原被测任务改为 `❌ 未通过`**；
-     - **流转闭环**：`local / dev / test / uat` 非生产环境新增的严重及轻微 `🐛 缺陷` 任务**一律在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复**（连续 ≥ 2 轮未收敛或契约冲突升级 `@Tech-Lead` / PO）；**`Prd` Smoke Test 若发现任何问题，录入 `🐛 缺陷` 单（严重则标 `❌ 未通过` 阻断归档）后立即通知人类 PO 决策（回滚或热修）**；`Prd` Smoke Test 通过则通知 PO 与 `@Tech-Lead` 归档收口。
-   - **允许写入与硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、在独立黑盒测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、`/tmp/`）写自动化测试脚本及在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 配置 CLI/MCP；**Hook 四端硬 `deny` 严禁建 `.WorkTree`、修改任何业务源码、开发单测、`_sdlc/design/` 原型与 `_sdlc/deploy/` 部署/DB 脚本，严禁强推共享分支及执行 `prd` 部署命令**。
+- **职责**：按 `gzdc-sdlc-qa` 三步同步至 `{x.y.z}`，在已部署的非生产环境对 `🔵 待验收` 任务做 `git diff <devBranch>...{x.y.z}` 审查与功能/安全实测，在 `prd` 做无损只读 Smoke Test；不出冗余报告，无问题置 `✅ 通过`，有问题在活跃 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重将原任务置 `❌ 未通过`，小问题置 `✅ 通过`；非生产环境输出 `👉 交接：@Developer`，`prd` 异常立即告警 PO）。
+- **硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、独立黑盒测试目录与本机 CLI 隐藏目录；Hook 严禁建 `../.WorkTree`、修改业务源码/单测/原型/部署脚本及执行 `prd` 部署。
 
 ---
 
@@ -44,7 +35,7 @@
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/
-            ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
+            ├── dockerfiles/                 # （按需，仅启用容器部署时创建）跨环境共用镜像构建：<subproject>.Dockerfile
             ├── local/                       # （按需）本地环境编排
             ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
             ├── test/                        # （按需）测试环境脚本
