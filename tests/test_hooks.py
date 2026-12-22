@@ -132,11 +132,13 @@ class TestBuildAndManifests(unittest.TestCase):
             for host in HOSTS:
                 target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
 
-                # Core rule #4 must propagate to every role x host target
+                # Core rule #5 must propagate to every role x host target
                 rules_md = (target_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
                 self.assertIn("完整存量基线原型", rules_md)
                 self.assertIn("默认免出", rules_md)
-                self.assertIn("就近挂载于对应业务功能局部容器内", rules_md)
+                self.assertIn('data-prototype-only="true"', rules_md)
+                self.assertIn("PROTOTYPE-ONLY", rules_md)
+                self.assertIn("唯一独立原型辅助顶栏内", rules_md)
 
                 # Auditor (packaged in solo, tech-lead, developer, qa)
                 if role in ("solo", "tech-lead", "developer", "qa"):
@@ -150,7 +152,9 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("单向线性序列", auditor_text)
                     self.assertIn("浅层确定性分流", auditor_text)
                     self.assertIn("深层嵌套决策拓扑", auditor_text)
-                    self.assertIn("内聚挂载于目标业务功能单元的局部视图容器内", auditor_text)
+                    self.assertIn('data-prototype-only="true"', auditor_text)
+                    self.assertIn("PROTOTYPE-ONLY", auditor_text)
+                    self.assertIn("唯一独立顶栏内", auditor_text)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
                     self.assertIn("🛡️ 安全", auditor_text)
                     self.assertIn("✅ 通过", auditor_text)
@@ -173,19 +177,31 @@ class TestBuildAndManifests(unittest.TestCase):
                         target_dir / "skills" / "gzdc-sdlc-design" / "SKILL.md"
                     ).read_text(encoding="utf-8")
                     self.assertIn("1:1 逆向还原补齐", design_md)
+                    self.assertIn("真实产品区 100% 零原型污染", design_md)
+                    self.assertIn('data-prototype-only="true"', design_md)
+                    self.assertIn("PROTOTYPE-ONLY START", design_md)
+                    self.assertIn("PRODUCT-UI START", design_md)
                     self.assertIn("默认免出（Default Exempt）", design_md)
                     self.assertIn("单向线性序列", design_md)
                     self.assertIn("浅层确定性分流", design_md)
                     self.assertIn("同步请求-响应闭环", design_md)
                     self.assertIn("深层嵌套决策拓扑", design_md)
                     self.assertIn("含逆向环路的非线性状态机", design_md)
-                    self.assertIn("功能单元就近内聚", design_md)
-                    self.assertIn("全局壳层严格隔离", design_md)
+                    self.assertIn("统一挂载顶部原型辅助栏", design_md)
+                    self.assertIn("严禁侵入下方真实产品界面", design_md)
                     self.assertIn("状态保持的原位双向回跳", design_md)
                     self.assertIn("免打断直通", design_md)
                     self.assertIn("必须前置确认", design_md)
                     self.assertIn("原型预览 Web Server", design_md)
                     self.assertIn("designPreview", design_md)
+
+                # Downstream QA anti-misread awareness (packaged in solo and qa)
+                if role in ("solo", "qa"):
+                    qa_md = (
+                        target_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md"
+                    ).read_text(encoding="utf-8")
+                    self.assertIn('data-prototype-only="true"', qa_md)
+                    self.assertIn("PROTOTYPE-ONLY", qa_md)
 
                 # Init templates (packaged in solo and tech-lead)
                 if role in ("solo", "tech-lead"):
@@ -203,7 +219,7 @@ class TestBuildAndManifests(unittest.TestCase):
                     scrum_md = (
                         target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
                     ).read_text(encoding="utf-8")
-                    self.assertIn("存量功能基线补齐 + 增量叠加", scrum_md)
+                    self.assertIn("存量功能基线补齐 + 1:1 产品保真增量叠加", scrum_md)
                     self.assertIn("免出 flow", scrum_md)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", scrum_md)
                     for item_type in ("✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"):

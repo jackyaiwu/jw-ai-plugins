@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Antigravity 版 (`gzdc-sdlc-QA-antigravity` · `gzdc-sdlc-qa-antigravity` v2.3.2)
+# GZDC SDLC (QA) — Antigravity 版 (`gzdc-sdlc-QA-antigravity` · `gzdc-sdlc-qa-antigravity` v2.3.3)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Antigravity** 专用插件：在 `@Ops` 已部署就绪的环境上执行 `Dev` 独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务并按严重度标记原任务 `❌ 未通过` / `✅ 通过`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 
@@ -39,7 +39,7 @@
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
-    │       ├── index.html                   # 完整功能基线 + 增量交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       ├── index.html                   # 1:1 真实产品完整基线+增量原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
     │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/

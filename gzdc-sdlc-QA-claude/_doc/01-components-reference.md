@@ -7,7 +7,7 @@
 ## 一、常驻全局铁律层（`rules/AGENTS.md`）
 
 - **按需激活边界**：仅当工作区存在 `_sdlc/` 时 8 条铁律生效；无 `_sdlc/` 时完全静默待命。
-- **8 条铁律**：① 极简三域与 `_ref.md` 防脑裂 → ② `_sdlc/README.md` 唯一事实源与 `inactive` 冻结避让 → ③ 按角色分权的 Git 开发分支（`devBranch` / `git.enabled: false` 纯本地降级）、Sprint 纯数字 `{x.y.z}` 版本分支与项目同级 `../.WorkTree` 任务隔离开发合并清理 → ④ Task-First 4 态类型分类、锁死第 8 列「实施详情」与七态流转（`✅ 通过` / `❌ 未通过`，纯数字 `{x.y.z}` 十进制进位） → ⑤ `file://` 完整功能基线 HTML 原型（按改动幅度分级确认）与默认免出按需就近挂载流程图 → ⑥ DB/Infra 双轨红线（研发期禁改 `full/`、禁建空文件） → ⑦ 正式上线收口闭环（合流 `full/`、迁出延期任务再归档、建下个迭代、合并 `{x.y.z}` 回 `devBranch` 打 Tag 推送远端并删本地 `{x.y.z}` 分支） → ⑧ 高危操作审批、机密脱敏与 Subagent 把关。
+- **8 条铁律**：① 极简三域与 `_ref.md` 防脑裂 → ② `_sdlc/README.md` 唯一事实源与 `inactive` 冻结避让 → ③ 按角色分权的 Git 开发分支（`devBranch` / `git.enabled: false` 纯本地降级）、Sprint 纯数字 `{x.y.z}` 版本分支与项目同级 `../.WorkTree` 任务隔离开发合并清理 → ④ Task-First 4 态类型分类、锁死第 8 列「实施详情」与七态流转（`✅ 通过` / `❌ 未通过`，纯数字 `{x.y.z}` 十进制进位） → ⑤ `file://` 完整功能基线 1:1 产品保真 HTML 原型（原型额外辅助控件与默认免出流程图入口统一隔离于真实页面正上方双重标注顶栏，按改动幅度分级确认） → ⑥ DB/Infra 双轨红线（研发期禁改 `full/`、禁建空文件） → ⑦ 正式上线收口闭环（合流 `full/`、迁出延期任务再归档、建下个迭代、合并 `{x.y.z}` 回 `devBranch` 打 Tag 推送远端并删本地 `{x.y.z}` 分支） → ⑧ 高危操作审批、机密脱敏与 Subagent 把关。
 
 ---
 
@@ -18,7 +18,7 @@
 | **`gzdc-sdlc-init`** | `solo`, `tech-lead` | 自动扫描代码识别子项目、`has_ui`、数据库实例与 `AGENTS.md` 冻结目录；`agent-hub`（`.role.*.md`）环境 **100% 零询问自动初始化**，个人 `solo` 模式仅一次确认未指定的 `devBranch`、短码、本机 Web Server 目录（`targetDir`）与域名前缀（`domainPrefix`）、实际拥有环境与对应 IP、Scrum 托管方式；老项目交 `gzdc-project-onboarder` 统一迁入 `_sdlc/` 并汇报 `原路径 -> _sdlc 新路径` 清单 |
 | **`gzdc-sdlc-migrate-outline`** | `solo`, `tech-lead` | `/gzdc-sdlc-qa-claude:gzdc-sdlc-migrate-outline`：将本地 `_sdlc/scrum/` 全量页面无损迁入 Outline MCP，核验一致后清理本地旧文件并切换为 `_sdlc/scrum/_ref.md` |
 | **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | 本地 `_sdlc/scrum/` 与 Outline MCP 双后端管理；前置锁死第 8 列差异化「实施详情」与七态流转（`📥 待排期` / `⚪ 待开始` / `🟡 进行中` / `🔵 待验收` / `❌ 未通过` / `✅ 通过` / `🟢 已上线`）；启用 Git 时从 `devBranch` 切出 `{x.y.z}` 分支，`solo`/`@Developer` 在项目同级 `../.WorkTree` 按 Task 独立开发并合并回 `{x.y.z}` 后删除 worktree |
-| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `_sdlc/design/<subproject>/` 实行「存量完整功能基线先行补齐 + 增量叠加」维护 `file://` 直开 `index.html`，自动覆盖拷贝至本机 Web Server 目录 `<targetDir>/<subproject>/` 并拼接 `<domainPrefix>/<subproject>/index.html` 网址直接发给 PO（原功能小改/加 CRUD 告知网址直通，新页面/大幅改版/复杂流程图请 PO 预览确认）；`flow-*.html` 默认免出，必出时在功能局部容器内就近挂载并支持原位回跳 |
+| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `_sdlc/design/<subproject>/` 实行「存量完整功能基线先行补齐 + 1:1 产品保真增量叠加」维护 `file://` 直开 `index.html`（凡情景切换/重置/预设/异步模拟及默认免出的 `flow-*.html` 入口一律按需收敛于真实页面正上方的 `data-prototype-only="true"` 双重标注顶栏并支持原位回跳，真实产品区零原型污染），自动覆盖拷贝至本机 Web Server 目录 `<targetDir>/<subproject>/` 并拼接 `<domainPrefix>/<subproject>/index.html` 网址直接发给 PO（原功能小改/加 CRUD 告知网址直通，新页面/大幅改版/复杂流程图请 PO 预览确认） |
 | **`gzdc-sdlc-db`** | `solo`, `developer` | `_sdlc/deploy/db/<db_id>/{full,delta/{x.y.z}}` 双轨管理（`01_DDL` / 通用或分环境 `02_Seed` / `03_Data` 存量迁移修补脚本，无库项目自动跳过） |
 | **`gzdc-sdlc-infra`** | `solo`, `developer` | `_sdlc/deploy/infra/{dockerfiles, <env>}` 基础设施归口（`<env>` 按项目实际拥有的 `local/dev/test/uat/prd` 环境组合创建），生产环境按需启用 `full/` + `delta/{x.y.z}/` |
 | **`gzdc-sdlc-ops`** | `solo`, `ops` | 多环境（`local` / `dev` / `test` / `uat` 统一免确认自动部署，仅 `prd` 必经 `pre-release` + 人类 PO 显式确认）只读部署执行与目标库真实存量数据影响核查：非生产环境发现需补/修 `03_Data` 或部署报错时不建 Sprint 单直接打回 `@Developer`（连续修改 2 次未通过则中断通知 PO）；`prd` 发现需补迁移或报错立即中断通知 PO；部署就绪后转交 `@QA` |
@@ -32,7 +32,7 @@
 | 子智能体名称 | 角色定位 | 工具权限 | 核心职责 |
 | :--- | :--- | :--- | :--- |
 | **`gzdc-project-onboarder`** | 已有项目两阶段接入管家 | `Read`, `Write`, `Edit`, `MultiEdit`, `Grep`, `Glob`, `Bash`, `mcp__outline__*` | `discover` 只读盘点子项目/数据库/存量资产与全仓引用链路；`apply` 将存量 SQL/部署脚本/静态原型统一物理迁入 `_sdlc/`、同步全仓路径引用并返回 `原路径 -> _sdlc 新路径` 迁移对照清单，同时支持本地/Outline Scrum 落地 |
-| **`gzdc-deliverable-auditor`** | 交付物只读审计员 | `Read`, `Grep`, `Glob`, `Bash`, `mcp__outline__*`（禁用一切写文件工具） | 只读核验 `README.md` ↔ `manifest.json` 一致性、冻结端隔离、Task-First Scrum（本地或 Outline MCP 只读 `fetch`）、`file://` HTML 原型基线完整性与流程图拓扑准入/局部容器就近挂载双向合规、DB/Infra 双轨（`databases=none` 自动免检 DB） |
+| **`gzdc-deliverable-auditor`** | 交付物只读审计员 | `Read`, `Grep`, `Glob`, `Bash`, `mcp__outline__*`（禁用一切写文件工具） | 只读核验 `README.md` ↔ `manifest.json` 一致性、冻结端隔离、Task-First Scrum（本地或 Outline MCP 只读 `fetch`）、`file://` HTML 原型基线完整性与 1:1 产品保真顶栏隔离（改动模块混入原型辅助判 Blocker、历史模块记 Warning）及流程图拓扑准入双向合规、DB/Infra 双轨（`databases=none` 自动免检 DB） |
 | **`gzdc-release-gatekeeper`** | 发版双模式只读守门官 | `Read`, `Grep`, `Glob`, `Bash`, `mcp__outline__*`（禁用一切写文件工具） | `pre-release`（`GO/NO-GO`）+ `post-release`（`ARCHIVE PASS/INCOMPLETE`，验证合流、归档无残留延期任务、本地或 Outline 归档与下一版本双源同步） |
 
 ---

@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Claude Code 版 (`gzdc-sdlc-Developer-claude` · `gzdc-sdlc-developer-claude` v2.3.2)
+# GZDC SDLC (Developer) — Claude Code 版 (`gzdc-sdlc-Developer-claude` · `gzdc-sdlc-developer-claude` v2.3.3)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单测与部署脚本开发者）** 角色的 **Claude Code** 专用插件：在 `{x.y.z}` 版本分支下使用项目同级 `../.WorkTree` 全自动隔离开发各 Task（含 `01_DDL/02_Seed/03_Data` 增量 SQL、部署脚本及修复 `@QA` 缺陷单），提测推进至 `🔵 待验收` 转交 `@Ops` 部署，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
 
@@ -13,7 +13,7 @@
    - **开工防卡旧版三步同步**：每次领单、修复 `@QA` 新增的 `🐛 缺陷` 单或处理 `@Ops` 打回的 `03_Data` / 部署问题前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约与缺陷单。
    - **本机 `.WorkTree` 全自动连续开发与链式推送**：主会话驻留主仓，每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 连续自主开发自测（编码期零无谓停顿）；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；随后调用 `gzdc-deliverable-auditor` 核验无漏合 worktree 且交付物 `PASS`，再 `git push origin {x.y.z}` 并在回复末尾单独输出 **`👉 交接：@Ops`**。
 2. **职责边界与提测红线**：
-   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型（包括 `@QA` 在本迭代新增的严重/轻微 `🐛 缺陷` 单，以及 `@Ops` 在 `local/dev/uat` 部署核查反馈需更新的 `03_Data` 存量迁移脚本或 `infra/` 部署脚本修复），自主编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`_sdlc/deploy/infra/` 部署脚本**（不含 `full/` 基线）；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务置为 `🔵 待验收`（若本次修复的是关联原 `❌ 未通过` 任务的严重 `🐛 缺陷` 单，须将该 `🐛 缺陷` 单与原 `❌ 未通过` 任务一并重提为 `🔵 待验收`）**。
+   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型中的**真实产品界面区**（**读取原型时必须自动忽略真实产品页正上方的 `data-prototype-only="true"` / `[PROTOTYPE-ONLY]` 原型演示辅助顶栏及任何历史遗留的情景切换/重置/预设填充/演示提示语，严禁把原型辅助控件或“演示任意输入”等非产品文案写进真实前端代码；若本次改动视图在真实产品区内混入了未隔离的原型辅助控件触发 `gzdc-deliverable-auditor` Blocker，须暂停通知 `@Tech-Lead` 修正原型**；同时负责处理 `@QA` 在本迭代新增的严重/轻微 `🐛 缺陷` 单，以及 `@Ops` 在 `local/dev/uat` 部署核查反馈需更新的 `03_Data` 存量迁移脚本或 `infra/` 部署脚本修复），自主编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`_sdlc/deploy/infra/` 部署脚本**（不含 `full/` 基线）；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务置为 `🔵 待验收`（若本次修复的是关联原 `❌ 未通过` 任务的严重 `🐛 缺陷` 单，须将该 `🐛 缺陷` 单与原 `❌ 未通过` 任务一并重提为 `🔵 待验收`）**。
    - **硬门禁禁止**：若拉取 `sprint{x.y.z}` 后发现存在由他人后续添加但尚未填写第 8 列「实施详情」的待开发 Task（或上游契约自相矛盾无法实现），**严禁盲猜编码，立即暂停并通知 `@Tech-Lead` 先与 PO 确认原型和技术细节并锁死「实施详情」**（严禁自行篡改契约）；**Hook 四端硬 `deny` 禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/.archive-lock`、`_sdlc/design/` 原型、`full/` 生产基线、强推共享分支及执行 `prd` 生产部署**；**严禁越权将任务自评为 `✅ 通过` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。
 
 ---
@@ -35,7 +35,7 @@
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
-    │       ├── index.html                   # 完整功能基线 + 增量交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       ├── index.html                   # 1:1 真实产品完整基线+增量原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
     │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/

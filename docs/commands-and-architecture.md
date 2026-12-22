@@ -28,7 +28,7 @@
 | 命令标识 | 装配角色 | 自然语言对话示例 | 核心职责说明 |
 | :--- | :--- | :--- | :--- |
 | **`gzdc-sdlc-init`** | `solo`, `tech-lead` | `按 gzdc-sdlc 规范初始化或接入当前项目` | 自动扫描识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；老项目统一将存量 SQL/部署脚本/原型物理迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单（`agent-hub` `.role.*.md` 环境 100% 零询问直通；个人 `solo` 模式仅确认一次未指定配置）。 |
-| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 先逆向补齐所属模块完整存量基线，再叠加增量 `file://` 离线 `index.html` 原型，自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（原功能小改/加 CRUD 告知网址直通；新页面/大改版/复杂 `flow-*.html` 等确认后再编码）。 |
+| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 先逆向补齐所属模块完整存量基线，再叠加 1:1 产品保真增量 `file://` 离线 `index.html` 原型（情景切换/重置/预设及 `flow-*.html` 入口按需统一隔离于真实页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏），自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（原功能小改/加 CRUD 告知网址直通；新页面/大改版/复杂 `flow-*.html` 等确认后再编码）。 |
 | **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端 8 列 · 4 类（需求/缺陷/优化/安全）· 7 态任务表；启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在同级 `../.WorkTree` 按 Task 隔离开发、自测、合并与清理 worktree。 |
 | **`gzdc-sdlc-db`** | `solo`, `developer` | `给订单表加退款状态字段并生成增量 SQL` | 在 `_sdlc/deploy/db/<db_id>/delta/{x.y.z}/` 下按 `01_DDL`、`02_Seed`（通用或分环境）、`03_Data`（存量数据迁移）规范维护增量脚本，保护 `full/` 基线零误改。 |
 | **`gzdc-sdlc-infra`** | `solo`, `developer` | `更新本地 docker-compose 和测试环境部署脚本` | 在 `_sdlc/deploy/infra/` 下按共用 `dockerfiles/` 与项目实际拥有的 `local / dev / test / uat / prd` 环境目录维护编排与部署配置。 |
@@ -42,7 +42,7 @@
 | 子智能体名称 | 装配角色 | 工具权限隔离 | 核心职责说明 |
 | :--- | :--- | :--- | :--- |
 | **`gzdc-project-onboarder`** | `solo`, `tech-lead` | 读写权限（`discover` 阶段严格只读） | **老项目接入管家**：两阶段工作——`discover` 只读盘点代码子项目、数据库、存量资产与全仓引用脚本；`apply` 统一将存量 SQL/部署/原型物理迁入 `_sdlc/`、同步全仓引用并返回精确的 `原路径 -> _sdlc 新路径` 对照表。 |
-| **`gzdc-deliverable-auditor`** | `solo`, `tech-lead`, `developer`, `qa` | **纯只读工具**（禁用一切写文件工具） | **交付物合规审计员**：提测或提交前只读核验 `_sdlc/README.md` ↔ `manifest.json` 一致性、冻结端零触碰、Sprint 7 态与契约同步、离线 HTML 原型完整基线与 `flow-*.html` 合规性、`full/` 基线未篡改及无明文密钥泄露。 |
+| **`gzdc-deliverable-auditor`** | `solo`, `tech-lead`, `developer`, `qa` | **纯只读工具**（禁用一切写文件工具） | **交付物合规审计员**：提测或提交前只读核验 `_sdlc/README.md` ↔ `manifest.json` 一致性、冻结端零触碰、Sprint 7 态与契约同步、离线 HTML 原型完整基线与 1:1 产品保真顶栏隔离及 `flow-*.html` 合规性、`full/` 基线未篡改及无明文密钥泄露。 |
 | **`gzdc-release-gatekeeper`** | `solo`, `tech-lead`, `ops`, `qa` | **纯只读工具**（禁用一切写文件工具） | **发版双模式守门官**：`pre-release` 输出发版前 `GO / NO-GO` 检查单（确保上线任务全量 `✅ 通过` 且无 `❌ 未通过` 阻断）；`post-release` 复核上线归档合流、延期迁出与 Git 分支/Tag 收口完整性（`ARCHIVE PASS`）。 |
 
 ---

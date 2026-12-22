@@ -5,6 +5,20 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.3] - 2026-12-22
+
+### Changed
+- **新增「1:1 真实产品保真 + 原型辅助顶栏物理隔离与双重硬标注」跨 AI 防误判闭环（`solo` / `@Tech-Lead` 产出约束 + `auditor` / `@Developer` / `@QA` 下游防呆）**：
+  - **真实产品区 100% 零原型污染（`gzdc-sdlc-design` & 全局第 5 条铁律）**：`solo` 与 `@Tech-Lead` 绘制 `_sdlc/design/<subproject>/index.html` 时，真实产品根节点以内的布局、组件、交互与文案（含 `placeholder`）必须尽可能与真实上线产品 1:1 一致，严禁在真实页面、表单或弹窗内部混入情景切换、数据重置、表单测试样例填充、模拟异步回调按钮、`./flow-*.html` 流程图入口或“（演示任意非空即可）”等非产品文案。
+  - **按需启用唯一顶部原型辅助栏 + 视觉与源码双重硬标注**：无需额外辅助控件时保持 100% 纯净真实产品页；一旦需要情景切换/重置/预设/异步模拟或必出 `./flow-<topic>.html` 跳转入口，必须全部上移收敛至真实产品页面正上方的唯一独立顶栏（层级高于弹窗遮罩并按激活视图/弹窗上下文联动展示），同时具备视觉醒目标签（`【原型演示专用 · 非真实产品功能/内容】`）与源码硬边界（`data-prototype-only="true"` 属性 + `<!-- [PROTOTYPE-ONLY START/END] -->` 注释）。
+  - **下游编码/测试防呆与 `gzdc-deliverable-auditor` 分级门禁**：`@Developer` 与 `@QA` 规则明确读取原型时自动忽略 `[PROTOTYPE-ONLY]` 顶栏且严禁将原型辅助元素写入真实代码；`gzdc-deliverable-auditor` 对本次迭代新增/修改模块将原型辅助混入真实产品区（或缺失双重标注）直接判 **Blocker**（4 角色下打回 `@Tech-Lead` 修正），对未触碰历史存量模块旧遗留记 **Warning** 提醒清理。
+
+## [2.3.2] - 2026-12-21
+
+### Fixed
+- **加固 4 角色无头协同审批锁、Codex `hooks.json` Schema、Worktree 变量追踪与多项目 Monorepo 路径门禁**：
+  - 统一校准四端 Hook 在多角色跨机器协同、单次 `.init-lock` / `.archive-lock` / `.prd-deploy-lock` 锁校验及 Monorepo 子项目路径匹配下的边界一致性。
+
 ## [2.3.1] - 2026-12-21
 
 ### Changed

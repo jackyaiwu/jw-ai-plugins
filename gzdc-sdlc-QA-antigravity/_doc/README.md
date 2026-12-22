@@ -67,7 +67,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-QA-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.3.2 · @QA 独立审查与测试版 · qa）
+├── plugin.json                         # Antigravity 插件清单（v2.3.3 · @QA 独立审查与测试版 · qa）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

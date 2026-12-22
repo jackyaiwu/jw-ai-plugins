@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-Developer-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.3.2 · @Developer 实现与自测版 · developer）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.3.3 · @Developer 实现与自测版 · developer）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/

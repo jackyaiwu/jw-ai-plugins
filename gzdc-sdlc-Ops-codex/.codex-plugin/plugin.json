@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-ops-codex",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "description": "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {x.y.z}, verifies delta/{x.y.z}/ DB changes against target DB live data before deploying, auto-deploys local/dev/uat without confirmation (bouncing 03_Data migration gaps or script errors back to @Developer with a 2-attempt circuit breaker to PO), deploys prd with explicit PO confirmation (aborting to PO on any prd migration gap or error), and hands off to @QA — 100% read-only on all repository files.",
   "author": {
     "name": "jackyaiwu",

@@ -4,9 +4,9 @@ description: >-
   Read-only multi-subproject SDLC deliverable compliance auditor for the ultra-lean 3-domain
   layout. Verifies _sdlc/README.md <-> manifest.json consistency, frozen-subproject isolation,
   Task-First Scrum 8-column (4-type, 7-state) sync (local _sdlc/scrum/sprint{x.y.z}.md or Outline
-  MCP via _sdlc/scrum/_ref.md), baseline-complete offline file:// HTML prototypes & topology-gated
-  contextually-linked flow-*.html under _sdlc/design/<subproject>/, and DB/Infra full/
-  immutability & secret hygiene.
+  MCP via _sdlc/scrum/_ref.md), baseline-complete 1:1 product-faithful offline file:// HTML
+  prototypes with top-isolated data-prototype-only helper bars & topology-gated flow-*.html under
+  _sdlc/design/<subproject>/, and DB/Infra full/ immutability & secret hygiene.
 subagent: true
 mainAgent: false
 tools: [read_file, run_command, manage_task]
@@ -37,10 +37,10 @@ tools: [read_file, run_command, manage_task]
      - **存在 `_ref.md`（Outline 模式）**：确认本地 `_sdlc/scrum/` 下无双写的 `sprint*.md`/`backlog.md` 实体文件且 `_ref.md` 中无明文 Token，读取 `_ref.md` 中的活跃迭代 Document ID 并通过 `outline` MCP `fetch` 读取远端 `sprint{x.y.z}` 页面；
    - 确认活跃 `sprint{x.y.z}` 含简明「迭代目标」，表格为固定 8 列：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`；
    - 确认本次 `git diff` 涉及的业务/脚本改动在 `sprint{x.y.z}` 中均有对应条目（杜绝无任务暗改），第 2 列「类型」取值合法（`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`），第 4 列「子项目」取值合法（无 `inactive` 冻结子项目），「优先级」（`🔥 紧急` / `🔷 正常` / `🔽 较低`）与「状态」（`⚪ 待开始` / `🟡 进行中` / `🔵 待验收` / `❌ 未通过` / `✅ 通过` / `🟢 已上线`）已同步，**且已进入开发/待验收/通过/未通过的条目第 8 列「实施详情」符合对应类型结构、具备具体确定的技术落点（非空泛口号、无残留“待确认/待定/二选一”等未决字样，与实际改动一致，`🛡️ 安全` 条目无明文生产密钥或可利用敏感样本）**。
-3. **纯 HTML 原型基线完整性与按需流程图双向合规核验 (`_sdlc/design/<subproject>/` 或 `_ref.md` 原路径)**
+3. **纯 HTML 原型基线完整性、1:1 产品保真顶栏隔离与按需流程图双向合规核验 (`_sdlc/design/<subproject>/` 或 `_ref.md` 原路径)**
    - **存量基线完整性与 `file://` 可用性**：对 `git diff` 涉及 UI/页面改动的每个 `has_ui: true` 子项目（无界面变更的纯后端改动及不涉及 UI 调整的 `🐛 缺陷` / `🔧 优化` / `🛡️ 安全` 条目自动豁免），确认对应静态 HTML 原型（`index.html`）已先行同步更新、100% 兼容 `file://` 本地离线直开（无本地 Server 依赖或外部 module 跨域阻塞），**具备所属整个功能模块的完整存量页面骨架、导航与交互闭环（严禁仅含孤立弹窗、单个控件或局部增量碎片的残缺原型）**，且路径已回填至对应条目第 8 列「实施详情」；
-   - **流程图拓扑准入双向核验（防漏出 & 防过度设计）**：结合任务「实施详情」与 `gzdc-sdlc-design` 通用拓扑复杂度准则执行双向核验——对单向线性序列、浅层确定性分流、同步请求-响应闭环及常规 CRUD/UI 等免出拓扑，**豁免 `flow-*.html`（不误报缺失）并拦截过度设计的冗余 `flow-*.html`**；仅对命中深层嵌套决策拓扑、含逆向环路状态机、异步时序编排或高敏并发资损链路的必出拓扑，确认 `flow-<topic>.html` 存在且已回填引用；
-   - **功能上下文就近内聚与原位回跳核验**：凡产出 `flow-<topic>.html` 的有界面子项目，确认 `index.html` 中指向 `./flow-<topic>.html` 的入口**内聚挂载于目标业务功能单元的局部视图容器内**（**若提升或堆放至应用级全局顶部导航栏、主菜单、页脚或全局原型辅助控制条等公共外壳区域，直接判定为不合规**），且 `flow-<topic>.html` 返回入口携带对应功能视图路由标识或定位锚点实现原位回跳。
+   - **1:1 产品保真与原型辅助顶栏双重标注隔离核验（防下游 AI 误写原型控件）**：确认原型中凡属原型演示额外需要的情景/状态切换、重置演示数据、弹窗/表单测试样例一键填充、模拟异步回调按钮及 `./flow-<topic>.html` 流程图跳转入口，若存在则**一律收敛在真实产品根节点正上方的唯一独立顶栏内**，且该顶栏同时具备**源码硬边界**（`data-prototype-only="true"` 属性与 `PROTOTYPE-ONLY` 注释声明）和**视觉醒目标签**（明确说明为原型演示专用、非真实产品功能/内容），下方真实产品界面（含弹窗/表单内部及 `placeholder`/提示文案）未混入原型辅助按钮或“（演示任意非空即可）/模拟xx”等非产品字样——**若本次迭代新增或修改的视图/弹窗将原型辅助控件或演示提示文案混入真实产品区（或顶栏缺失双重标注），直接列为 Blocker**（4 角色模式下若 `@Developer` 检出，因无权改原型须提醒打回 `@Tech-Lead` 修正，且严禁将任何原型辅助元素实现进真实前端代码，若真实业务代码已误把原型辅助控件/文案写进去则同样判 **Blocker**）；**若属本次迭代未触碰的历史存量模块遗留旧内联演示控件，则记为 Warning**（提醒 `solo` / `@Tech-Lead` 顺手抽离至顶栏，不误卡死无权改原型的 `@Developer`）；
+   - **流程图拓扑准入与顶栏联动原位回跳核验（防漏出 & 防过度设计）**：结合任务「实施详情」与 `gzdc-sdlc-design` 通用拓扑复杂度准则执行双向核验——对单向线性序列、浅层确定性分流、同步请求-响应闭环及常规 CRUD/UI 等免出拓扑，**豁免 `flow-*.html`（不误报缺失）并拦截过度设计的冗余 `flow-*.html`**；仅对命中深层嵌套决策拓扑、含逆向环路状态机、异步时序编排或高敏并发资损链路的必出拓扑，确认 `flow-<topic>.html` 存在且已回填引用，其跳转入口统一挂载于 `index.html` 上方的 `data-prototype-only="true"` 顶部原型辅助栏内（按当前激活业务视图/弹窗联动展示，严禁塞入下方真实产品界面或弹窗内），且 `flow-<topic>.html` 返回入口携带对应功能视图路由标识或定位锚点（如 `./index.html#<target-view>`）实现原位回跳。
 4. **DB 与 Infra 双轨纪律及机密脱敏 (`_sdlc/deploy/{db,infra}/` 或 `_ref.md` 原路径)**
    - **红线检查**：确认研发期 `git diff` **未修改任何内部或外部引用路径下的 `deploy/**/full/` 基线**，且工作区未遗留任何临时审批/初始化锁文件（`_sdlc/.archive-lock`、`_sdlc/.init-lock`、`.agents/.prd-deploy-lock`）；
    - **无空文件与命名检查**：（仅当数据库不为 `none` 时核查 DB）确认 `db/<db_id>/delta/{x.y.z}/`（`01_DDL.sql`、`02_Seed[.sql|_{env}.sql]`、`03_Data[.sql|_{env}.sql]`）与启用双轨的 `infra/**/delta/{x.y.z}/` 命名规范，且无空 `.sql`/`.yaml` 文件；确认含 `_ref.md` 的节点内未双写实体脚本或空壳子目录；

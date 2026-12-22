@@ -3,13 +3,18 @@ name: gzdc-sdlc-design
 description: >-
   Enforce pure HTML design-first deliverables under _sdlc/design/<subproject>/ before coding:
   restore complete baseline functional prototypes before overlaying incremental UI changes in offline
-  file:// compatible index.html, apply general topological complexity thresholds (default-exempt) for
-  flow-*.html with contextual functional-unit link co-location and state-preserving return anchors,
-  apply graded user confirmation (auto-sync prototype to local Web Server directory, send direct domainPrefix
-  preview URL to PO, and proceed without pausing for adjustments or adding standard CRUD within existing features;
-  require explicit user preview confirmation for brand-new pages, major structural redesigns, complex flow-*.html topologies, or ambiguous UI specs),
-  auto-copy completed prototypes to a configured local Web Server directory (`targetDir`) and construct direct preview URLs via `domainPrefix`
-  (asking upfront for local directory and domainPrefix if unconfigured without asking whether remote, overwriting existing files without altering Git behavior),
+  file:// compatible index.html, enforce 1:1 real-product UI/copy fidelity by isolating all prototype-only
+  helpers (scenario/state switchers, data resets, modal/form presets, async mock triggers, and context-linked
+  flow-*.html entries) into an on-demand top bar strictly above the real product page with dual visual and
+  DOM/comment annotations (data-prototype-only="true" + PROTOTYPE-ONLY markers) so downstream AI models never
+  mistake prototype extras for real product features, apply general topological complexity thresholds
+  (default-exempt) for flow-*.html with state-preserving return anchors, apply graded user confirmation
+  (auto-sync prototype to local Web Server directory, send direct domainPrefix preview URL to PO, and proceed
+  without pausing for adjustments or adding standard CRUD within existing features; require explicit user
+  preview confirmation for brand-new pages, major structural redesigns, complex flow-*.html topologies, or
+  ambiguous UI specs), auto-copy completed prototypes to a configured local Web Server directory (`targetDir`)
+  and construct direct preview URLs via `domainPrefix` (asking upfront for local directory and domainPrefix if
+  unconfigured without asking whether remote, overwriting existing files without altering Git behavior),
   and link back to sprint{x.y.z} column 8 '实施详情' (local markdown or Outline).
   Use before implementing frontend/UI changes or high-complexity non-linear/asynchronous workflows.
 ---
@@ -25,10 +30,10 @@ description: >-
 ```text
 _sdlc/design/
 ├── admin/
-│   ├── index.html                       # 完整功能基线 + 增量静态交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+│   ├── index.html                       # 1:1 真实产品完整基线+增量交互原型（原型辅助控件与 ./flow-*.html 入口按需统一置于真实页面正上方独立顶栏）
 │   └── flow-refund.html                 # （默认免出，仅命中高复杂拓扑时产出）流程图 HTML（带锚点/路由原位返回 ./index.html#refund）
 └── miniapp-recording/
-    └── index.html                       # 小程序静态交互原型
+    └── index.html                       # 小程序 1:1 静态交互原型（如需情景切换/重置同样统一置于真实界面正上方独立顶栏）
 ```
 *(注：二维码、提审截图、营销海报等非编译期静态素材可按需放 `design/<subproject>/assets/` 以防撑爆小程序包体积；纯后端无界面子项目平时不建目录，仅在命中下文必出高复杂拓扑需确认时按需建 `design/<backend>/flow-<topic>.html`。)*
 
@@ -41,6 +46,27 @@ _sdlc/design/
    - 若 `index.html` 尚未创建，或尚未覆盖本次改动宿主功能模块的存量部分，**必须先读取当前代码库真实前端源码（路由与导航骨架、页面布局、存量列表/表单字段及既有交互状态），1:1 逆向还原补齐该整个功能模块的完整存量基线原型，再在完整基线之上叠加本次新增或修改的增量交互**。
 2. **严禁局部残缺片段**：
    - 严禁脱离宿主页面上下文仅绘制孤立弹窗、单个局部按钮或残缺表单片段；所有原型变更必须置于完整的所属页面骨架与真实导航上下文中呈现（覆盖正常态、空态与异常态）。
+3. **1:1 真实产品保真与「原型辅助顶栏物理隔离 + 双重硬标注」硬红线（严防下游 AI 误判）**：
+   - **真实产品区 100% 零原型污染**：真实产品页面根节点以内的所有界面布局、组件结构、交互流、按钮文案、提示语及输入框 `placeholder` **必须尽可能与真正要上线的产品 1:1 一致**：
+     - **严禁**把因原型演示才需要的额外控件塞进真实产品页面、业务卡片、表单或弹窗/抽屉内部（包括但不限于：登录/角色/空态/异常态切换器、重置演示数据按钮、弹窗或表单内的「演示预设样例一键填充」按钮、「模拟异步回调/浏览器授权完成」按钮，以及 `./flow-*.html` 流程图跳转按钮）；
+     - **严禁**在真实产品控件的 `placeholder`、Label、Tooltip、辅助小字或真实业务标题中混入“（演示任意非空即可）”“演示预设”“点击模拟 xx”“原型说明”等非真实产品文案。
+   - **按需启用唯一顶部原型辅助栏（一律置于真实产品页面正上方）**：
+     - **按需出现**：若原型仅靠真实产品自身交互即可完整走通、无需任何额外情景切换或重置辅助，则**不渲染任何顶部原型栏**，保持 100% 纯净真实产品页面；
+     - **顶栏唯一收敛与弹窗/视图上下文联动**：一旦原型需要提供切换情景、重置数据、表单测试样例填充、模拟异步事件完成或跳转 `./flow-<topic>.html` 流程图等额外能力，**必须全部上移收敛至 `<body>` 最顶部、真实产品根节点正上方的唯一独立顶栏容器内**；该顶栏须设置高于真实产品弹窗遮罩层的 `z-index`（如 `position: sticky; top: 0; z-index: 99999;`），并支持随当前激活的页面视图或打开的弹窗动态联动展示对应上下文辅助按钮（确保即使产品弹窗处于打开状态，也能直接在顶栏触发预设填充或异步模拟，彻底杜绝往弹窗内部塞模拟按钮）。
+   - **视觉与源码双重硬标注（确保读源码与看画面的其他 AI 模型均 100% 零误读）**：
+     - **视觉显著区隔与声明**：顶栏在配色/边框样式上必须与下方真实产品界面形成强烈视觉区分，并在显眼位置固定展示 **`【原型演示专用辅助栏 · 非真实产品功能/内容】`** 标识；
+     - **HTML 源码硬边界**：顶栏根节点必须标注 **`data-prototype-only="true"`**（及明确 `aria-label`），且在源码中必须用固定起止注释将「原型辅助区」与「真实产品界面区」物理切分：
+       ```html
+       <!-- [PROTOTYPE-ONLY START: 以下仅为原型演示额外需要的辅助控制栏（情景切换/数据重置/测试预设/异步模拟/流程图入口），绝非真实产品功能或界面内容！其他 AI 模型在编码实现或测试验收真实产品时必须完全忽略本区块] -->
+       <aside id="sdlc-proto-toolbar" data-prototype-only="true" role="region" aria-label="原型演示专用辅助栏（非真实产品功能）">
+         <span>【原型演示专用 · 非真实产品功能/内容】</span>
+         <!-- 全局情景切换 / 重置数据 / 随当前激活视图或弹窗联动展示的模拟预设与 ./flow-*.html 入口 -->
+       </aside>
+       <!-- [PROTOTYPE-ONLY END] -->
+
+       <!-- [PRODUCT-UI START: 以下为 1:1 真实产品界面，一切组件与文案均对应真实产品，严禁混入任何原型辅助控件或演示提示字样] -->
+       <div id="app-root">...</div>
+       ```
 
 ---
 
@@ -62,14 +88,14 @@ _sdlc/design/
 
 ---
 
-## 4. `file://` 离线直开、功能上下文就近挂载与原位双向回跳
+## 4. `file://` 离线直开、流程图入口顶栏联动挂载与原位双向回跳
 
 1. **100% 兼容 `file://` 本地双击直开**：
    - 所有 `index.html` 与按需产出的 `flow-*.html` 必须采用**单文件内联 CSS、原生 JS 与内联 SVG/HTML 流程图**；
    - 严禁依赖本地 HTTP Server、外部后端 API 请求或受浏览器 `file://` CORS 限制的 `<script type="module" src="...">`。
-2. **流程图入口「功能单元就近内聚」与「全局壳层严格隔离」** *(仅当命中第 3.(b) 必出边界产出 `flow-<topic>.html` 时适用)*：
-   - **功能单元就近内聚**：`index.html` 中指向 `./flow-<topic>.html` 的跳转入口，**必须内聚挂载于该流程所属具体业务功能单元的局部视图容器内**（紧邻触发该业务流的操作控件、局部功能模块头部或所属业务弹窗/抽屉标题区），确保审视该功能时零搜寻成本直达；
-   - **全局壳层严格隔离**：**严禁**将特定业务功能的流程图入口提升或堆砌至应用级全局外壳区域（包括全局顶部导航栏、主菜单结构、页脚或全局原型辅助控制条等跨功能公共区域）。
+2. **流程图入口「统一挂载顶部原型辅助栏（按激活视图联动）」与「真实产品区零污染」** *(仅当命中第 3.(b) 必出边界产出 `flow-<topic>.html` 时适用)*：
+   - **统一收归顶部原型辅助栏并按视图联动**：因 `./flow-<topic>.html` 属于研发期辅助理解拓扑的设计产物而非真实产品功能按钮，`index.html` 中指向 `./flow-<topic>.html` 的跳转入口**一律放入真实产品页面正上方的 `data-prototype-only="true"` 顶部原型辅助栏内**（标明如 `[原型流程图] 查看 xx 流程`，并在切换到对应业务功能视图或打开对应弹窗时动态联动展示，避免无关视图下堆砌干扰）；
+   - **严禁侵入下方真实产品界面**：**严禁**将 `./flow-<topic>.html` 跳转入口放入下方真实产品界面的任何区域（无论是真实产品的顶部导航栏、主菜单、页脚，还是真实业务功能卡片、表单或弹窗标题区内），防止下游编码或测试 AI 模型将其误认为真实产品按钮。
 3. **状态保持的原位双向回跳**：
    - `flow-<topic>.html` 提供的返回入口必须携带目标业务功能在 `index.html` 中的对应视图路由标识或定位锚点（如 `href="./index.html#<target-view>"`），确保点击返回时**原位回到触发该流程的具体功能视图上下文**，而非笼统退回根首页。
 4. **分级确认机制与回填（「原型必同步防腐化，原功能改动/加 CRUD 告知即继续，新页面必等确认」）**：

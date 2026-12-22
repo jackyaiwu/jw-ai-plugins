@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-TechLead-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.3.2 · @Tech-Lead 技术 Leader 版 · tech-lead）
+│   └── plugin.json                     # Claude Code 插件清单（v2.3.3 · @Tech-Lead 技术 Leader 版 · tech-lead）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

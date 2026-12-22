@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-qa-antigravity",
   "displayName": "GZDC SDLC (QA)",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "description": "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: audits git diff (devBranch...{x.y.z}) and runs live functional/API/security verification on Dev plus Smoke Tests on UAT/Prd without generating verbose reports — logs '🐛 缺陷' tasks directly into active sprint{x.y.z} (marking tested tasks '❌ 未通过' for severe defects or '✅ 通过' for minor issues) while strictly read-only on business and deploy files.",
   "author": {
     "name": "jackyaiwu",
