@@ -1,4 +1,4 @@
-# 02 - 端到端研发全生命周期实战流转指南 (v2.4 · Qwen Code · @Developer 实现与自测版 · developer)
+# 02 - 端到端研发全生命周期实战流转指南 (v2.5 · Qwen Code · @Developer 实现与自测版 · developer)
 
 本文档按研发时间线，展示 `gzdc-sdlc-Developer-qwen` 在极简三域（`scrum` / `design` / `deploy`）下的完整闭环流转。
 

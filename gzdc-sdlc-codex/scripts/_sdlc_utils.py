@@ -10,7 +10,7 @@ import time
 from typing import Optional
 
 SUPPORTED_HOSTS = ("antigravity", "claude", "codex", "qwen")
-SUPPORTED_ROLES = ("solo", "tech-lead", "developer", "ops", "qa")
+SUPPORTED_ROLES = ("solo", "tech-lead", "developer", "ops", "qa", "ba")
 
 ROLE_ALIASES = {
     "solo": "solo",
@@ -27,6 +27,10 @@ ROLE_ALIASES = {
     "deployer": "ops",
     "qa": "qa",
     "tester": "qa",
+    "ba": "ba",
+    "business-analyst": "ba",
+    "business_analyst": "ba",
+    "analyst": "ba",
 }
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
@@ -347,6 +351,20 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
             f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署/数据库脚本 `{clean}`"
             "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`）。"
             "发现问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置为 `🔧 待Dev修复`、`prd` 置为 `⚠️ 待PO裁决`；严重缺陷将原任务置为 `❌ QA未通过({env})`，小问题将原任务置为 `✅ QA通过({env})`）。"
+        )
+
+    if role == "ba":
+        if (
+            ACTIVE_SPRINT_FILE_RE.match(clean)
+            or clean == "_sdlc/scrum/backlog.md"
+            or clean in WORKSPACE_CLI_CONFIG_EXACT
+            or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
+        ):
+            return ""
+        return (
+            f"[gzdc-sdlc · BA 角色门禁] 当前角色为 @BA（业务需求分析师 · 可选团队角色），对仓库内所有业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 部署/数据库脚本强制 100% 只读（严禁写入 `{clean}`；"
+            "可写范围仅限活跃 `_sdlc/scrum/sprint{x.y.z}.md` 与 `_sdlc/scrum/backlog.md` 需求采集/更新［Outline 模式通过 `outline` MCP 读写，严禁在本地双写］、本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 及系统 `/tmp/` 临时目录）。"
+            "达成共识的本迭代需求请置为 `📝 待TL设计` 写入当前 Sprint 并在末尾输出 `👉 交接：@Tech-Lead` 跟进原型与技术方案（严禁向 @Developer / @Ops / @QA 越权派单）。"
         )
 
     return ""

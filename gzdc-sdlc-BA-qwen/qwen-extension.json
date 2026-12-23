@@ -1,0 +1,55 @@
+{
+  "name": "gzdc-sdlc-ba-qwen",
+  "version": "2.5.0",
+  "description": "Optional role-isolated @BA (Business Analyst: Silent Group Chat Requirement Listener & Scrum Intake Specialist) SDLC plugin for 1-PO + 4/5-Agent teams: analyzes human group discussions (on idle timeout or explicit @BA mention) against the read-only codebase and active Scrum board (local markdown or Outline MCP), records consensus requirements into active sprint{x.y.z} as '📝 待TL设计' (or tentative/divergent ideas into Backlog as '📥 待排期') with business rules and preliminary code touchpoints, hands off active-sprint updates to @Tech-Lead while returning '[BA_NO_REQUIREMENT]' silently on casual non-requirement chatter — strictly read-only on business source code, prototypes, and deploy assets.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "sdlc-session-context",
+            "command": "python3 -B \"${extensionPath}/scripts/session-context.py\" --host qwen --role ba",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit|Edit|MultiEdit|Write|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-write",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role ba --mode write",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "read_file|glob|grep_search|list_directory|Read|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-read",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role ba --mode read",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "run_shell_command|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-dangerous-cmd",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-dangerous-cmd.py\" --host qwen --role ba",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,9 +1,9 @@
-# `gzdc-sdlc-Developer-antigravity` 插件全景总览 (v2.4 · Antigravity · @Developer 实现与自测版 · developer)
+# `gzdc-sdlc-Developer-antigravity` 插件全景总览 (v2.5 · Antigravity · @Developer 实现与自测版 · developer)
 
 **显示名称**：GZDC SDLC (Developer) (Antigravity)  
 **插件标识**：`gzdc-sdlc-Developer-antigravity`（清单名：`gzdc-sdlc-developer-antigravity`）  
 **角色模式**：`developer`（@Developer 实现与自测版 · developer）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-Developer-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.4.0 · @Developer 实现与自测版 · developer）
+├── plugin.json                         # Antigravity 插件清单（v2.5.0 · @Developer 实现与自测版 · developer）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

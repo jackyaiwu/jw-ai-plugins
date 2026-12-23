@@ -5,6 +5,14 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-23
+
+### Added
+- **新增可选团队角色 `@BA`（业务需求分析师），升级为 6 角色 × 4 平台 = 24 个插件包矩阵（`Solo` + 核心 4 角色 `TechLead` / `Developer` / `Ops` / `QA` + 可选角色 `BA`）**：
+  - 新增专职业务需求采集角色插件 **`gzdc-sdlc-BA-{antigravity,claude,codex,qwen}`**（清单名 `gzdc-sdlc-ba-{antigravity,claude,codex,qwen}`），支持飞书项目群人类对话静默超时巡检（无需求时返回 `[BA_NO_REQUIREMENT]` 零打扰跳过）与群内主动 `@BA` 即时需求梳理。
+  - **无缝接入 15 态显式状态机与第 8 列纯净契约**：达成共识的本迭代新需求结合只读代码库写出业务规则、验收口径与初步技术落点参考并置为 `📝 待TL设计`（严禁在 `实施详情` 列混写等待标签），未拍板或有分歧想法记入 `Backlog`（`📥 待排期`）；规划期未开工任务（`📝/👀/⚪`）需求变更原地更新并统一归位回 `📝 待TL设计`，已进入编码及后续阶段任务变更则新建 `📝 待TL设计` 关联增量单；活跃 Sprint 变更或对 `👀 待PO确认` 的拍板/砍单自动 `👉 交接：@Tech-Lead` 跟进原型与方案并停在 PO 拍板闸门（严禁未经人类下令自动派单 `@Developer`）。
+  - **四端 Python Hook 物理只读隔离**：`_sdlc_utils.py`、`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 对 `ba` 角色强制锁定全部业务源码、单元测试、`_sdlc/design/` 原型、`_sdlc/deploy/` SQL/部署脚本、`manifest.json` 及 `completed/` 100% `hard_deny` 只读（本地模式仅放行活跃 `sprint{x.y.z}.md` 与 `backlog.md`，Outline 模式受 `_ref.md` 防脑裂保护走 `outline` MCP）。
+
 ## [2.4.0] - 2026-12-23
 
 ### Changed

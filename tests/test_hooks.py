@@ -29,6 +29,7 @@ ROLES_META = (
     ("developer", "Developer-", "developer-", 3, 1),
     ("ops", "Ops-", "ops-", 1, 1),
     ("qa", "QA-", "qa-", 1, 2),
+    ("ba", "BA-", "ba-", 1, 1),
 )
 
 STRICT_KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -140,8 +141,8 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertIn("PROTOTYPE-ONLY", rules_md)
                 self.assertIn("唯一独立原型辅助顶栏内", rules_md)
 
-                # Auditor (packaged in solo, tech-lead, developer, qa)
-                if role in ("solo", "tech-lead", "developer", "qa"):
+                # Auditor (packaged in solo, tech-lead, developer, qa, ba)
+                if role in ("solo", "tech-lead", "developer", "qa", "ba"):
                     auditor_path = (
                         target_dir / "agents" / "gzdc-deliverable-auditor.toml"
                         if host == "codex"
@@ -263,7 +264,7 @@ class TestBuildAndManifests(unittest.TestCase):
 
     def test_claude_manifests_and_marketplace_all_roles(self) -> None:
         mjson = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(mjson["plugins"]), 5)
+        self.assertEqual(len(mjson["plugins"]), len(ROLES_META))
         by_name = {entry["name"]: entry for entry in mjson["plugins"]}
 
         for role, dir_infix, manifest_infix, _, _ in ROLES_META:
@@ -307,7 +308,7 @@ class TestBuildAndManifests(unittest.TestCase):
     def test_codex_manifests_toml_agents_and_installer(self) -> None:
         mjson = json.loads((REPO_ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
         self.assertEqual(mjson["name"], "jw-ai-plugins")
-        self.assertEqual(len(mjson["plugins"]), 5)
+        self.assertEqual(len(mjson["plugins"]), len(ROLES_META))
         by_name = {entry["name"]: entry for entry in mjson["plugins"]}
 
         for role, dir_infix, manifest_infix, expected_skills, expected_agents in ROLES_META:
@@ -1911,6 +1912,102 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 ["--host", "antigravity", "--role", "ops", "--mode", "write"],
             )
             self.assertEqual(res_managed_cfg_deny["decision"], "deny")
+
+    def test_ba_role_allows_only_active_sprint_and_backlog_and_blocks_code_design_deploy_and_prd(self) -> None:
+        ba_agy = REPO_ROOT / "gzdc-sdlc-BA-antigravity"
+        ba_codex = REPO_ROOT / "gzdc-sdlc-BA-codex"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_sdlc_repo(
+                Path(tmp),
+                {
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["api", "web"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/**"],
+                    "frozenPaths": ["legacy-app/**"],
+                    "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                    "environments": {"uat": "10.0.0.50", "prd": "10.0.0.99"},
+                },
+            )
+            (root / "_sdlc" / "scrum").mkdir(parents=True, exist_ok=True)
+
+            # Allowed writes in local Scrum mode: active sprint{x.y.z}.md and backlog.md
+            for ok_rel in ("_sdlc/scrum/sprint1.0.0.md", "_sdlc/scrum/backlog.md"):
+                res_ok = run_hook(
+                    ba_agy,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(root / ok_rel)}}},
+                    ["--host", "antigravity", "--role", "ba", "--mode", "write"],
+                )
+                self.assertEqual(res_ok["decision"], "allow", f"BA should be allowed to write {ok_rel}")
+
+            # Forbidden writes: business code, design prototype, DB delta/full, manifest, completed sprint, role anchor, prd lock
+            for deny_rel in (
+                "api/app.py",
+                "web/src/App.tsx",
+                "_sdlc/design/web/index.html",
+                "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
+                "_sdlc/deploy/db/main/full/full_01_DDL.sql",
+                "_sdlc/README.md",
+                "_sdlc/manifest.json",
+                "_sdlc/scrum/README.md",
+                "_sdlc/scrum/completed/sprint0.9.0.md",
+                ".role.ba.md",
+                ".agents/.prd-deploy-lock",
+            ):
+                res_deny = run_hook(
+                    ba_agy,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(root / deny_rel)}}},
+                    ["--host", "antigravity", "--role", "ba", "--mode", "write"],
+                )
+                self.assertEqual(res_deny["decision"], "deny", f"BA should be hard-denied on {deny_rel}")
+
+            # Outline split-brain guard blocks local _sdlc/scrum/sprint*.md & backlog.md when _ref.md exists
+            (root / "_sdlc" / "scrum" / "_ref.md").write_text("outline: doc-123\n", encoding="utf-8")
+            res_split = run_hook(
+                ba_codex,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(root),
+                    "tool_name": "apply_patch",
+                    "tool_input": {"command": "*** Begin Patch\n*** Add File: _sdlc/scrum/backlog.md\n+dup\n*** End Patch\n"},
+                },
+                ["--host", "codex", "--role", "ba", "--mode", "write"],
+            )
+            self.assertEqual(res_split["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # Shell hard-denies: git worktree add, git push --force, prd execution, frozen path access, business code shell write
+            for bad_cmd in (
+                "git worktree add -b task/T1 ../.WorkTree/repo/T1 1.0.0",
+                "git push --force origin 1.0.0",
+                "git push origin --delete 1.0.0",
+                "cd _sdlc/deploy/infra/prd && docker compose up -d",
+                "cat legacy-app/old.py",
+                "echo 'hack' > api/app.py",
+            ):
+                res_cmd = run_hook(
+                    ba_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": bad_cmd}},
+                    ["--host", "codex", "--role", "ba"],
+                )
+                self.assertEqual(
+                    res_cmd["hookSpecificOutput"]["permissionDecision"],
+                    "deny",
+                    f"BA shell guard missed: {bad_cmd}",
+                )
+
+            # SessionStart injects BA role banner & 15-state intake guidance
+            res_sess = run_hook(
+                ba_agy,
+                "session-context.py",
+                {"cwd": str(root)},
+                ["--host", "antigravity", "--role", "ba"],
+            )
+            sess_msg = res_sess["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("@BA", sess_msg)
+            self.assertIn("📝 待TL设计", sess_msg)
+            self.assertIn("[BA_NO_REQUIREMENT]", sess_msg)
 
 
 if __name__ == "__main__":

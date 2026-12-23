@@ -51,6 +51,13 @@ ROLE_BANNERS = {
         "不出冗余二合一报告——无问题直接将任务置为 `✅ QA通过({env})`；发现问题则在 `sprint{x.y.z}`（本地文件或 Outline MCP）新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ QA未通过({env})`，小问题将原被测任务置为 `✅ QA通过({env})`；非生产环境新增缺陷单初始置为 `🔧 待Dev修复` 并在回复末尾写 `👉 交接：@Developer` 派回立即修复，`Prd` 冒烟异常新增缺陷单初始置为 `⚠️ 待PO裁决` 并立即告警 PO 决策回滚或热修）；"
         "允许在多层子项目黑盒测试目录 `**/e2e/`、`**/qa/`、`**/tests/e2e/`、`**/tests/qa/`、`**/playwright/`、`test-results/`、`.qa/`、`/tmp/` 写自动化测试脚本，硬门禁全局 `deny` 修改任何业务代码、开发单测、原型与部署/DB 脚本及执行 `prd` 部署。"
     ),
+    "ba": (
+        "当前角色模式：`@BA`（业务需求分析师 · 可选团队角色：静默监听人类讨论 + 主动 `@BA` 需求梳理）—— 每次动作前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再按需检出 `origin/{x.y.z}`（若远端尚无 `{x.y.z}` 分支且为 Outline 云端 Scrum 模式则保持在 `devBranch` 只读代码库）；"
+        "负责从群聊人类讨论中识别「新增业务需求」与「已有需求确认/变更」，结合只读代码库核实所属活跃子项目、功能模块并写出干净的业务规则、验收口径与初步技术改动落点参考（严禁在 `实施详情` 列混写 `[待TL复核]` 等等待状态标签）："
+        "① 群内已达成共识的新需求写入当前活跃 `sprint{x.y.z}`，第 7 列状态置为 `📝 待TL设计`；② 仅发散探讨或意见分歧未收敛的想法写入 `Backlog`（`📥 待排期`），发简短无 `@` 归档回执；③ 命中尚未开写代码的规划期任务（`📝 待TL设计` / `👀 待PO确认` / `⚪ 待Dev开发`）发生需求补充或变更时，原地更新详情并统一归位回 `📝 待TL设计`；④ 命中已进入编码及后续阶段（`🟡`/`🔧`/`⚠️`/`🚀`/`🔵`/`❌`/`✅`/`⏳`/`🟢`/`🚫`）的任务发生需求变更时，不改原单状态，在活跃 `sprint{x.y.z}` 新建关联原单 ID 的增量任务（置为 `📝 待TL设计`）；⑤ 若群聊仅是对 `👀 待PO确认` 现成方案的纯拍板同意（零需求变更）或决定砍掉某未开工任务，不越权直改 `⚪`/`🚫`，总结结论并在末尾输出 `👉 交接：@Tech-Lead` 交由 `@Tech-Lead` 锁状态；"
+        "凡涉及当前活跃 `sprint{x.y.z}` 的新增、变更或确认（或项目尚未初始化 `_sdlc/`），在回复末尾单独写 `👉 交接：@Tech-Lead` 唤醒跟进（严禁向 `@Developer` / `@Ops` / `@QA` 派单）；后台静默巡检若判定人类对话纯属闲聊/运维无关需求，仅输出 `[BA_NO_REQUIREMENT]` 供平台静默跳过零打扰；"
+        "硬门禁全局 `deny` 建 `.WorkTree` 及修改任何业务源码、单测、`_sdlc/design/` 原型、`_sdlc/deploy/` 脚本与 `manifest.json`。"
+    ),
 }
 
 
@@ -109,13 +116,20 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
                     f"再检出 `{ver_hint}` 拉取最新提测提交，对比 `{dev_branch}...{ver_hint}` 独立审查并在已部署环境 `{{env}}` 执行实测/Smoke Test，"
                     f"仅在 `sprint{ver_hint}` 更新 `✅ QA通过({{env}})`/`❌ QA未通过({{env}})` 状态及新增 `🐛 缺陷` 任务后推送 `origin/{ver_hint}`（不建 worktree、不改业务源码与部署脚本、不执行归档合并）。"
                 )
+            if role == "ba":
+                return (
+                    f"{header}"
+                    f"`@BA` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止停留在旧版本分支），"
+                    f"若 `origin/{ver_hint}` 已存在则检出拉取最新代码用于只读检索代码落点，仅在 `sprint{ver_hint}`（置 `📝 待TL设计`）或 `Backlog`（置 `📥 待排期`）维护需求（本地模式同步 commit & push `_sdlc/scrum/`），"
+                    f"严禁建 worktree、严禁改任何业务源码/原型/部署脚本或执行归档合并。"
+                )
             return (
                 f"{header}"
                 f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支，各 Task 在 `{wt_root}` 建 worktree 开发并合并回本地 `{ver_hint}` 后删 worktree；"
                 f"归档时合并回 `{dev_branch}`、打 `{ver_hint}` tag、推送远端 `{dev_branch}` 后删本地 `{ver_hint}` 分支。"
             )
 
-    if role in ("developer", "ops", "qa"):
+    if role in ("developer", "ops", "qa", "ba"):
         return (
             f"Git 状态（待 `@Tech-Lead` 初始化）：`_sdlc/manifest.json` 尚未配置 `git` 字段。"
             f"当前角色 `{role}` 受门禁保护无权修改 `manifest.json` / `_sdlc/README.md`，"

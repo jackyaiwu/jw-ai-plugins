@@ -242,7 +242,7 @@ def main() -> None:
                             f"[gzdc-sdlc] 当前仓库包含已冻结（`inactive`）子项目 `{', '.join(frozen)}`。"
                             "调用全文搜索工具时请显式传入活跃子项目的搜索目录参数（如 `path` / `SearchPath`），避免检索冻结子项目。"
                         ),
-                        hard_deny=(role in ("developer", "ops", "qa")),
+                        hard_deny=(role in ("developer", "ops", "qa", "ba")),
                     )
                     return
         emit_pre_tool_decision(host, allow=True)
@@ -251,7 +251,7 @@ def main() -> None:
     for target_path, content, is_create in entries:
         root, rel_posix, abs_target = resolve_target_root_and_rel(payload, target_path)
         if not root:
-            if mode == "write" and role in ("developer", "ops", "qa"):
+            if mode == "write" and role in ("developer", "ops", "qa", "ba"):
                 anchor_root, anchor_file = find_hub_anchor_root(abs_target or get_base_dir(payload))
                 if anchor_root:
                     norm_anchor = anchor_root.replace("\\", "/").rstrip("/")
@@ -283,7 +283,7 @@ def main() -> None:
                         f"[gzdc-sdlc] 目标路径 `{rel_posix}` 位于已冻结（`inactive`）子项目 `{fp}` 内。"
                         f"按项目铁律严禁{action_word}冻结子项目，请确认用户是否已在本轮显式要求解冻。"
                     ),
-                    hard_deny=(role in ("developer", "ops", "qa")),
+                    hard_deny=(role in ("developer", "ops", "qa", "ba")),
                 )
                 return
 
@@ -315,7 +315,7 @@ def main() -> None:
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):
                 continue
-            if role in ("developer", "ops", "qa"):
+            if role in ("developer", "ops", "qa", "ba"):
                 emit_pre_tool_decision(
                     host,
                     allow=False,

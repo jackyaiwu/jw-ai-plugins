@@ -1,9 +1,9 @@
-# `gzdc-sdlc-TechLead-qwen` 插件全景总览 (v2.4 · Qwen Code · @Tech-Lead 技术 Leader 版 · tech-lead)
+# `gzdc-sdlc-TechLead-qwen` 插件全景总览 (v2.5 · Qwen Code · @Tech-Lead 技术 Leader 版 · tech-lead)
 
 **显示名称**：GZDC SDLC (TechLead) (Qwen Code)  
 **插件标识**：`gzdc-sdlc-TechLead-qwen`（清单名：`gzdc-sdlc-techlead-qwen`）  
 **角色模式**：`tech-lead`（@Tech-Lead 技术 Leader 版 · tech-lead）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-TechLead-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.4.0 · @Tech-Lead 技术 Leader 版 · tech-lead）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.5.0 · @Tech-Lead 技术 Leader 版 · tech-lead）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标

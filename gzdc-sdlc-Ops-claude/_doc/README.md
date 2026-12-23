@@ -1,9 +1,9 @@
-# `gzdc-sdlc-Ops-claude` 插件全景总览 (v2.4 · Claude Code · @Ops 部署与存量核查版 · ops)
+# `gzdc-sdlc-Ops-claude` 插件全景总览 (v2.5 · Claude Code · @Ops 部署与存量核查版 · ops)
 
 **显示名称**：GZDC SDLC (Ops) (Claude Code)  
 **插件标识**：`gzdc-sdlc-Ops-claude`（清单名：`gzdc-sdlc-ops-claude`）  
 **角色模式**：`ops`（@Ops 部署与存量核查版 · ops）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-Ops-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.4.0 · @Ops 部署与存量核查版 · ops）
+│   └── plugin.json                     # Claude Code 插件清单（v2.5.0 · @Ops 部署与存量核查版 · ops）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

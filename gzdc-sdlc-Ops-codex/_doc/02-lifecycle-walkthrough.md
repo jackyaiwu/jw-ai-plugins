@@ -1,4 +1,4 @@
-# 02 - 端到端研发全生命周期实战流转指南 (v2.4 · OpenAI Codex · @Ops 部署与存量核查版 · ops)
+# 02 - 端到端研发全生命周期实战流转指南 (v2.5 · OpenAI Codex · @Ops 部署与存量核查版 · ops)
 
 本文档按研发时间线，展示 `gzdc-sdlc-Ops-codex` 在极简三域（`scrum` / `design` / `deploy`）下的完整闭环流转。
 

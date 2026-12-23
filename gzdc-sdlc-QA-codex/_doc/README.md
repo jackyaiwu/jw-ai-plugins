@@ -1,9 +1,9 @@
-# `gzdc-sdlc-QA-codex` 插件全景总览 (v2.4 · OpenAI Codex · @QA 独立审查与测试版 · qa)
+# `gzdc-sdlc-QA-codex` 插件全景总览 (v2.5 · OpenAI Codex · @QA 独立审查与测试版 · qa)
 
 **显示名称**：GZDC SDLC (QA) (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-QA-codex`（清单名：`gzdc-sdlc-qa-codex`）  
 **角色模式**：`qa`（@QA 独立审查与测试版 · qa）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-QA-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.4.0 · @QA 独立审查与测试版 · qa）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.5.0 · @QA 独立审查与测试版 · qa）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/

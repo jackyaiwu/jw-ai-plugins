@@ -1,9 +1,9 @@
-# `gzdc-sdlc-Ops-codex` 插件全景总览 (v2.4 · OpenAI Codex · @Ops 部署与存量核查版 · ops)
+# `gzdc-sdlc-Ops-codex` 插件全景总览 (v2.5 · OpenAI Codex · @Ops 部署与存量核查版 · ops)
 
 **显示名称**：GZDC SDLC (Ops) (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-Ops-codex`（清单名：`gzdc-sdlc-ops-codex`）  
 **角色模式**：`ops`（@Ops 部署与存量核查版 · ops）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-Ops-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.4.0 · @Ops 部署与存量核查版 · ops）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.5.0 · @Ops 部署与存量核查版 · ops）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/

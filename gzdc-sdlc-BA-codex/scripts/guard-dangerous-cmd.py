@@ -1,0 +1,2210 @@
+#!/usr/bin/env python3
+"""PreToolUse hook for shell command tools: Guard destructive CLI/SQL/Git ops, prd deploy confirmation, role boundaries, and shell bypasses into full/ or frozenPaths."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import sys
+
+from _sdlc_utils import (
+    PRD_DEPLOY_LOCK_REL,
+    check_role_write_restriction,
+    emit_pre_tool_decision,
+    extract_tool_invocation,
+    find_all_sdlc_roots,
+    find_hub_anchor_root,
+    get_base_dir,
+    get_configured_worktree_roots,
+    get_frozen_patterns,
+    get_protected_full_patterns,
+    has_active_archive_lock,
+    has_active_init_lock,
+    has_active_prd_deploy_lock,
+    load_manifest,
+    matches_sdlc_pattern,
+    resolve_host,
+    resolve_role,
+    split_worktree_path,
+    strip_leading_dot_slash,
+    walk_up_for_sdlc,
+)
+
+SAFE_EPHEMERAL_DIRS = frozenset(
+    {
+        "dist",
+        "build",
+        "out",
+        "target",
+        "bin",
+        "obj",
+        "coverage",
+        ".nyc_output",
+        ".next",
+        ".nuxt",
+        ".output",
+        ".svelte-kit",
+        ".astro",
+        ".turbo",
+        ".vite",
+        ".parcel-cache",
+        ".webpack",
+        ".rollup.cache",
+        ".docusaurus",
+        "storybook-static",
+        ".storybook-static",
+        ".vercel",
+        ".netlify",
+        ".serverless",
+        ".cache",
+        ".eslintcache",
+        ".gradle",
+        ".dart_tool",
+        "Pods",
+        "node_modules",
+        "vendor",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".tox",
+        ".nox",
+        "eggs",
+        ".eggs",
+        "htmlcov",
+        "test-results",
+        "playwright-report",
+        ".qa",
+        "tmp",
+        ".tmp",
+        "temp",
+        ".temp",
+        "logs",
+    }
+)
+
+SAFE_SYS_TMP_PREFIXES = ("/tmp/", "/private/tmp/", "/var/tmp/", "/var/folders/")
+
+CLI_DANGEROUS_PATTERNS = [
+    (r"\bhelm\s+uninstall\b", "Helm Release 卸载 (helm uninstall)"),
+    (r"\baz\s+[^\n;|&]*\b(delete|purge|remove)\b", "Azure 云资源删除/清除 (az delete/purge)"),
+    (
+        r"\b(aws|gcloud|terraform)\s+[^\n;|&]*\b(delete|destroy|terminate|purge|rm)\b",
+        "云资源销毁/删除命令",
+    ),
+]
+
+SQL_DROP_DB_OR_SCHEMA_RE = re.compile(r"\bDROP\s+(?:DATABASE|SCHEMA)\b", re.IGNORECASE)
+SQL_DROP_TABLE_RE = re.compile(r"\bDROP\s+TABLE\b", re.IGNORECASE)
+SQL_NON_IDEMPOTENT_DROP_RE = re.compile(
+    r"\bDROP\s+(?:INDEX|VIEW|MATERIALIZED\s+VIEW|FUNCTION|PROCEDURE|TRIGGER|TYPE)\b(?!\s+IF\s+EXISTS\b)",
+    re.IGNORECASE,
+)
+SQL_TRUNCATE_RE = re.compile(
+    r"(?:\bTRUNCATE\s+TABLE\b|\bTRUNCATE\s+[a-zA-Z0-9_.\"]+\s*(?:;|CASCADE\b|RESTRICT\b|RESTART\s+IDENTITY\b|CONTINUE\s+IDENTITY\b))",
+    re.IGNORECASE,
+)
+
+READONLY_SEARCH_VIEW_VERBS = frozenset(
+    {
+        "rg",
+        "ripgrep",
+        "grep",
+        "egrep",
+        "fgrep",
+        "ag",
+        "ack",
+        "head",
+        "tail",
+        "wc",
+        "sort",
+        "uniq",
+        "cut",
+        "tr",
+        "less",
+        "more",
+        "cat",
+        "nl",
+        "diff",
+        "col",
+        "echo",
+        "printf",
+    }
+)
+READONLY_GIT_SUBCOMMANDS = frozenset(
+    {"grep", "log", "diff", "show", "status", "blame", "branch", "tag", "rev-parse"}
+)
+
+DB_CLIENT_VERBS = frozenset(
+    {
+        "psql",
+        "mysql",
+        "mariadb",
+        "pgcli",
+        "mycli",
+        "sqlcmd",
+        "clickhouse-client",
+        "mongosh",
+        "redis-cli",
+    }
+)
+LOCAL_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+LOCAL_SOCKET_PREFIXES = ("/tmp/", "/private/tmp/", "/var/run/", "/run/")
+LOCAL_DB_URI_RE = re.compile(
+    r"^(?:postgres(?:ql)?|mysql|mariadb|mongodb|sqlserver|clickhouse|redis)://(?:[^@\s]*@)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:/|\?|$)",
+    re.IGNORECASE,
+)
+PROD_TOKEN_RE = re.compile(r"(?:^|[^a-zA-Z0-9])pr(?:o)?d(?:uction)?(?:$|[^a-zA-Z0-9])", re.IGNORECASE)
+
+SAFE_K8S_TEST_NAMESPACE_RE = re.compile(
+    r"(?:^|[-_])(?:dev|develop|test|testing|uat|local|qa|staging|sandbox)(?:$|[-_0-9])",
+    re.IGNORECASE,
+)
+SAFE_K8S_TEST_RESOURCES = frozenset(
+    {
+        "pod",
+        "pods",
+        "po",
+        "deployment",
+        "deployments",
+        "deploy",
+        "service",
+        "services",
+        "svc",
+        "job",
+        "jobs",
+        "cronjob",
+        "cronjobs",
+        "cj",
+        "configmap",
+        "configmaps",
+        "cm",
+        "statefulset",
+        "statefulsets",
+        "sts",
+        "daemonset",
+        "daemonsets",
+        "ds",
+        "replicaset",
+        "replicasets",
+        "rs",
+        "ingress",
+        "ingresses",
+        "ing",
+    }
+)
+KUBECTL_FLAGS_WITH_VALUE = frozenset(
+    {
+        "-n",
+        "--namespace",
+        "-f",
+        "--filename",
+        "-k",
+        "--kustomize",
+        "-l",
+        "--selector",
+        "--field-selector",
+        "-o",
+        "--output",
+        "--grace-period",
+        "--timeout",
+        "--wait",
+        "--cascade",
+        "--context",
+        "--cluster",
+        "--user",
+        "--kubeconfig",
+        "-s",
+        "--server",
+    }
+)
+
+DOCKER_VOLUME_OR_PRUNE_RE = re.compile(
+    r"\bdocker\s+(?:volume\s+(?:rm|prune)|system\s+prune)\b",
+    re.IGNORECASE,
+)
+DOCKER_COMPOSE_DOWN_VOL_RE = re.compile(
+    r"\bdocker(?:\s+compose|-compose)\b[^\n;|&]*\bdown\b[^\n;|&]*(?:\s-[a-zA-Z]*v\b|\s--volumes\b)",
+    re.IGNORECASE,
+)
+LOCAL_DEV_COMPOSE_FILE_RE = re.compile(
+    r"(?:^|/)(?:docker-)?compose[._-](?:local|dev|develop|test|testing|qa|uat|staging)\.ya?ml$",
+    re.IGNORECASE,
+)
+LOCAL_DEV_DIR_SEGMENTS = frozenset({"local", "dev", "develop", "test", "testing", "qa", "uat", "staging"})
+
+MSG_FLAG_SINGLE_QUOTE_RE = re.compile(r"((?:^|\s)(?:-m\s*|--message(?:=|\s+)))'[^']*'")
+MSG_FLAG_SAFE_DOUBLE_QUOTE_RE = re.compile(
+    r'((?:^|\s)(?:-m\s*|--message(?:=|\s+)))"(?:[^"\\$`]|\\[^$`])*"'
+)
+ECHO_SINGLE_QUOTE_RE = re.compile(r"'[^']*'")
+ECHO_SAFE_DOUBLE_QUOTE_RE = re.compile(r'"(?:[^"\\$`]|\\[^$`])*"')
+HEREDOC_START_RE = re.compile(
+    r"<<(-?)\s*(?:'([A-Za-z0-9_]+)'|\"([A-Za-z0-9_]+)\"|\\([A-Za-z0-9_]+)|([A-Za-z0-9_]+))"
+)
+
+RM_PRECHECK_RE = re.compile(r"(?:^|[;&|(\n`]\s*|\bsudo\s+)rm\b")
+KUBECTL_DELETE_RE = re.compile(r"\bkubectl\b[^\n;|&]*\bdelete\b", re.IGNORECASE)
+
+SHELL_SEGMENT_SPLIT_RE = re.compile(r"(?:&&|\|\||[;|\n]|\$\(|`)")
+PIPELINE_LIST_SPLIT_RE = re.compile(r"(?:&&|\|\||[;\n])")
+
+REDIRECT_TARGET_RE = re.compile(
+    r"""(?:^|[\s;|&()])(?:\d?>>?|&>>?|>\|)\s*(?!&)(?:'([^']+)'|"([^"]+)"|([^\s;|&'"`()]+))"""
+)
+INLINE_SCRIPT_WRITE_PATTERNS = (
+    re.compile(r"""open\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"][^'"]*[wa+]"""),
+    re.compile(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*write_(?:text|bytes)\s*\("""),
+    re.compile(r"""(?:writeFileSync|appendFileSync)\s*\(\s*['"]([^'"]+)['"]"""),
+)
+
+PRD_EXEC_RE = re.compile(
+    r"(?:"
+    r"\b(?:kubectl\s+(?:apply|replace|patch|rollout)|helm\s+(?:install|upgrade)|(?:sh|bash|zsh)\s+)[^\n;|&]*_sdlc/deploy/infra/prd(?:/|\b)"
+    r"|\bdocker(?:\s+compose|-compose)\b(?=[^\n;|&]*\bup\b)[^\n;|&]*_sdlc/deploy/infra/prd(?:/|\b)"
+    r"|(?:^|[;&|]\s*)(?:\./)?_sdlc/deploy/infra/prd/\S+"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def split_pipeline_list(cmd: str) -> list[str]:
+    """Split shell command on unquoted `&&`, `||`, `;`, or newline while preserving quoted strings."""
+    segments: list[str] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(cmd)
+
+    while i < n:
+        ch = cmd[i]
+        if in_sq:
+            buf.append(ch)
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(cmd[i + 1])
+            i += 2
+            continue
+
+        if in_dq:
+            buf.append(ch)
+            if ch == '"':
+                in_dq = False
+            i += 1
+            continue
+
+        if ch == "'":
+            in_sq = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            buf.append(ch)
+            i += 1
+            continue
+
+        if cmd.startswith("&&", i) or cmd.startswith("||", i):
+            segments.append("".join(buf))
+            buf = []
+            i += 2
+            continue
+        if ch in (";", "\n"):
+            segments.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+
+        buf.append(ch)
+        i += 1
+
+    if buf:
+        segments.append("".join(buf))
+    return segments
+
+
+def split_pipe_stages(pipe_seg: str) -> list[str]:
+    """Split a pipeline segment on unquoted single `|` while preserving quoted strings."""
+    stages: list[str] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(pipe_seg)
+
+    while i < n:
+        ch = pipe_seg[i]
+        if in_sq:
+            buf.append(ch)
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(pipe_seg[i + 1])
+            i += 2
+            continue
+
+        if in_dq:
+            buf.append(ch)
+            if ch == '"':
+                in_dq = False
+            i += 1
+            continue
+
+        if ch == "'":
+            in_sq = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            buf.append(ch)
+            i += 1
+            continue
+
+        if ch == "|" and not pipe_seg.startswith("||", i):
+            stages.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+
+        buf.append(ch)
+        i += 1
+
+    if buf:
+        stages.append("".join(buf))
+    return stages
+
+
+def split_exec_subsegments(cmd: str) -> list[str]:
+    """Split on unquoted `;`, `|`, `&&`, `||`, `\n`, plus unquoted/double-quoted `$(` and backticks."""
+    segments: list[str] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(cmd)
+
+    while i < n:
+        ch = cmd[i]
+        if in_sq:
+            buf.append(ch)
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(cmd[i + 1])
+            i += 2
+            continue
+
+        if cmd.startswith("$(", i):
+            segments.append("".join(buf))
+            buf = []
+            i += 2
+            continue
+        if ch == "`":
+            segments.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+
+        if in_dq:
+            buf.append(ch)
+            if ch == '"':
+                in_dq = False
+            i += 1
+            continue
+
+        if ch == "'":
+            in_sq = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            buf.append(ch)
+            i += 1
+            continue
+
+        if cmd.startswith("&&", i) or cmd.startswith("||", i):
+            segments.append("".join(buf))
+            buf = []
+            i += 2
+            continue
+        if ch in (";", "|", "\n"):
+            segments.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+
+        buf.append(ch)
+        i += 1
+
+    if buf:
+        segments.append("".join(buf))
+    return segments
+
+
+def strip_non_piped_heredocs(cmd: str) -> str:
+    """Strip literal heredoc bodies fed into non-piped `cat`/`tee` file writes while preserving header redirect lines."""
+    if "<<" not in cmd or "\n" not in cmd:
+        return cmd
+
+    lines = cmd.splitlines(keepends=True)
+    out: list[str] = []
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        line = lines[i]
+        m = HEREDOC_START_RE.search(line)
+        if not m:
+            out.append(line)
+            i += 1
+            continue
+
+        allow_tabs = m.group(1) == "-"
+        quoted_marker = m.group(2) or m.group(3) or m.group(4)
+        unquoted_marker = m.group(5)
+        marker = quoted_marker or unquoted_marker or ""
+        is_quoted = bool(quoted_marker)
+
+        # Isolate the sub-segment containing this heredoc operator
+        prefix_before_hd = line[: m.start()]
+        last_sep_end = 0
+        for sep_m in re.finditer(r"(?:&&|\|\||;)", prefix_before_hd):
+            last_sep_end = sep_m.end()
+        seg_from_start = line[last_sep_end:]
+        next_sep_m = re.search(r"(?:&&|\|\||;)", seg_from_start)
+        heredoc_seg = seg_from_start[: next_sep_m.start()] if next_sep_m else seg_from_start
+
+        is_pure_file_writer = False
+        if "|" not in heredoc_seg and "$(" not in heredoc_seg and "`" not in heredoc_seg:
+            seg_before_op = heredoc_seg.split("<<", 1)[0].strip().lstrip("(").strip()
+            try:
+                parts = shlex.split(seg_before_op, posix=True)
+            except Exception:
+                parts = seg_before_op.split()
+            idx = 0
+            while idx < len(parts) and "=" in parts[idx]:
+                idx += 1
+            if idx < len(parts) and os.path.basename(parts[idx]) in ("cat", "tee"):
+                is_pure_file_writer = True
+
+        body_lines: list[str] = []
+        j = i + 1
+        found_end = False
+        while j < n:
+            cand = lines[j].rstrip("\r\n")
+            if allow_tabs:
+                cand = cand.lstrip("\t")
+            if cand == marker:
+                found_end = True
+                break
+            body_lines.append(lines[j])
+            j += 1
+
+        if not found_end:
+            out.append(line)
+            i += 1
+            continue
+
+        body_text = "".join(body_lines)
+        can_strip_body = is_pure_file_writer and (
+            is_quoted or ("$" not in body_text and "`" not in body_text)
+        )
+        out.append(line)
+        if not can_strip_body:
+            out.extend(body_lines)
+        out.append(lines[j])
+        i = j + 1
+
+    return "".join(out)
+
+
+def sanitize_cmd_for_pattern_scan(cmd: str) -> str:
+    """Strip non-executable literal message strings (-m '...', standalone echo '...', non-piped cat/tee heredocs)."""
+    out = strip_non_piped_heredocs(cmd)
+    out = MSG_FLAG_SINGLE_QUOTE_RE.sub(r"\1''", out)
+    out = MSG_FLAG_SAFE_DOUBLE_QUOTE_RE.sub(r'\1""', out)
+
+    # Only sanitize echo/printf segments that are NOT piped into another command (so `echo 'DROP TABLE x' | psql` is still caught)
+    rebuilt: list[str] = []
+    parts = re.split(r"(;|&&|\|\||\n)", out)
+    for part in parts:
+        if part in (";", "&&", "||", "\n") or "|" in part:
+            rebuilt.append(part)
+            continue
+        stripped = part.lstrip()
+        if re.match(r"^(?:echo|printf)\b", stripped):
+            cleaned_seg = ECHO_SINGLE_QUOTE_RE.sub("''", part)
+            cleaned_seg = ECHO_SAFE_DOUBLE_QUOTE_RE.sub('""', cleaned_seg)
+            rebuilt.append(cleaned_seg)
+        else:
+            rebuilt.append(part)
+    return "".join(rebuilt)
+
+
+_SHELL_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_BRACED_SIMPLE_VAR_RE = re.compile(r"^\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_BARE_SIMPLE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)")
+_CONTROL_OPEN_WORDS = frozenset({"if", "case", "while", "until"})
+_CONTROL_BRANCH_WORDS = frozenset({"then", "elif", "else", "do"})
+_CONTROL_CLOSE_WORDS = frozenset({"fi", "esac", "done"})
+
+
+def split_pipeline_list_with_seps(cmd: str) -> list[tuple[str, str]]:
+    """Split shell command on unquoted `&&`, `||`, `;`, or newline, preserving `(segment, trailing_sep)`."""
+    items: list[tuple[str, str]] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(cmd)
+
+    while i < n:
+        ch = cmd[i]
+        if in_sq:
+            buf.append(ch)
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(cmd[i + 1])
+            i += 2
+            continue
+
+        if in_dq:
+            buf.append(ch)
+            if ch == '"':
+                in_dq = False
+            i += 1
+            continue
+
+        if ch == "'":
+            in_sq = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            buf.append(ch)
+            i += 1
+            continue
+
+        if cmd.startswith("&&", i) or cmd.startswith("||", i):
+            sep = cmd[i : i + 2]
+            items.append(("".join(buf), sep))
+            buf = []
+            i += 2
+            continue
+        if ch in (";", "\n"):
+            items.append(("".join(buf), ch))
+            buf = []
+            i += 1
+            continue
+
+        buf.append(ch)
+        i += 1
+
+    if buf:
+        items.append(("".join(buf), ""))
+    return items
+
+
+def expand_vars_in_shell_text(text: str, var_map: dict[str, str]) -> str:
+    """Expand known static `$VAR` / `${VAR}` outside single quotes while preserving shell quoting."""
+    if not var_map or "$" not in text:
+        return text
+
+    out: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(text)
+
+    def format_val(val: str, quoted: bool) -> str:
+        if quoted:
+            return (
+                val.replace("\\", "\\\\")
+                .replace('"', '\\"')
+                .replace("$", "\\$")
+                .replace("`", "\\`")
+            )
+        if any(c.isspace() for c in val) and not any(c in val for c in "*?["):
+            escaped = (
+                val.replace("\\", "\\\\")
+                .replace('"', '\\"')
+                .replace("$", "\\$")
+                .replace("`", "\\`")
+            )
+            return f'"{escaped}"'
+        return val
+
+    while i < n:
+        ch = text[i]
+        if in_sq:
+            out.append(ch)
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            out.append(ch)
+            out.append(text[i + 1])
+            i += 2
+            continue
+
+        if ch == "'" and not in_dq:
+            in_sq = True
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == '"':
+            in_dq = not in_dq
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "$" and i + 1 < n:
+            tail = text[i + 1 :]
+            bm = _BRACED_SIMPLE_VAR_RE.match(tail)
+            if bm:
+                vname = bm.group(1)
+                if vname in var_map:
+                    out.append(format_val(var_map[vname], in_dq))
+                    i += 1 + len(bm.group(0))
+                    continue
+            sm = _BARE_SIMPLE_VAR_RE.match(tail)
+            if sm:
+                vname = sm.group(1)
+                if vname in var_map:
+                    out.append(format_val(var_map[vname], in_dq))
+                    i += 1 + len(vname)
+                    continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def expand_static_shell_vars(cmd: str) -> str:
+    """Resolve unambiguous top-level static variable assignments (`WT=...` -> `"$WT"` / `"${WT}"`).
+
+    Uses strict single-assignment (SSA) tracking: any variable assigned dynamic expressions (`$(...)`,
+    backticks, unknown `$VAR`), reassigned to a different value, or modified inside conditional/loop
+    branches (`if`/`else`/`||`/`for`/`read`/`unset`) is permanently tainted and left unexpanded.
+    """
+    if "$" not in cmd or "=" not in cmd:
+        return cmd
+
+    var_map: dict[str, str] = {}
+    tainted: set[str] = set()
+    branch_depth = 0
+    prev_sep = ""
+    rebuilt: list[str] = []
+
+    for seg, sep in split_pipeline_list_with_seps(cmd):
+        expanded_seg = expand_vars_in_shell_text(seg, var_map)
+        rebuilt.append(expanded_seg)
+        rebuilt.append(sep)
+
+        seg_is_conditional = prev_sep == "||"
+        prev_sep = sep
+
+        stripped = expanded_seg.strip()
+        if not stripped:
+            continue
+
+        # Assignments inside pipelines run in subshells or depend on stdin; taint any LHS names
+        if len(split_pipe_stages(expanded_seg)) > 1:
+            for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
+                vname = m.group(1)
+                tainted.add(vname)
+                var_map.pop(vname, None)
+            continue
+
+        try:
+            tokens = shlex.split(stripped, posix=True)
+        except Exception:
+            for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
+                vname = m.group(1)
+                tainted.add(vname)
+                var_map.pop(vname, None)
+            continue
+
+        t_idx = 0
+        while t_idx < len(tokens):
+            kw = tokens[t_idx]
+            if kw in _CONTROL_OPEN_WORDS:
+                branch_depth += 1
+                seg_is_conditional = True
+                t_idx += 1
+                continue
+            if kw in _CONTROL_BRANCH_WORDS:
+                seg_is_conditional = True
+                t_idx += 1
+                continue
+            if kw in _CONTROL_CLOSE_WORDS:
+                branch_depth = max(0, branch_depth - 1)
+                t_idx += 1
+                continue
+            if kw in ("for", "select"):
+                branch_depth += 1
+                seg_is_conditional = True
+                if t_idx + 1 < len(tokens) and _SHELL_IDENT_RE.match(tokens[t_idx + 1]):
+                    loop_var = tokens[t_idx + 1]
+                    tainted.add(loop_var)
+                    var_map.pop(loop_var, None)
+                t_idx = len(tokens)
+                break
+            break
+
+        rem = tokens[t_idx:]
+        if not rem:
+            continue
+
+        first_verb = os.path.basename(rem[0])
+        if first_verb in ("eval", "source", "."):
+            tainted.update(var_map.keys())
+            var_map.clear()
+            continue
+
+        if first_verb in ("unset", "read"):
+            for arg in rem[1:]:
+                if not arg.startswith("-") and _SHELL_IDENT_RE.match(arg):
+                    tainted.add(arg)
+                    var_map.pop(arg, None)
+            continue
+
+        assign_tokens = rem
+        if first_verb in ("export", "local", "readonly"):
+            non_flag_assigns = [a for a in rem[1:] if not a.startswith("-")]
+            if not non_flag_assigns:
+                continue
+            assign_tokens = non_flag_assigns
+
+        # Only record standalone assignment statements (`A=1 B=2` or `export A=1`), not per-command env prefixes
+        if all("=" in tok and not tok.startswith("-") for tok in assign_tokens):
+            parsed_pairs: list[tuple[str, str]] = []
+            all_valid_idents = True
+            for tok in assign_tokens:
+                k, v = tok.split("=", 1)
+                if not _SHELL_IDENT_RE.match(k):
+                    all_valid_idents = False
+                    break
+                parsed_pairs.append((k, v))
+
+            if all_valid_idents:
+                for k, v in parsed_pairs:
+                    is_safe_static = (
+                        "$" not in v
+                        and "`" not in v
+                        and not any(c in v for c in ";|&<>\r\n")
+                    )
+                    if (
+                        branch_depth > 0
+                        or seg_is_conditional
+                        or not is_safe_static
+                        or k in tainted
+                        or (k in var_map and var_map[k] != v)
+                    ):
+                        tainted.add(k)
+                        var_map.pop(k, None)
+                    else:
+                        var_map[k] = v
+
+    return "".join(rebuilt)
+
+
+def resolve_cd_dir(current_cwd: str, target_dir: str) -> str:
+    if not target_dir or target_dir == "-":
+        return current_cwd
+    if target_dir == "~":
+        return os.path.expanduser("~")
+    if target_dir.startswith("~/"):
+        return os.path.abspath(os.path.expanduser(target_dir))
+    if os.path.isabs(target_dir):
+        return os.path.abspath(target_dir)
+    return os.path.abspath(os.path.join(current_cwd, target_dir)) if current_cwd else ""
+
+
+def parse_stage_verb_and_parts(stage: str) -> tuple[str, list[str], int, dict[str, str]]:
+    """Parse a single shell stage into (verb, parts, verb_idx, env_assignments)."""
+    cleaned = stage.strip().lstrip("(").rstrip(")").strip()
+    if not cleaned:
+        return "", [], 0, {}
+    try:
+        parts = shlex.split(cleaned, posix=True)
+    except Exception:
+        return "", [], 0, {}
+    if not parts:
+        return "", [], 0, {}
+
+    env_map: dict[str, str] = {}
+    idx = 0
+    while idx < len(parts):
+        tok = parts[idx]
+        if tok == "sudo":
+            idx += 1
+            continue
+        if "=" in tok and not tok.startswith("-"):
+            k, v = tok.split("=", 1)
+            if k.isidentifier():
+                env_map[k] = v
+                idx += 1
+                continue
+        break
+
+    if idx >= len(parts):
+        return "", parts, idx, env_map
+    return os.path.basename(parts[idx]), parts, idx, env_map
+
+
+def is_readonly_search_or_view_pipeline(pipe_seg: str) -> bool:
+    """Return True if every stage in a pipeline is a pure read-only search/filter/git-inspect command."""
+    stripped = pipe_seg.strip()
+    if not stripped:
+        return True
+    if "$(" in stripped or "`" in stripped:
+        return False
+
+    stages = split_pipe_stages(stripped)
+    saw_stage = False
+    for stage in stages:
+        st = stage.strip()
+        if not st:
+            continue
+        try:
+            parts = shlex.split(st.lstrip("(").rstrip(")").strip(), posix=True)
+        except Exception:
+            return False
+        if not parts:
+            continue
+
+        idx = 0
+        while idx < len(parts) and "=" in parts[idx] and not parts[idx].startswith("-"):
+            k = parts[idx].split("=", 1)[0]
+            if not k.isidentifier():
+                break
+            idx += 1
+        if idx >= len(parts):
+            continue
+        if parts[idx] == "sudo":
+            return False
+
+        verb = os.path.basename(parts[idx])
+        saw_stage = True
+        if verb in READONLY_SEARCH_VIEW_VERBS:
+            continue
+
+        if verb == "git":
+            g_idx = idx + 1
+            while g_idx < len(parts):
+                gt = parts[g_idx]
+                if gt in ("-C", "-c", "--git-dir", "--work-tree") and g_idx + 1 < len(parts):
+                    g_idx += 2
+                    continue
+                if gt.startswith("-"):
+                    g_idx += 1
+                    continue
+                break
+            if g_idx < len(parts) and parts[g_idx] in READONLY_GIT_SUBCOMMANDS:
+                continue
+            return False
+
+        return False
+
+    return saw_stage
+
+
+def extract_candidate_tokens_with_cwd(cmd: str, base_dir: str) -> list[tuple[str, str]]:
+    """Extract (effective_cwd, candidate_path_token) pairs across command segments."""
+    results: list[tuple[str, str]] = []
+    effective_cwd = base_dir
+
+    for pipe_seg in split_pipeline_list(cmd):
+        seg_str = pipe_seg.strip()
+        if not seg_str:
+            continue
+
+        try:
+            tokens = shlex.split(seg_str, posix=True)
+        except Exception:
+            tokens = re.split(r"[\s'\"`|;&<>()]+", seg_str)
+
+        for tok in tokens:
+            t = tok.strip().lstrip(">").strip("'\"")
+            if not t:
+                continue
+            if not t.startswith("-"):
+                results.append((effective_cwd, t))
+            if "=" in t:
+                _, val = t.split("=", 1)
+                val = val.strip("'\"")
+                if val:
+                    results.append((effective_cwd, val))
+
+        for m in REDIRECT_TARGET_RE.finditer(seg_str):
+            dest = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+            if dest:
+                results.append((effective_cwd, dest))
+
+        if len(split_pipe_stages(seg_str)) == 1:
+            verb, parts, idx, _ = parse_stage_verb_and_parts(seg_str)
+            if verb == "cd" and idx + 1 < len(parts):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
+
+    return results
+
+
+def extract_explicit_shell_write_targets_with_cwd_and_verbs(
+    cmd: str, base_dir: str
+) -> list[tuple[str, str, str]]:
+    """Extract (effective_cwd, explicit_write_destination, verb) triples without flagging 2>&1 or read-only inputs."""
+    targets: list[tuple[str, str, str]] = []
+    effective_cwd = base_dir
+
+    for pipe_seg in split_pipeline_list(cmd):
+        seg_str = pipe_seg.strip()
+        if not seg_str:
+            continue
+
+        stages = split_pipe_stages(seg_str)
+        for stage in stages:
+            st = stage.strip()
+            if not st:
+                continue
+
+            for m in REDIRECT_TARGET_RE.finditer(st):
+                dest = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+                if dest and dest != "/dev/null":
+                    targets.append((effective_cwd, dest, "redirect"))
+
+            for pat in INLINE_SCRIPT_WRITE_PATTERNS:
+                for im in pat.finditer(st):
+                    dest = im.group(1).strip()
+                    if dest and dest != "/dev/null":
+                        targets.append((effective_cwd, dest, "inline"))
+
+            verb, parts, idx, _ = parse_stage_verb_and_parts(st)
+            if not verb:
+                continue
+
+            raw_args = parts[idx + 1 :]
+            non_flags = [p for p in raw_args if not p.startswith("-")]
+
+            if verb == "cd" and len(stages) == 1 and idx + 1 < len(parts):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
+                continue
+
+            if verb == "tee":
+                for p in non_flags:
+                    if p != "/dev/null":
+                        targets.append((effective_cwd, p, verb))
+            elif verb in ("cp", "install"):
+                t_dir = ""
+                for a_i, arg in enumerate(raw_args):
+                    if arg in ("-t", "--target-directory") and a_i + 1 < len(raw_args):
+                        t_dir = raw_args[a_i + 1]
+                        break
+                    if arg.startswith("--target-directory="):
+                        t_dir = arg.split("=", 1)[1]
+                        break
+                if t_dir:
+                    targets.append((effective_cwd, t_dir, verb))
+                elif len(non_flags) >= 2:
+                    targets.append((effective_cwd, non_flags[-1], verb))
+            elif verb == "mv" and len(non_flags) >= 2:
+                for p in non_flags:
+                    targets.append((effective_cwd, p, verb))
+            elif verb == "git" and non_flags:
+                git_sub = non_flags[0]
+                if git_sub in ("mv", "rm") and len(non_flags) >= 2:
+                    for p in non_flags[1:]:
+                        targets.append((effective_cwd, p, f"git-{git_sub}"))
+            elif verb in ("touch", "truncate", "rm", "unlink", "mkdir", "rmdir") and non_flags:
+                for p in non_flags:
+                    targets.append((effective_cwd, p, verb))
+            elif verb == "dd":
+                for arg in raw_args:
+                    if arg.startswith("of="):
+                        dest = arg[3:].strip("'\"")
+                        if dest and dest != "/dev/null":
+                            targets.append((effective_cwd, dest, verb))
+            elif verb in ("sed", "perl") and any(
+                p == "-i"
+                or p.startswith("-i")
+                or p == "--in-place"
+                or p.startswith("--in-place=")
+                for p in raw_args
+            ):
+                if len(non_flags) >= 2:
+                    for p in non_flags[1:]:
+                        targets.append((effective_cwd, p, verb))
+
+    return targets
+
+
+def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> list[tuple[str, str]]:
+    return [(c, t) for c, t, _ in extract_explicit_shell_write_targets_with_cwd_and_verbs(cmd, base_dir)]
+
+
+def resolve_sdlc_target(
+    roots: list[str],
+    base_dir: str,
+    raw_path: str,
+    wt_roots: list[str] | None = None,
+) -> tuple[str, bool, str]:
+    """Resolve raw_path to (matched_sdlc_root, is_inside_an_sdlc_root, rel_posix).
+
+    Also detects sibling worktrees (e.g. ../.WorkTree/<repo>/<TaskID>/...) via walk_up_for_sdlc
+    and configured `worktreeRoot` prefixes (even before `_sdlc/` exists on disk inside the worktree)
+    so shell commands launched from the main repo cannot bypass frozenPaths, full/, or role gates.
+    """
+    if not raw_path or raw_path.startswith("/dev/"):
+        return "", False, ""
+
+    expanded_raw = os.path.expanduser(raw_path)
+    abs_tok = (
+        os.path.abspath(expanded_raw)
+        if os.path.isabs(expanded_raw)
+        else (os.path.abspath(os.path.join(base_dir, expanded_raw)) if base_dir else "")
+    )
+    abs_posix = abs_tok.replace("\\", "/") if abs_tok else ""
+
+    if abs_posix:
+        for r in roots:
+            r_norm = r.replace("\\", "/").rstrip("/") + "/"
+            if abs_posix.startswith(r_norm):
+                return r, True, abs_posix[len(r_norm) :]
+
+        wt_root = walk_up_for_sdlc(abs_tok)
+        if wt_root:
+            wt_norm = wt_root.replace("\\", "/").rstrip("/") + "/"
+            if abs_posix.startswith(wt_norm):
+                return wt_root, True, abs_posix[len(wt_norm) :]
+
+        wt_info = split_worktree_path(abs_posix, wt_roots)
+        if (
+            roots
+            and wt_info is not None
+            and len(wt_info[1]) >= 3
+            and not any(any(ch in seg for ch in "*?[") for seg in wt_info[1][:2])
+        ):
+            repo_seg = wt_info[1][0]
+            matched_main = next(
+                (r for r in roots if os.path.basename(r.rstrip("/\\")) == repo_seg),
+                roots[0],
+            )
+            return matched_main, True, "/".join(wt_info[1][2:])
+
+    if raw_path.startswith(SAFE_SYS_TMP_PREFIXES) or abs_posix.startswith(SAFE_SYS_TMP_PREFIXES):
+        return "", False, ""
+
+    fallback_root = roots[0] if roots else ""
+    clean_raw = strip_leading_dot_slash(raw_path)
+    if clean_raw.startswith("../"):
+        return "", False, ""
+    return fallback_root, False, clean_raw
+
+
+def is_task_worktree_dir(abs_posix: str, wt_roots: list[str] | None = None) -> bool:
+    """Return True if abs_posix points to an isolated task worktree `<worktreeRoot>/<repo>/<task>[/...]`."""
+    wt_info = split_worktree_path(abs_posix, wt_roots)
+    if wt_info is None:
+        return False
+    wt_parts = wt_info[1]
+    if len(wt_parts) < 2:
+        return False
+    return not any(any(ch in p for ch in "*?[") for p in wt_parts[:2])
+
+
+def is_worktree_cleanup_target(
+    abs_posix: str,
+    raw_target: str,
+    has_recursive: bool,
+    wt_roots: list[str] | None = None,
+) -> bool:
+    """Allow removing `<worktreeRoot>/<repo>/<task>` or `<worktreeRoot>/<repo>` itself without wildcards.
+
+    Subpaths deeper inside a worktree (`len(wt_parts) >= 3`) return False here so they still pass through
+    `resolve_sdlc_target` (`_sdlc/`, `.git`, `frozenPaths`, and ephemeral/refactor checks).
+    """
+    wt_info = split_worktree_path(abs_posix, wt_roots)
+    if wt_info is None:
+        return False
+    wt_parts = wt_info[1]
+    if len(wt_parts) not in (1, 2):
+        return False
+    if any(any(ch in seg for ch in "*?[") for seg in wt_parts):
+        return False
+    if any(ch in raw_target for ch in "*?["):
+        return False
+    return True
+
+
+def is_local_or_dev_compose_path(path_str: str) -> bool:
+    norm = path_str.strip().strip("'\"").replace("\\", "/")
+    if not norm or PROD_TOKEN_RE.search(norm):
+        return False
+    lower = norm.lower()
+    if (
+        "_sdlc/deploy/infra/local/" in lower
+        or "_sdlc/deploy/infra/dev/" in lower
+        or "_sdlc/deploy/infra/test/" in lower
+        or "_sdlc/deploy/infra/uat/" in lower
+    ):
+        return True
+    if LOCAL_DEV_COMPOSE_FILE_RE.search(lower):
+        return True
+    segs = [s for s in lower.split("/") if s and s != "."]
+    # Check directory segments (excluding filename)
+    return any(s in LOCAL_DEV_DIR_SEGMENTS for s in segs[:-1])
+
+
+def is_local_or_dev_compose_invocation(compose_tokens: list[str], effective_cwd: str) -> bool:
+    """Return True if a `docker compose` / `docker-compose` invocation explicitly targets local/dev/test."""
+    compose_files: list[str] = []
+    i = 0
+    while i < len(compose_tokens):
+        tok = compose_tokens[i]
+        if tok in ("-f", "--file") and i + 1 < len(compose_tokens):
+            compose_files.append(compose_tokens[i + 1])
+            i += 2
+            continue
+        if tok.startswith("--file="):
+            compose_files.append(tok.split("=", 1)[1])
+            i += 1
+            continue
+        if tok.startswith("-f") and len(tok) > 2 and not tok.startswith("--"):
+            compose_files.append(tok[2:])
+            i += 1
+            continue
+        i += 1
+
+    if compose_files:
+        return all(is_local_or_dev_compose_path(cf) for cf in compose_files)
+
+    cwd_norm = (effective_cwd or "").replace("\\", "/")
+    if not cwd_norm or PROD_TOKEN_RE.search(cwd_norm):
+        return False
+    cwd_lower = cwd_norm.lower().rstrip("/") + "/"
+    return (
+        "/_sdlc/deploy/infra/local/" in cwd_lower
+        or "/_sdlc/deploy/infra/dev/" in cwd_lower
+        or "/_sdlc/deploy/infra/test/" in cwd_lower
+        or "/_sdlc/deploy/infra/uat/" in cwd_lower
+    )
+
+
+def check_dangerous_rm(
+    sanitized_cmd: str,
+    roots: list[str],
+    base_dir: str,
+    role: str,
+    manifest_cache: dict[str, dict],
+    wt_roots: list[str] | None = None,
+) -> bool:
+    """Gate destructive `rm`, allowing safe ephemeral dirs (with subpath globs), `/tmp/...`, `.WorkTree/...`, and solo source subdir refactors."""
+    if not RM_PRECHECK_RE.search(sanitized_cmd):
+        return False
+
+    def get_cached_manifest(r: str) -> dict:
+        if r not in manifest_cache:
+            manifest_cache[r] = load_manifest(r)
+        return manifest_cache[r]
+
+    effective_cwd = base_dir
+    for raw_seg in split_exec_subsegments(sanitized_cmd):
+        seg = raw_seg.strip().lstrip("(").rstrip(")").strip()
+        if not seg:
+            continue
+        try:
+            parts = shlex.split(seg, posix=True)
+        except Exception:
+            if re.search(r"\brm\b", seg) and re.search(
+                r"(?:\s-[a-zA-Z]*[rfR]|\s--(?:recursive|force)\b)", seg
+            ):
+                return True
+            continue
+        if not parts:
+            continue
+
+        idx = 0
+        while idx < len(parts) and ("=" in parts[idx] or parts[idx] == "sudo"):
+            idx += 1
+        if idx >= len(parts):
+            continue
+
+        verb = os.path.basename(parts[idx])
+        if verb == "cd" and idx + 1 < len(parts):
+            effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
+            continue
+        if verb != "rm":
+            continue
+
+        has_recursive = False
+        has_force = False
+        targets: list[str] = []
+        after_double_dash = False
+        for tok in parts[idx + 1 :]:
+            if after_double_dash:
+                targets.append(tok)
+                continue
+            if tok == "--":
+                after_double_dash = True
+                continue
+            if tok.startswith("--"):
+                if tok == "--recursive":
+                    has_recursive = True
+                elif tok == "--force":
+                    has_force = True
+                continue
+            if tok.startswith("-") and len(tok) > 1:
+                flags = tok[1:]
+                if "r" in flags or "R" in flags:
+                    has_recursive = True
+                if "f" in flags:
+                    has_force = True
+                continue
+            targets.append(tok)
+
+        if not (has_recursive or has_force) or not targets:
+            continue
+
+        for raw_t in targets:
+            t = raw_t.strip()
+            if not t or "$" in t or "`" in t:
+                return True
+
+            t_stripped = t.rstrip("/") or "/"
+            if t_stripped in ("/", "~", ".", "..", "*", ".*", "_sdlc", ".git") or t.startswith(
+                ("~/*", "/*", "./*", "../*")
+            ):
+                return True
+
+            t_expanded = os.path.expanduser(t)
+            abs_t = (
+                os.path.abspath(t_expanded)
+                if os.path.isabs(t_expanded)
+                else (os.path.abspath(os.path.join(effective_cwd, t_expanded)) if effective_cwd else "")
+            )
+            home_abs = os.path.abspath(os.path.expanduser("~"))
+            if abs_t and abs_t == home_abs:
+                return True
+            abs_posix = abs_t.replace("\\", "/") if abs_t else ""
+
+            norm_roots = [r.replace("\\", "/").rstrip("/") for r in roots]
+            overlaps_workspace = bool(
+                abs_posix
+                and any(
+                    abs_posix == nr
+                    or abs_posix.startswith(nr + "/")
+                    or nr.startswith(abs_posix + "/")
+                    for nr in norm_roots
+                )
+            )
+            if (
+                abs_posix
+                and not overlaps_workspace
+                and split_worktree_path(abs_posix, wt_roots) is None
+            ):
+                matched_tmp_prefix = next(
+                    (p for p in SAFE_SYS_TMP_PREFIXES if abs_posix.startswith(p)),
+                    "",
+                )
+                if matched_tmp_prefix:
+                    after_tmp = abs_posix[len(matched_tmp_prefix) :].strip("/")
+                    if not after_tmp:
+                        return True
+                    if has_recursive and after_tmp in ("*", ".*"):
+                        return True
+                    continue
+                if not has_recursive and not any(ch in t for ch in "*?["):
+                    continue
+
+            if (
+                abs_posix
+                and role in ("solo", "developer")
+                and is_worktree_cleanup_target(abs_posix, t, has_recursive, wt_roots)
+            ):
+                continue
+
+            matched_root, is_inside, rel = resolve_sdlc_target(roots, effective_cwd, t, wt_roots)
+            if not is_inside and roots and not os.path.isabs(t_expanded) and not t_expanded.startswith(".."):
+                is_inside = True
+                rel = strip_leading_dot_slash(t_expanded)
+
+            if not is_inside or not rel or rel in (".", "..") or rel.startswith("../"):
+                return True
+
+            # Block deleting the workspace root itself
+            if abs_posix and any(abs_posix == nr for nr in norm_roots):
+                return True
+            if matched_root and abs_posix == matched_root.replace("\\", "/").rstrip("/"):
+                return True
+
+            rel_parts = [p for p in rel.split("/") if p]
+            if not rel_parts or ".git" in rel_parts:
+                return True
+
+            if rel == PRD_DEPLOY_LOCK_REL and not has_recursive:
+                continue
+
+            if rel_parts[0] == "_sdlc":
+                if not has_recursive and rel in ("_sdlc/.archive-lock", "_sdlc/.init-lock"):
+                    continue
+                if (
+                    role in ("solo", "tech-lead")
+                    and len(rel_parts) >= 2
+                    and rel_parts[1] == "scrum"
+                    and rel != "_sdlc/scrum"
+                    and (
+                        (not has_recursive and rel.endswith(".md") and rel != "_sdlc/scrum/_ref.md")
+                        or (rel_parts[2:] == ["completed"] and not any(ch in rel for ch in "*?["))
+                    )
+                ):
+                    continue
+                return True
+
+            manifest = get_cached_manifest(matched_root) if matched_root else {}
+            rel_clean = rel.rstrip("/")
+            touches_frozen = False
+            for fp in get_frozen_patterns(manifest):
+                fp_clean = strip_leading_dot_slash(fp)
+                if matches_sdlc_pattern(rel_clean, fp) or (
+                    fp_clean and fp_clean.startswith(rel_clean + "/")
+                ):
+                    touches_frozen = True
+                    break
+            if touches_frozen:
+                return True
+
+            # Allow recursive or force cleanup inside known ephemeral/build/cache directories (including subpath globs like `dist/*`)
+            has_safe_ephemeral_ancestor = any(
+                (not any(ch in seg for ch in "*?[")) and seg in SAFE_EPHEMERAL_DIRS
+                for seg in rel_parts
+            )
+            if has_safe_ephemeral_ancestor:
+                continue
+
+            if not has_recursive:
+                # Non-recursive `rm -f <file>` is safe unless using broad directory wildcards
+                if rel == "*" or rel.endswith("/*"):
+                    return True
+                continue
+
+            # Recursive `rm -r` / `rm -rf` on non-ephemeral workspace paths: always forbid wildcards
+            if any(ch in rel for ch in "*?["):
+                return True
+
+            # In `solo` mode, `@Tech-Lead` holding active `.init-lock`, or `@Developer` working inside an isolated task `.WorkTree`, allow concrete subdirectory cleanup/refactoring
+            if (
+                role == "solo"
+                or (role == "tech-lead" and matched_root and has_active_init_lock(matched_root))
+                or (role == "developer" and abs_posix and is_task_worktree_dir(abs_posix, wt_roots))
+            ):
+                subproj_roots = {
+                    strip_leading_dot_slash(sp)
+                    for sp in (manifest.get("activeSubprojects") or [])
+                    if isinstance(sp, str) and strip_leading_dot_slash(sp) not in ("", ".")
+                }
+                if rel_clean in subproj_roots:
+                    return True
+                continue
+
+            return True
+
+    return False
+
+
+def check_dangerous_kubectl_delete(sanitized_cmd: str) -> bool:
+    """Allow workload/resource deletes inside explicit non-prod test namespaces (or `--dry-run`); gate all other `kubectl delete`."""
+    if not KUBECTL_DELETE_RE.search(sanitized_cmd):
+        return False
+
+    for pipe_seg in split_pipeline_list(sanitized_cmd):
+        if not KUBECTL_DELETE_RE.search(pipe_seg):
+            continue
+        if is_readonly_search_or_view_pipeline(pipe_seg):
+            continue
+
+        for raw_seg in split_exec_subsegments(pipe_seg):
+            seg = raw_seg.strip()
+            if not seg or not KUBECTL_DELETE_RE.search(seg):
+                continue
+
+            verb, parts, idx, _ = parse_stage_verb_and_parts(seg)
+            if verb != "kubectl":
+                return True
+
+            tokens = parts[idx + 1 :]
+            if "delete" not in tokens:
+                continue
+
+            # Dry-run checks never mutate live cluster state
+            if any(
+                t == "--dry-run" or (t.startswith("--dry-run=") and t != "--dry-run=none")
+                for t in tokens
+            ):
+                continue
+
+            if any(t in ("-A", "--all-namespaces", "--all") for t in tokens):
+                return True
+
+            namespace = ""
+            manifest_files: list[str] = []
+            positional_after_delete: list[str] = []
+            seen_delete = False
+
+            t_i = 0
+            while t_i < len(tokens):
+                tok = tokens[t_i]
+                if tok == "delete" and not seen_delete:
+                    seen_delete = True
+                    t_i += 1
+                    continue
+
+                if tok in ("-n", "--namespace") and t_i + 1 < len(tokens):
+                    namespace = tokens[t_i + 1]
+                    t_i += 2
+                    continue
+                if tok.startswith("--namespace="):
+                    namespace = tok.split("=", 1)[1]
+                    t_i += 1
+                    continue
+                if tok.startswith("-n") and len(tok) > 2 and not tok.startswith("--"):
+                    namespace = tok[2:]
+                    t_i += 1
+                    continue
+
+                if tok in ("-f", "--filename", "-k", "--kustomize") and t_i + 1 < len(tokens):
+                    manifest_files.append(tokens[t_i + 1])
+                    t_i += 2
+                    continue
+                if tok.startswith(("--filename=", "--kustomize=")):
+                    manifest_files.append(tok.split("=", 1)[1])
+                    t_i += 1
+                    continue
+
+                if tok in KUBECTL_FLAGS_WITH_VALUE and t_i + 1 < len(tokens):
+                    t_i += 2
+                    continue
+                if tok.startswith("-"):
+                    t_i += 1
+                    continue
+
+                if seen_delete:
+                    positional_after_delete.append(tok)
+                t_i += 1
+
+            if (
+                not namespace
+                or PROD_TOKEN_RE.search(namespace)
+                or not SAFE_K8S_TEST_NAMESPACE_RE.search(namespace)
+            ):
+                return True
+
+            if manifest_files:
+                if positional_after_delete:
+                    return True
+                all_local_dev_files = True
+                for mf in manifest_files:
+                    mf_norm = strip_leading_dot_slash(mf)
+                    if (
+                        ".." in mf_norm.split("/")
+                        or "/full/" in f"/{mf_norm}/"
+                        or PROD_TOKEN_RE.search(mf_norm)
+                        or not (
+                            mf_norm.startswith("_sdlc/deploy/infra/local/")
+                            or mf_norm.startswith("_sdlc/deploy/infra/dev/")
+                            or mf_norm.startswith("_sdlc/deploy/infra/test/")
+                            or mf_norm.startswith("_sdlc/deploy/infra/uat/")
+                            or "/_sdlc/deploy/infra/local/" in mf_norm
+                            or "/_sdlc/deploy/infra/dev/" in mf_norm
+                            or "/_sdlc/deploy/infra/test/" in mf_norm
+                            or "/_sdlc/deploy/infra/uat/" in mf_norm
+                        )
+                    ):
+                        all_local_dev_files = False
+                        break
+                if not all_local_dev_files:
+                    return True
+                continue
+
+            if not positional_after_delete:
+                return True
+
+            first_res = positional_after_delete[0].split("/", 1)[0]
+            res_types = [r.strip().lower() for r in first_res.split(",") if r.strip()]
+            if not res_types or any(rt not in SAFE_K8S_TEST_RESOURCES for rt in res_types):
+                return True
+
+    return False
+
+
+def check_dangerous_docker_volume(sanitized_cmd: str, base_dir: str) -> bool:
+    """Gate `docker volume rm/prune`, `docker system prune`, and non-local/dev `docker compose down -v`."""
+    if not (
+        DOCKER_VOLUME_OR_PRUNE_RE.search(sanitized_cmd)
+        or DOCKER_COMPOSE_DOWN_VOL_RE.search(sanitized_cmd)
+    ):
+        return False
+
+    effective_cwd = base_dir
+    for pipe_seg in split_pipeline_list(sanitized_cmd):
+        seg_str = pipe_seg.strip()
+        if not seg_str:
+            continue
+
+        if len(split_pipe_stages(seg_str)) == 1:
+            verb_cd, parts_cd, idx_cd, _ = parse_stage_verb_and_parts(seg_str)
+            if verb_cd == "cd" and idx_cd + 1 < len(parts_cd):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts_cd[idx_cd + 1])
+                continue
+
+        if is_readonly_search_or_view_pipeline(seg_str):
+            continue
+
+        if DOCKER_VOLUME_OR_PRUNE_RE.search(seg_str):
+            return True
+
+        if DOCKER_COMPOSE_DOWN_VOL_RE.search(seg_str):
+            for raw_sub in split_exec_subsegments(seg_str):
+                sub = raw_sub.strip()
+                if not sub or not DOCKER_COMPOSE_DOWN_VOL_RE.search(sub):
+                    continue
+                verb, parts, idx, _ = parse_stage_verb_and_parts(sub)
+                if verb not in ("docker", "docker-compose"):
+                    return True
+                if not is_local_or_dev_compose_invocation(parts[idx:], effective_cwd):
+                    return True
+
+    return False
+
+
+def is_explicit_local_dev_db_pipeline(pipe_seg: str, effective_cwd: str) -> bool:
+    """Return True if a SQL command pipeline explicitly targets a local loopback/SQLite/local-dev-container DB."""
+    if "$(" in pipe_seg or "`" in pipe_seg:
+        return False
+    if PROD_TOKEN_RE.search(pipe_seg):
+        return False
+
+    stages = [s.strip() for s in split_pipe_stages(pipe_seg) if s.strip()]
+    if not stages:
+        return False
+
+    for st in stages:
+        v, _, _, _ = parse_stage_verb_and_parts(st)
+        if v in ("ssh", "kubectl"):
+            return False
+
+    verb, parts, idx, env_map = parse_stage_verb_and_parts(stages[-1])
+    if not verb:
+        return False
+    args = parts[idx + 1 :]
+
+    if verb == "sqlite3":
+        return True
+
+    def is_loopback_host_val(val: str) -> bool:
+        cleaned = val.strip().strip("'\"")
+        if not cleaned:
+            return False
+        if cleaned.startswith(LOCAL_SOCKET_PREFIXES):
+            return True
+        # Handle host:port or host,port (e.g. sqlcmd -S 127.0.0.1,1433)
+        host_only = cleaned
+        if not host_only.startswith("[") and host_only.count(":") == 1:
+            host_only = host_only.split(":", 1)[0]
+        elif "," in host_only:
+            host_only = host_only.split(",", 1)[0]
+        return host_only.lower() in LOCAL_LOOPBACK_HOSTS
+
+    if verb in DB_CLIENT_VERBS:
+        for env_key in ("PGHOST", "MYSQL_HOST"):
+            if env_key in env_map and is_loopback_host_val(env_map[env_key]):
+                return True
+
+        a_i = 0
+        while a_i < len(args):
+            tok = args[a_i]
+            if tok in ("-h", "--host", "-S") and a_i + 1 < len(args):
+                if is_loopback_host_val(args[a_i + 1]):
+                    return True
+                a_i += 2
+                continue
+            if tok.startswith("--host="):
+                if is_loopback_host_val(tok.split("=", 1)[1]):
+                    return True
+                a_i += 1
+                continue
+            if tok.startswith("-h") and len(tok) > 2 and not tok.startswith("--"):
+                if is_loopback_host_val(tok[2:]):
+                    return True
+                a_i += 1
+                continue
+            if LOCAL_DB_URI_RE.match(tok):
+                return True
+            a_i += 1
+        return False
+
+    if verb == "docker" and args and args[0] == "exec":
+        # Parse `docker exec [opts] <container> <cmd...>`
+        e_i = 1
+        exec_val_flags = {"-u", "--user", "-e", "--env", "--env-file", "-w", "--workdir"}
+        while e_i < len(args):
+            et = args[e_i]
+            if et in exec_val_flags and e_i + 1 < len(args):
+                e_i += 2
+                continue
+            if et.startswith("-"):
+                e_i += 1
+                continue
+            break
+        if e_i + 1 < len(args):
+            rem_bins = {os.path.basename(x) for x in args[e_i + 1 :]}
+            if rem_bins & (DB_CLIENT_VERBS | {"sqlite3"}):
+                return True
+        return False
+
+    if verb in ("docker", "docker-compose"):
+        has_exec_or_run = "exec" in args or "run" in args
+        rem_bins = {os.path.basename(x) for x in args}
+        if (
+            has_exec_or_run
+            and (rem_bins & (DB_CLIENT_VERBS | {"sqlite3"}))
+            and is_local_or_dev_compose_invocation(parts[idx:], effective_cwd)
+        ):
+            return True
+
+    return False
+
+
+def check_dangerous_cli_and_sql(sanitized_cmd: str, base_dir: str) -> list[str]:
+    """Scan executable command segments for cloud/Helm destruction and non-local destructive SQL."""
+    labels: list[str] = []
+    effective_cwd = base_dir
+
+    for pipe_seg in split_pipeline_list(sanitized_cmd):
+        seg_str = pipe_seg.strip()
+        if not seg_str:
+            continue
+
+        if len(split_pipe_stages(seg_str)) == 1:
+            verb_cd, parts_cd, idx_cd, _ = parse_stage_verb_and_parts(seg_str)
+            if verb_cd == "cd" and idx_cd + 1 < len(parts_cd):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts_cd[idx_cd + 1])
+                continue
+
+        if is_readonly_search_or_view_pipeline(seg_str):
+            continue
+
+        for pattern, label in CLI_DANGEROUS_PATTERNS:
+            if re.search(pattern, seg_str, re.IGNORECASE):
+                labels.append(label)
+
+        has_drop_db_or_schema = bool(SQL_DROP_DB_OR_SCHEMA_RE.search(seg_str))
+        has_drop_table = bool(SQL_DROP_TABLE_RE.search(seg_str))
+        has_non_idemp_drop = bool(SQL_NON_IDEMPOTENT_DROP_RE.search(seg_str))
+        has_truncate = bool(SQL_TRUNCATE_RE.search(seg_str))
+
+        if not (has_drop_db_or_schema or has_drop_table or has_non_idemp_drop or has_truncate):
+            continue
+
+        if has_drop_db_or_schema:
+            labels.append("数据库高危 DROP 删库/删表语句")
+
+        if has_drop_table or has_non_idemp_drop or has_truncate:
+            if is_explicit_local_dev_db_pipeline(seg_str, effective_cwd):
+                continue
+            if has_drop_table and not has_drop_db_or_schema:
+                labels.append("数据库高危 DROP 删库/删表语句")
+            if has_non_idemp_drop:
+                labels.append("数据库非幂等 DROP 对象删除语句（缺少 IF EXISTS）")
+            if has_truncate:
+                labels.append("数据库高危 TRUNCATE 清表语句")
+
+    return list(dict.fromkeys(labels))
+
+
+def _extract_prd_targets(roots: list[str], manifest_cache: dict[str, dict]) -> list[str]:
+    """Extract configured `environments.prd` target host/IP/cluster tokens from manifest.json."""
+    targets: list[str] = []
+    for r in roots:
+        m = manifest_cache.get(r)
+        if m is None:
+            m = load_manifest(r)
+            manifest_cache[r] = m
+        envs = m.get("environments")
+        if not isinstance(envs, dict):
+            continue
+        raw_prd = envs.get("prd")
+        val = ""
+        if isinstance(raw_prd, str):
+            val = raw_prd.strip()
+        elif isinstance(raw_prd, dict):
+            val = str(raw_prd.get("target") or raw_prd.get("host") or "").strip()
+        if not val:
+            continue
+        if ":" in val and val.lower().startswith(("k8s:", "vm:")):
+            val = val.split(":", 1)[1].strip()
+        if "@" in val:
+            val = val.split("@", 1)[1].strip()
+        if val and val.lower() not in LOCAL_LOOPBACK_HOSTS and val not in targets:
+            targets.append(val)
+    return targets
+
+
+def _is_inside_prd_infra_dir(cwd_path: str, roots: list[str]) -> bool:
+    if not cwd_path:
+        return False
+    norm_cwd = cwd_path.replace("\\", "/").rstrip("/")
+    for r in roots:
+        prd_dir = os.path.join(r, "_sdlc", "deploy", "infra", "prd").replace("\\", "/").rstrip("/")
+        if norm_cwd == prd_dir or norm_cwd.startswith(prd_dir + "/"):
+            return True
+    return "/_sdlc/deploy/infra/prd/" in (norm_cwd + "/")
+
+
+def is_prd_deploy_execution(
+    sanitized_cmd: str,
+    base_dir: str = "",
+    roots: list[str] | None = None,
+    manifest_cache: dict[str, dict] | None = None,
+) -> bool:
+    """Detect live `_sdlc/deploy/infra/prd` or configured `environments.prd` target deployments while exempting read-only probes, syntax checks (`bash -n`), and `--dry-run`."""
+    all_roots = roots or []
+    m_cache = manifest_cache if manifest_cache is not None else {}
+    prd_targets = _extract_prd_targets(all_roots, m_cache) if all_roots else []
+
+    effective_cwd = base_dir
+    for pipe_seg in split_pipeline_list(sanitized_cmd):
+        seg_str = pipe_seg.strip()
+        if not seg_str:
+            continue
+
+        if len(split_pipe_stages(seg_str)) == 1:
+            verb_cd, parts_cd, idx_cd, _ = parse_stage_verb_and_parts(seg_str)
+            if verb_cd == "cd" and idx_cd + 1 < len(parts_cd):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts_cd[idx_cd + 1])
+                continue
+
+        if is_readonly_search_or_view_pipeline(seg_str):
+            continue
+
+        in_prd_cwd = _is_inside_prd_infra_dir(effective_cwd, all_roots)
+
+        for raw_seg in split_exec_subsegments(seg_str):
+            seg = raw_seg.strip()
+            if not seg:
+                continue
+
+            verb, parts, idx, _ = parse_stage_verb_and_parts(seg)
+            if not verb:
+                continue
+            if verb == "cd" and idx + 1 < len(parts):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
+                in_prd_cwd = _is_inside_prd_infra_dir(effective_cwd, all_roots)
+                continue
+
+            rest = parts[idx + 1 :]
+            hits_prd_path = bool(PRD_EXEC_RE.search(seg))
+            hits_prd_cwd_exec = in_prd_cwd and (
+                verb in ("sh", "bash", "zsh", "kubectl", "helm", "docker", "docker-compose", "ansible-playbook", "terraform", "make")
+                or parts[idx].startswith("./")
+            )
+
+            hits_prd_target = False
+            if prd_targets and any(pt in seg for pt in prd_targets):
+                if verb in ("scp", "rsync"):
+                    hits_prd_target = True
+                elif verb == "ssh":
+                    # Exempt pure read-only remote probes (`uname`, `ps`, `docker ps`, `SELECT`, `curl`, `cat`)
+                    remote_tail = " ".join(rest)
+                    if re.search(
+                        r"\b(?:docker(?:\s+compose|-compose)?\s+(?:up|restart|stop|down|rm|build|pull)|kubectl\s+(?:apply|replace|patch|delete|rollout)|helm\s+(?:install|upgrade|uninstall)|systemctl\s+(?:restart|stop|start|reload)|psql\b[^\n]*\s-f\b|deploy\.sh)\b",
+                        remote_tail,
+                        re.IGNORECASE,
+                    ):
+                        hits_prd_target = True
+                elif verb in DB_CLIENT_VERBS:
+                    # Exempt read-only SELECT/EXPLAIN impact checks; gate `-f <sql>` file execution or mutating DDL/DML
+                    joined_args = " ".join(rest)
+                    if any(a == "-f" or a.startswith("-f") or a.startswith("--file") for a in rest) or re.search(
+                        r"\b(?:CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b",
+                        joined_args,
+                        re.IGNORECASE,
+                    ):
+                        hits_prd_target = True
+                elif verb in ("kubectl", "helm"):
+                    if any(sub in rest for sub in ("apply", "replace", "patch", "rollout", "install", "upgrade")):
+                        hits_prd_target = True
+
+            if not (hits_prd_path or hits_prd_cwd_exec or hits_prd_target):
+                continue
+
+            if verb in ("sh", "bash", "zsh"):
+                flags_before_script: list[str] = []
+                for tok in rest:
+                    if tok == "--":
+                        break
+                    if tok.startswith("-"):
+                        flags_before_script.append(tok)
+                        continue
+                    break
+                if any(
+                    f == "--noexec" or (not f.startswith("--") and "n" in f[1:])
+                    for f in flags_before_script
+                ):
+                    continue
+
+            if verb == "kubectl":
+                if "diff" in rest or any(
+                    t == "--dry-run" or (t.startswith("--dry-run=") and t != "--dry-run=none")
+                    for t in rest
+                ):
+                    continue
+
+            if verb == "helm":
+                if any(
+                    t == "--dry-run" or (t.startswith("--dry-run=") and t != "--dry-run=none")
+                    for t in rest
+                ):
+                    continue
+
+            if verb in ("docker", "docker-compose"):
+                if "--dry-run" in rest:
+                    continue
+                if hits_prd_cwd_exec and not hits_prd_path and not any(
+                    sub in rest for sub in ("up", "down", "restart", "stop", "rm", "start", "run", "exec")
+                ):
+                    continue
+
+            return True
+
+    return False
+
+
+def check_git_destructive(
+    sanitized_cmd: str,
+    base_dir: str,
+    role: str,
+    wt_roots: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Classify destructive Git commands, exempting `.WorkTree/<repo>/<task>` clean/reset and `task/*` force-with-lease."""
+    hard_reasons: list[str] = []
+    confirm_reasons: list[str] = []
+
+    if not re.search(r"\bgit\b", sanitized_cmd):
+        return hard_reasons, confirm_reasons
+
+    effective_cwd = base_dir
+    for raw_seg in split_exec_subsegments(sanitized_cmd):
+        seg = raw_seg.strip()
+        if not seg:
+            continue
+        try:
+            parts = shlex.split(seg, posix=True)
+        except Exception:
+            parts = seg.split()
+        if not parts:
+            continue
+
+        idx = 0
+        while idx < len(parts) and ("=" in parts[idx] or parts[idx] == "sudo"):
+            idx += 1
+        if idx >= len(parts):
+            continue
+
+        verb = os.path.basename(parts[idx])
+        if verb == "cd" and idx + 1 < len(parts):
+            effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
+            continue
+
+        if verb != "git":
+            continue
+
+        git_dir = effective_cwd
+        g_idx = idx + 1
+        while g_idx < len(parts):
+            tok = parts[g_idx]
+            if tok == "-C" and g_idx + 1 < len(parts):
+                git_dir = resolve_cd_dir(git_dir, parts[g_idx + 1])
+                g_idx += 2
+                continue
+            if tok in ("-c", "--git-dir", "--work-tree") and g_idx + 1 < len(parts):
+                g_idx += 2
+                continue
+            if tok.startswith("-"):
+                g_idx += 1
+                continue
+            break
+
+        if g_idx >= len(parts):
+            continue
+
+        subcmd = parts[g_idx]
+        sub_args = parts[g_idx + 1 :]
+        in_worktree = bool(git_dir and is_task_worktree_dir(git_dir.replace("\\", "/"), wt_roots))
+
+        if subcmd == "worktree" and role in ("tech-lead", "ops", "qa", "ba"):
+            wt_action = next((a for a in sub_args if not a.startswith("-")), "")
+            if wt_action in ("add", "remove", "move"):
+                hard_reasons.append(
+                    f"角色 `{role}` 严禁创建或操作开发工作树 (git worktree {wt_action})，隔离编码与清理归属 @Developer 执行"
+                )
+        elif subcmd == "reset" and "--hard" in sub_args:
+            if not in_worktree:
+                confirm_reasons.append("Git 主工作区破坏性重置 (git reset --hard)")
+        elif subcmd == "clean" and any(
+            a == "--force" or (a.startswith("-") and not a.startswith("--") and "f" in a[1:])
+            for a in sub_args
+        ):
+            if not in_worktree:
+                confirm_reasons.append("Git 主工作区强制清理未跟踪文件 (git clean -f)")
+        elif subcmd == "push":
+            has_delete = "--delete" in sub_args or "-d" in sub_args
+            if has_delete and role in ("developer", "ops", "qa", "ba"):
+                ref_args = [a for a in sub_args if not a.startswith("-")]
+                non_task_refs = [r for r in ref_args[1:] if not r.replace("refs/heads/", "").startswith("task/")]
+                if non_task_refs:
+                    hard_reasons.append(
+                        f"角色 `{role}` 严禁删除远端版本分支或主干分支 ({', '.join(non_task_refs)})，远端版本分支清理仅在上线归档时由 @Tech-Lead 执行"
+                    )
+            has_raw_force = any(
+                a == "--force" or (a.startswith("-") and not a.startswith("--") and "f" in a[1:])
+                for a in sub_args
+            )
+            has_lease = any(a.startswith("--force-with-lease") for a in sub_args)
+            if has_raw_force or has_lease:
+                ref_args = [a for a in sub_args if not a.startswith("-")]
+                is_safe_task_lease = (
+                    has_lease
+                    and not has_raw_force
+                    and len(ref_args) >= 2
+                    and all(r.split(":")[-1].startswith("task/") for r in ref_args[1:])
+                )
+                if not is_safe_task_lease:
+                    if role in ("developer", "ops", "qa", "ba"):
+                        hard_reasons.append(
+                            f"角色 `{role}` 严禁对共享或主干分支执行强制推送 (git push --force)"
+                        )
+                    else:
+                        confirm_reasons.append("Git 远端分支强制推送 (git push --force)")
+
+    return hard_reasons, confirm_reasons
+
+
+def check_workspace_path_bypasses(
+    payload: dict,
+    roots: list[str],
+    sanitized_cmd: str,
+    role: str,
+    manifest_cache: dict[str, dict],
+    wt_roots: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Return (hard_deny_reasons, confirmable_reasons)."""
+    base_dir = get_base_dir(payload)
+    tokens_with_cwd = extract_candidate_tokens_with_cwd(sanitized_cmd, base_dir)
+    explicit_write_triples = extract_explicit_shell_write_targets_with_cwd_and_verbs(sanitized_cmd, base_dir)
+    hard_reasons: list[str] = []
+    confirm_reasons: list[str] = []
+
+    def get_cached_manifest(r: str) -> dict:
+        if r not in manifest_cache:
+            manifest_cache[r] = load_manifest(r)
+        return manifest_cache[r]
+
+    if is_prd_deploy_execution(sanitized_cmd, base_dir=base_dir, roots=roots, manifest_cache=manifest_cache):
+        if role in ("tech-lead", "developer", "qa", "ba"):
+            hard_reasons.append(
+                f"角色 `{role}` 严禁执行生产环境（`prd`）部署命令（生产环境部署由 @Ops 在获人类 PO 显式批准后执行）"
+            )
+        elif not any(has_active_prd_deploy_lock(r) for r in roots):
+            confirm_reasons.append(
+                "生产环境部署执行 (prd · 无头模式下请先向人类 PO 汇报 pre-release 与存量数据影响，获 PO 当轮确认后创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除)"
+            )
+
+    # 1. Frozen subproject protection applies to BOTH read and write shell accesses
+    for seg_cwd, tok in tokens_with_cwd:
+        matched_root, _, rel = resolve_sdlc_target(roots, seg_cwd, tok, wt_roots)
+        if not matched_root or not rel:
+            continue
+
+        manifest = get_cached_manifest(matched_root)
+        for fp in get_frozen_patterns(manifest):
+            if matches_sdlc_pattern(rel, fp):
+                msg = f"Shell 命令触碰已冻结子项目 (`{fp}`)"
+                if role in ("developer", "ops", "qa", "ba"):
+                    hard_reasons.append(msg)
+                else:
+                    confirm_reasons.append(msg)
+                break
+
+    # 2. `full/` baseline protection & role write boundaries apply ONLY to actual write targets (never `2>&1` or read-only inputs)
+    for seg_cwd, wtarget, wverb in explicit_write_triples:
+        matched_root, is_inside, rel_w = resolve_sdlc_target(roots, seg_cwd, wtarget, wt_roots)
+        if not matched_root or not rel_w:
+            continue
+
+        manifest = get_cached_manifest(matched_root)
+        for pat in get_protected_full_patterns(manifest):
+            if matches_sdlc_pattern(rel_w, pat):
+                if role in ("developer", "ops", "qa", "ba"):
+                    hard_reasons.append(f"角色 `{role}` 严禁通过 Shell 写入/修改生产全量基线 (`{rel_w}`)")
+                elif not (has_active_init_lock(matched_root) or has_active_archive_lock(matched_root, manifest)):
+                    confirm_reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel_w}`)")
+                break
+
+        if is_inside and role != "solo":
+            rel_parts = [p for p in strip_leading_dot_slash(rel_w).split("/") if p]
+            is_ephemeral_cleanup = (
+                wverb in ("rm", "rmdir", "mkdir")
+                and bool(rel_parts)
+                and rel_parts[0] != "_sdlc"
+                and any((not any(ch in seg for ch in "*?[")) and seg in SAFE_EPHEMERAL_DIRS for seg in rel_parts)
+            )
+            if is_ephemeral_cleanup:
+                continue
+            role_err = check_role_write_restriction(role, rel_w, root=matched_root)
+            if role_err:
+                hard_reasons.append(f"Shell 写入触犯角色边界（目标 `{rel_w}`：{role_err}）")
+
+    return list(dict.fromkeys(hard_reasons)), list(dict.fromkeys(confirm_reasons))
+
+
+def main() -> None:
+    try:
+        payload = json.load(sys.stdin)
+    except Exception:
+        payload = {}
+
+    host = resolve_host(sys.argv, payload if isinstance(payload, dict) else {})
+    role = resolve_role(sys.argv)
+    if not isinstance(payload, dict) or not payload:
+        emit_pre_tool_decision(host, allow=True)
+        return
+
+    # Stay silent in non-SDLC workspaces unless this is an uninitialized agent-hub managed role workspace (.role.{developer,ops,qa,ba}.md)
+    roots = find_all_sdlc_roots(payload)
+    if not roots:
+        if role in ("developer", "ops", "qa", "ba"):
+            base_dir_uninit = get_base_dir(payload)
+            anchor_root, anchor_file = find_hub_anchor_root(base_dir_uninit)
+            if anchor_root:
+                _, args_uninit = extract_tool_invocation(payload)
+                cmd_uninit = args_uninit.get("CommandLine") or args_uninit.get("command") or args_uninit.get("cmd") or ""
+                if isinstance(cmd_uninit, str) and cmd_uninit.strip():
+                    san_uninit = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd_uninit))
+                    writes = extract_explicit_shell_write_targets_with_cwd_and_verbs(san_uninit, base_dir_uninit)
+                    norm_ar = anchor_root.replace("\\", "/").rstrip("/")
+                    for seg_cwd, wt_raw, wverb in writes:
+                        exp_wt = os.path.expanduser(wt_raw)
+                        abs_wt = os.path.abspath(exp_wt) if os.path.isabs(exp_wt) else os.path.abspath(os.path.join(seg_cwd or anchor_root, exp_wt))
+                        norm_wt = abs_wt.replace("\\", "/")
+                        if norm_wt == norm_ar or norm_wt.startswith(norm_ar + "/"):
+                            rel_uninit = strip_leading_dot_slash(norm_wt[len(norm_ar) :])
+                            rel_parts = [p for p in rel_uninit.split("/") if p]
+                            if wverb in ("rm", "rmdir", "mkdir") and any(s in SAFE_EPHEMERAL_DIRS for s in rel_parts):
+                                continue
+                            emit_pre_tool_decision(
+                                host,
+                                allow=False,
+                                reason=(
+                                    f"[gzdc-sdlc · 未初始化防抢跑门禁] 当前托管协作项目（检测到 `{anchor_file}`）尚未初始化 `_sdlc/` 目录，"
+                                    f"角色 `{role}` 严禁通过 Shell 直接写入工作区文件 `{rel_uninit or '.'}`。"
+                                    "请先交由 @Tech-Lead 执行 `gzdc-sdlc-init` 完成初始化与 Sprint 锁单（👉 交接：@Tech-Lead）。"
+                                ),
+                                hard_deny=True,
+                            )
+                            return
+        emit_pre_tool_decision(host, allow=True)
+        return
+
+    _, args = extract_tool_invocation(payload)
+    cmd = args.get("CommandLine") or args.get("command") or args.get("cmd") or ""
+
+    if not isinstance(cmd, str) or not cmd.strip():
+        emit_pre_tool_decision(host, allow=True)
+        return
+
+    base_dir = get_base_dir(payload)
+    sanitized_cmd = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd))
+    manifest_cache: dict[str, dict] = {}
+    wt_roots = get_configured_worktree_roots(roots, manifest_cache)
+
+    hard_labels: list[str] = []
+    confirmable_labels: list[str] = []
+
+    if check_dangerous_rm(sanitized_cmd, roots, base_dir, role, manifest_cache, wt_roots):
+        confirmable_labels.append("高危文件递归/强制删除 (rm -rf)")
+
+    if check_dangerous_kubectl_delete(sanitized_cmd):
+        confirmable_labels.append("Kubernetes 资源删除 (kubectl delete)")
+
+    if check_dangerous_docker_volume(sanitized_cmd, base_dir):
+        confirmable_labels.append(
+            "Docker 数据卷删除或全局清理 (docker volume rm/prune / system prune / compose down -v)"
+        )
+
+    confirmable_labels.extend(check_dangerous_cli_and_sql(sanitized_cmd, base_dir))
+
+    git_hard, git_confirm = check_git_destructive(sanitized_cmd, base_dir, role, wt_roots)
+    hard_labels.extend(git_hard)
+    confirmable_labels.extend(git_confirm)
+
+    path_hard, path_confirm = check_workspace_path_bypasses(
+        payload, roots, sanitized_cmd, role, manifest_cache, wt_roots
+    )
+    hard_labels.extend(path_hard)
+    confirmable_labels.extend(path_confirm)
+
+    if hard_labels:
+        summary = "、".join(dict.fromkeys(hard_labels + confirmable_labels))
+        emit_pre_tool_decision(
+            host,
+            allow=False,
+            reason=f"[gzdc-sdlc] 检测到角色边界越权或禁区写入（{summary}），已被硬门禁拦截。",
+            hard_deny=True,
+        )
+    elif confirmable_labels:
+        summary = "、".join(dict.fromkeys(confirmable_labels))
+        emit_pre_tool_decision(
+            host,
+            allow=False,
+            reason=(
+                f"[gzdc-sdlc] 检测到受保护路径操作、生产部署或高危命令（{summary}）。"
+                "按团队流程红线，执行前必须明确告知影响范围并获得用户显式批准。"
+            ),
+            hard_deny=False,
+        )
+    else:
+        emit_pre_tool_decision(host, allow=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,9 +1,9 @@
-# `gzdc-sdlc-QA-antigravity` 插件全景总览 (v2.4 · Antigravity · @QA 独立审查与测试版 · qa)
+# `gzdc-sdlc-QA-antigravity` 插件全景总览 (v2.5 · Antigravity · @QA 独立审查与测试版 · qa)
 
 **显示名称**：GZDC SDLC (QA) (Antigravity)  
 **插件标识**：`gzdc-sdlc-QA-antigravity`（清单名：`gzdc-sdlc-qa-antigravity`）  
 **角色模式**：`qa`（@QA 独立审查与测试版 · qa）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-QA-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.4.0 · @QA 独立审查与测试版 · qa）
+├── plugin.json                         # Antigravity 插件清单（v2.5.0 · @QA 独立审查与测试版 · qa）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

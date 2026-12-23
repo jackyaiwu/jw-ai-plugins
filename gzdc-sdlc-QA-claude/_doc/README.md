@@ -1,9 +1,9 @@
-# `gzdc-sdlc-QA-claude` 插件全景总览 (v2.4 · Claude Code · @QA 独立审查与测试版 · qa)
+# `gzdc-sdlc-QA-claude` 插件全景总览 (v2.5 · Claude Code · @QA 独立审查与测试版 · qa)
 
 **显示名称**：GZDC SDLC (QA) (Claude Code)  
 **插件标识**：`gzdc-sdlc-QA-claude`（清单名：`gzdc-sdlc-qa-claude`）  
 **角色模式**：`qa`（@QA 独立审查与测试版 · qa）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-QA-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.4.0 · @QA 独立审查与测试版 · qa）
+│   └── plugin.json                     # Claude Code 插件清单（v2.5.0 · @QA 独立审查与测试版 · qa）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

@@ -1,9 +1,9 @@
-# `gzdc-sdlc-Developer-codex` 插件全景总览 (v2.4 · OpenAI Codex · @Developer 实现与自测版 · developer)
+# `gzdc-sdlc-Developer-codex` 插件全景总览 (v2.5 · OpenAI Codex · @Developer 实现与自测版 · developer)
 
 **显示名称**：GZDC SDLC (Developer) (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-Developer-codex`（清单名：`gzdc-sdlc-developer-codex`）  
 **角色模式**：`developer`（@Developer 实现与自测版 · developer）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-Developer-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.4.0 · @Developer 实现与自测版 · developer）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.5.0 · @Developer 实现与自测版 · developer）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/

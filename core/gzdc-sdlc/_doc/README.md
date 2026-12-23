@@ -1,9 +1,9 @@
-# `{{PLUGIN_ID}}` 插件全景总览 (v2.4 · {{HOST_DISPLAY_NAME}} · {{ROLE_TITLE}})
+# `{{PLUGIN_ID}}` 插件全景总览 (v2.5 · {{HOST_DISPLAY_NAME}} · {{ROLE_TITLE}})
 
 **显示名称**：{{PLUGIN_DISPLAY_NAME}} ({{HOST_DISPLAY_NAME}})  
 **插件标识**：`{{PLUGIN_ID}}`（清单名：`{{MANIFEST_NAME}}`）  
 **角色模式**：`{{ROLE_ID}}`（{{ROLE_TITLE}}）  
-**当前版本**：`2.4.0`
+**当前版本**：`2.5.0`
 
 ---
 

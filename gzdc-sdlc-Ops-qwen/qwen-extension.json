@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-ops-qwen",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {x.y.z}, verifies delta/{x.y.z}/ DB changes against target DB live data before deploying, auto-deploys local/dev/test/uat without confirmation (marking tasks '🔧 待Dev修复' and bouncing back to @Developer on 03_Data gaps or script errors, with a 2-attempt '⚠️ 待PO裁决' circuit breaker to PO), sets '⏳ 待PO批准上线' while awaiting explicit PO confirmation for prd (setting '⚠️ 待PO裁决' and aborting to PO on any prd migration gap or error), marks deployed tasks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business code, prototypes & deploy scripts.",
   "hooks": {
     "SessionStart": [

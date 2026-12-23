@@ -1,4 +1,4 @@
-# 02 - 端到端研发全生命周期实战流转指南 (v2.4 · Antigravity · @Tech-Lead 技术 Leader 版 · tech-lead)
+# 02 - 端到端研发全生命周期实战流转指南 (v2.5 · Antigravity · @Tech-Lead 技术 Leader 版 · tech-lead)
 
 本文档按研发时间线，展示 `gzdc-sdlc-TechLead-antigravity` 在极简三域（`scrum` / `design` / `deploy`）下的完整闭环流转。
 

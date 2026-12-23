@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.4.0](https://img.shields.io/badge/Version-2.4.0-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.5.0](https://img.shields.io/badge/Version-2.5.0-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 **让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**
@@ -64,9 +64,9 @@ flowchart LR
 
 - **模式 1：个人全栈开发（`1 人 + 1 个 AI` · 默认推荐）**
   你自己配合一个 AI 工具包办需求对齐、HTML 原型、编码自测、数据库存量核查、环境部署与发版归档。直接按下方第 4 节安装**个人全栈版**（`gzdc-sdlc-antigravity / claude / codex / qwen`）即可。
-- **模式 2：多 AI 角色组团协同（`1 人类 PO + 4 专职 AI` · 物理防越权）**
-  适合在飞书 / 企微群或多台服务器中组建 AI 研发团队：**`@Tech-Lead`**（产品原型与技术方案设计）、**`@Developer`**（编码与自测）、**`@Ops`**（存量数据核查与多环境只读部署）、**`@QA`**（独立代码审查、实测/冒烟与缺陷建单）。每个角色安装专属裁剪插件，由底层 Hook 物理隔离权限（裁判绝不能下场改代码；配合 `agent-hub` 更支持 **100% 零询问自动初始化**）。
-  👉 团队组团架构与 16 个角色专用插件安装请看：**[《多 AI 角色组团协同开发指南》](./README_TEAM.md)**
+- **模式 2：多 AI 角色组团协同（`1 人类 PO + 4 核心 AI + 可选 @BA` · 物理防越权）**
+  适合在飞书 / 企微群或多台服务器中组建 AI 研发团队：**`@Tech-Lead`**（产品原型与技术方案设计）、**`@Developer`**（编码与自测）、**`@Ops`**（存量数据核查与多环境只读部署）、**`@QA`**（独立代码审查、实测/冒烟与缺陷建单），并支持按需选配 **`@BA`**（群聊人类讨论静默需求巡检与前置入表）。每个角色安装专属裁剪插件，由底层 Hook 物理隔离权限（裁判绝不能下场改代码；配合 `agent-hub` 更支持 **100% 零询问自动初始化**）。
+  👉 团队组团架构与 20 个团队角色专用插件安装请看：**[《多 AI 角色组团协同开发指南》](./README_TEAM.md)**
 
 ---
 
