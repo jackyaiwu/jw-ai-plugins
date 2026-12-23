@@ -157,8 +157,8 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("唯一独立顶栏内", auditor_text)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
                     self.assertIn("🛡️ 安全", auditor_text)
-                    self.assertIn("✅ 通过", auditor_text)
-                    self.assertIn("❌ 未通过", auditor_text)
+                    self.assertIn("✅ QA通过({env})", auditor_text)
+                    self.assertIn("❌ QA未通过({env})", auditor_text)
 
                 # Release gatekeeper (packaged in solo, tech-lead, ops, qa)
                 if role in ("solo", "tech-lead", "ops", "qa"):
@@ -168,8 +168,8 @@ class TestBuildAndManifests(unittest.TestCase):
                         else target_dir / "agents" / "gzdc-release-gatekeeper.md"
                     )
                     gate_text = gate_path.read_text(encoding="utf-8")
-                    self.assertIn("✅ 通过", gate_text)
-                    self.assertIn("❌ 未通过", gate_text)
+                    self.assertIn("✅ QA通过({env})", gate_text)
+                    self.assertIn("❌ QA未通过({env})", gate_text)
 
                 # Design skill (packaged in solo and tech-lead)
                 if role in ("solo", "tech-lead"):
@@ -241,8 +241,9 @@ class TestBuildAndManifests(unittest.TestCase):
                     ).read_text(encoding="utf-8")
                     self.assertIn("负向验证", qa_md)
                     self.assertIn("🐛 缺陷", qa_md)
-                    self.assertIn("❌ 未通过", qa_md)
-                    self.assertIn("✅ 通过", qa_md)
+                    self.assertIn("❌ QA未通过({env})", qa_md)
+                    self.assertIn("✅ QA通过({env})", qa_md)
+                    self.assertIn("🔧 待Dev修复", qa_md)
                     self.assertIn("Smoke Test", qa_md)
 
     def test_antigravity_manifests_all_roles(self) -> None:
@@ -445,7 +446,8 @@ class TestSessionContextHook(unittest.TestCase):
                 ctx = res["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("1.2.0", ctx)
                 self.assertIn("8 条核心铁律", ctx)
-                self.assertIn("🔵 待验收", ctx)
+                self.assertIn("🚀 待Ops部署", ctx)
+                self.assertIn("🔵 待QA验收({env})", ctx)
                 self.assertIn(expected_mcp, ctx)
 
     def test_git_workflow_detection_and_configured_states(self) -> None:
@@ -562,7 +564,7 @@ class TestSessionContextHook(unittest.TestCase):
             )["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("git fetch origin --prune", msg_ops)
             self.assertIn("核查 DB 存量数据影响", msg_ops)
-            self.assertIn("不改任何仓库文件", msg_ops)
+            self.assertIn("不改任何业务源码或部署脚本", msg_ops)
 
             msg_qa = run_hook(
                 qa_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "qa"]
@@ -750,10 +752,11 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             )
             self.assertIn("Developer 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
 
-    def test_ops_role_100_percent_repo_readonly_except_cli_configs_and_tmp(self) -> None:
+    def test_ops_role_100_percent_repo_readonly_except_active_sprint_cli_configs_and_tmp(self) -> None:
         ops_dir = REPO_ROOT / "gzdc-sdlc-Ops-codex"
-        # Allowed: workspace CLI configs & /tmp scratch
+        # Allowed: active sprint{x.y.z}.md status updates, workspace CLI configs & /tmp scratch
         for allowed_rel in (
+            "_sdlc/scrum/sprint1.0.0.md",
             ".agents/mcp_config.json",
             ".agents/skills/ssh-deploy/SKILL.md",
             ".agents/rules/env-hosts.md",
@@ -769,7 +772,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
                 ["--host", "codex", "--role", "ops", "--mode", "write"],
             )
-            self.assertEqual(res_ok, {}, f"Ops should allow workspace CLI config write: {allowed_rel}")
+            self.assertEqual(res_ok, {}, f"Ops should allow active sprint/workspace CLI config write: {allowed_rel}")
 
         res_tmp = run_hook(
             ops_dir,
@@ -779,9 +782,11 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
         )
         self.assertEqual(res_tmp, {})
 
-        # Blocked: EVERY repo file including sprint*.md, 03_Data.sql, infra scripts, QA dirs, and business code
+        # Blocked: non-active scrum files (backlog/completed/README), 03_Data.sql, infra scripts, QA dirs, prototypes, and business code
         for blocked_rel in (
-            "_sdlc/scrum/sprint1.0.0.md",
+            "_sdlc/scrum/backlog.md",
+            "_sdlc/scrum/README.md",
+            "_sdlc/scrum/completed/sprint0.9.0.md",
             "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
             "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
             "_sdlc/deploy/infra/dev/deploy.sh",
@@ -919,7 +924,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 "cwd": str(self.root),
                 "toolCall": {
                     "name": "edit_file",
-                    "args": {"Path": str(self.root / "_sdlc" / "scrum" / "sprint1.0.0.md")},
+                    "args": {"Path": str(self.root / "_sdlc" / "deploy" / "infra" / "uat" / "deploy.sh")},
                 },
             },
             ["--host", "antigravity", "--role", "solo", "--mode", "write"],
@@ -1261,6 +1266,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             "kubectl delete -f _sdlc/deploy/infra/uat/job.yaml -n myapp-uat",
             "psql -h localhost -f _sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql > /tmp/ops_ddl.log 2>&1",
             "bash -n _sdlc/deploy/infra/prd/deploy.sh",
+            "git add _sdlc/scrum/sprint1.0.0.md && git commit -m 'ops: mark 🔵 待QA验收(uat)' && git push",
         ]
         for cmd in safe_ops_cmds:
             res_ops = run_hook(
@@ -1305,9 +1311,9 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 )
                 self.assertEqual(res_nd["decision"], "deny", f"{non_deployer_role} must hard-deny Prd deploy: {prd_cmd}")
 
-        # 3. Ops shell write bypasses into ANY repo file (including sprint1.0.0.md & 03_Data.sql) -> HARD DENY
+        # 3. Ops shell write bypasses into non-active scrum files, 03_Data.sql, infra, or business code -> HARD DENY
         illegal_ops_cmds = [
-            "echo '| PRJ-S1.0.0-009 |' >> _sdlc/scrum/sprint1.0.0.md",
+            "echo '| PRJ-BL-0009 |' >> _sdlc/scrum/backlog.md",
             "echo 'UPDATE t SET x=1;' >> _sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
             "sed -i 's/8080/8081/' _sdlc/deploy/infra/dev/docker-compose.yml",
             "echo 'patched' >> server/app.py",

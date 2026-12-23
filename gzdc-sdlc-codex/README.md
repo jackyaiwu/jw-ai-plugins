@@ -1,4 +1,4 @@
-# GZDC SDLC — OpenAI Codex 版 (`gzdc-sdlc-codex` · `gzdc-sdlc-codex` v2.3.3)
+# GZDC SDLC — OpenAI Codex 版 (`gzdc-sdlc-codex` · `gzdc-sdlc-codex` v2.4.0)
 
 面向 **OpenAI Codex** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 
@@ -8,7 +8,7 @@
 
 ## 当前角色定位：单兵全栈模式（`solo`）
 
-- 适用于 **1 名开发者 + AI 全流程辅助开发**（与多角色保持完全同构闭环）：当前 Agent 同时承担 Git 开发分支（`devBranch`）确认、需求对齐、1:1 产品保真 HTML 原型设计（凡情景切换/重置/预设/异步模拟及 `./flow-*.html` 入口等原型额外辅助，按需统一置于真实产品页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏，确保真实产品区零原型污染且编码时不误实现）、Sprint 任务管理、从 `devBranch` 切出 `{x.y.z}` 版本分支并在项目同级 `../.WorkTree` 按 Task 隔离开发后合并清理 worktree（置为 `🔵 待验收`）、按 `gzdc-sdlc-ops` 检查目标库真实存量数据（需补 `03_Data` 则回 `.WorkTree` 更新）并部署环境（`local/dev/uat` 自动部署，`prd` 经用户确认）、按 `gzdc-sdlc-qa` 执行独立审查实测与 Smoke Test（不出冗余报告，有问题直接在 Sprint 新增 `🐛 缺陷` 任务并标原任务 `❌ 未通过` / `✅ 通过`，再回 `.WorkTree` 修复直至全量 `✅ 通过`），以及正式上线后合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支的全闭环收口（若 `git.enabled: false` 则全程仅在本地文件修改）。
+- 适用于 **1 名开发者 + AI 全流程辅助开发**（与多角色保持完全同构 15 态闭环）：当前 Agent 同时承担 Git 开发分支（`devBranch`）确认、需求对齐（`📝 待TL设计` → `👀 待PO确认` → 锁死第 8 列置 `⚪ 待Dev开发`）、1:1 产品保真 HTML 原型设计（凡情景切换/重置/预设/异步模拟及 `./flow-*.html` 入口等原型额外辅助，按需统一置于真实产品页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏，确保真实产品区零原型污染且编码时不误实现）、Sprint 任务管理、从 `devBranch` 切出 `{x.y.z}` 版本分支并在项目同级 `../.WorkTree` 按 Task 隔离开发（`🟡 Dev开发中`）后合并清理 worktree（置为 `🚀 待Ops部署`）、按 `gzdc-sdlc-ops` 检查目标库真实存量数据（需补 `03_Data` 则置 `🔧 待Dev修复` 回 `.WorkTree` 更新）并部署目标环境 `{env}`（`local/dev/test/uat` 自动部署，`prd` 先置 `⏳ 待PO批准上线` 经用户确认后部署，部署完成置 `🔵 待QA验收({env})`）、按 `gzdc-sdlc-qa` 执行独立审查实测与 Smoke Test（不出冗余报告，无问题置 `✅ QA通过({env})`，有问题直接在 Sprint 新增 `🐛 缺陷` 任务［非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`］并标原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`，再回 `.WorkTree` 修复直至全量 `✅ QA通过({env})`），以及正式上线后合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支的全闭环收口（归档为 `🟢 已上线`，砍单保留 `🚫 已取消`；若 `git.enabled: false` 则全程仅在本地文件修改）。
 - *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa`。)*
 
 ---
@@ -26,7 +26,7 @@
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型与 ✅ 通过/❌ 未通过 7 态）
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型与 15 态角色+环境显式状态机）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
@@ -53,12 +53,12 @@
 | :--- | :--- | :--- | :--- |
 | **项目初始化 / 老项目接入** | `$gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 自动扫描代码识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；`agent-hub`（`.role.*.md`）环境 **100% 零询问自动初始化**，个人 `solo` 模式仅一次确认未指定的 `devBranch`、短码、原型预览本机目录与域名前缀、实际环境与 IP、Scrum 后端；老项目存量 SQL/部署/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单。 |
 | **产品原型与按需流程图先行** | `$gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加 1:1 真实产品保真增量 `index.html`（情景切换/重置/预设及 `./flow-*.html` 入口按需统一置于真实页面正上方带双重标注的独立顶栏，真实产品区零原型污染），自动覆盖拷贝至本机 Web Server 目录并拼接域名前缀预览网址发给 PO（原功能改动或增加 CRUD 告知预览网址后直接往下，**新页面**/大改版/复杂 `flow-*.html` 等用户确认）。 |
-| **需求拆单与 `.WorkTree` 开发** | `$gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 从 `devBranch` 切出 `{x.y.z}` 分支，预检补齐「实施详情」后在项目同级 `../.WorkTree` 按 Task 独立开发、合并回 `{x.y.z}` 并删除 worktree。 |
+| **需求拆单与 `.WorkTree` 开发** | `$gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 从 `devBranch` 切出 `{x.y.z}` 分支，预检补齐「实施详情」（`⚪ 待Dev开发`）后在项目同级 `../.WorkTree` 按 Task 独立开发（`🟡 Dev开发中`）、合并回 `{x.y.z}` 并删除 worktree，置为 `🚀 待Ops部署`。 |
 | **数据库与部署配置变更** | `$gzdc-sdlc-db`<br/>`$gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{x.y.z}/` 与对应环境目录下规范维护增量脚本。 |
 | **本地 Scrum 迁至 Outline** | `$gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
-| **提交/提测前交付物自检** | `委派 subagent `gzdc-deliverable-auditor`` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 7 态同步、离线 HTML 原型与 `full/` 基线安全。 |
-| **存量数据核查与多环境部署** | `$gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，需补 `03_Data` 或报错打回开发、2 次未过熔断通知 PO；仅 `prd` 需 `pre-release` + PO 确认，异常即刻通知 PO），部署完成后交接 `@QA`。 |
-| **独立审查、实测/冒烟与缺陷建单** | `$gzdc-sdlc-qa` | `对已部署至非生产环境的 🔵 待验收 任务做 git diff 审查与实测（或对 Prd 做无损只读 Smoke Test）` | 不出冗余报告：无问题置 `✅ 通过`；发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并流转修复。 |
+| **提交/提测前交付物自检** | `委派 subagent `gzdc-deliverable-auditor`` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |
+| **存量数据核查与多环境部署** | `$gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO；仅 `prd` 需 `pre-release` + `⏳ 待PO批准上线` PO 确认，异常置 `⚠️ 待PO裁决` 即刻通知 PO），部署 `{env}` 完成后置为 `🔵 待QA验收({env})` 交接 `@QA`。 |
+| **独立审查、实测/冒烟与缺陷建单** | `$gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({env}) 任务做 git diff 审查与实测（或对 Prd 做无损只读 Smoke Test）` | 不出冗余报告：无问题置 `✅ QA通过({env})`；发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`；严重置原任务 `❌ QA未通过({env})`，小问题置 `✅ QA通过({env})`）并流转修复。 |
 | **发版把关与上线归档合流** | `$gzdc-sdlc-archive`（核验：`委派 subagent `gzdc-release-gatekeeper``） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送 `refs/tags/{x.y.z}` 后删除本地与远端 `{x.y.z}` 分支。 |
 
 ---

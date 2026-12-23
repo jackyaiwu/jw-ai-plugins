@@ -1,9 +1,9 @@
-# `{{PLUGIN_ID}}` 插件全景总览 (v2.3 · {{HOST_DISPLAY_NAME}} · {{ROLE_TITLE}})
+# `{{PLUGIN_ID}}` 插件全景总览 (v2.4 · {{HOST_DISPLAY_NAME}} · {{ROLE_TITLE}})
 
 **显示名称**：{{PLUGIN_DISPLAY_NAME}} ({{HOST_DISPLAY_NAME}})  
 **插件标识**：`{{PLUGIN_ID}}`（清单名：`{{MANIFEST_NAME}}`）  
 **角色模式**：`{{ROLE_ID}}`（{{ROLE_TITLE}}）  
-**当前版本**：`2.3.1`
+**当前版本**：`2.4.0`
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TD
     subgraph L2["第 2 层：按角色装配的 SOP 技能 / 命令 (skills/)"]
         S1["gzdc-sdlc-init<br/>代码自动识别 · agent-hub 零询问 / solo 一次确认 · 存量统一迁入 _sdlc/"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
-        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 7 态 Scrum"]
+        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 15 态角色+环境显式 Scrum"]
         S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (同步本机目录并发域名前缀网址) ↔ 按需流程图"]
         S4["gzdc-sdlc-db<br/>多库 DB 双轨 (01_DDL / 02_Seed / 03_Data)"]
         S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 按需 local/dev/test/uat/prd)"]

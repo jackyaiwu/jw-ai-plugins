@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-claude",
-  "version": "2.3.3",
-  "description": "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: scrum/ (8-column 4-type 7-state Task-First sprints via local markdown or Outline MCP, plus /gzdc-sdlc-claude:gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, graded confirmation, and default-exempt flow-*.html), and deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references).",
+  "version": "2.4.0",
+  "description": "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: scrum/ (8-column 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, plus /gzdc-sdlc-claude:gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, graded confirmation, and default-exempt flow-*.html), and deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references).",
   "author": {
     "name": "jackyaiwu"
   },

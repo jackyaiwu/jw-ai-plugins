@@ -6,8 +6,10 @@ description: >-
   Enforces Task-First verification, 4-state item classification ('✨ 需求', '🐛 缺陷', '🔧 优化', '🛡️ 安全'),
   upfront clarification to lock type-specific '实施详情' (Implementation Details) with graded HTML prototype
   confirmation before coding, pre-flight auditing of all items for uninterrupted whole-sprint batch execution,
-  pure numeric {x.y.z} base-10 versioning, fixed 8-column tables, 7-state lifecycle ('📥 待排期', '⚪ 待开始',
-  '🟡 进行中', '🔵 待验收', '❌ 未通过', '✅ 通过', '🟢 已上线'), and permanently locked task IDs.
+  pure numeric {x.y.z} base-10 versioning, fixed 8-column tables, 15-state role & env-explicit lifecycle
+  ('📥 待排期', '📝 待TL设计', '👀 待PO确认', '⚪ 待Dev开发', '🟡 Dev开发中', '🔧 待Dev修复',
+  '⚠️ 待TL裁决', '⚠️ 待PO裁决', '🚀 待Ops部署', '🔵 待QA验收({env})', '❌ QA未通过({env})',
+  '✅ QA通过({env})', '⏳ 待PO批准上线', '🟢 已上线', '🚫 已取消'), and permanently locked task IDs.
   Use whenever adding tasks/bugs/optimizations/security items, starting single-item or whole-sprint coding,
   updating task status, or planning sprints.
 ---
@@ -51,7 +53,7 @@ description: >-
        mkdir -p "../.WorkTree/<repo-name>"
        git worktree add -b "task/<TaskID>" "../.WorkTree/<repo-name>/<TaskID>" "{x.y.z}"
        ```
-     - 将该 Task 置为 `🟡 进行中`（Outline 模式立即经 MCP 更新；本地模式在 worktree 内更新），在 worktree 目录内完成业务代码、单元测试、`delta/{x.y.z}/` 增量脚本开发与本地编译/Lint/单测验证，将该 Task（若为修复严重缺陷的 `🐛 缺陷` 单，同步将其关联的原 `❌ 未通过` 任务）更新为 **`🔵 待验收`**，并将变更提交到该 worktree 分支（`git -C "../.WorkTree/<repo-name>/<TaskID>" add -A && git -C "../.WorkTree/<repo-name>/<TaskID>" commit ...`）。
+     - 将该 Task 置为 `🟡 Dev开发中`（Outline 模式立即经 MCP 更新；本地模式在 worktree 内更新；编码期若遇原型/契约冲突无法自决则暂停置为 `⚠️ 待TL裁决` 通知 `@Tech-Lead`），在 worktree 目录内完成业务代码、单元测试、`delta/{x.y.z}/` 增量脚本开发与本地编译/Lint/单测验证，将该 Task（若为修复严重缺陷的 `🐛 缺陷` 单，同步将其关联的原 `❌ QA未通过({env})` 任务）更新为不带具体环境名的 **`🚀 待Ops部署`**，并将变更提交到该 worktree 分支（`git -C "../.WorkTree/<repo-name>/<TaskID>" add -A && git -C "../.WorkTree/<repo-name>/<TaskID>" commit ...`）。
    - **Step C · Task 完成后合并回本机版本分支、删除本机 Worktree、执行交付物自检并推送（仅 `solo` / `@Developer` 执行）**：
      - 切回本机主工作区的版本分支 `{x.y.z}`（多角色/有远端时**先执行 `git pull origin "{x.y.z}"`** 同步期间 `@QA` 或 `@Tech-Lead` 在其他机器推送的状态/新增缺陷单更新，避免后续 push non-fast-forward 冲突），再将 Task 的 worktree 分支合并进来：
        ```bash
@@ -76,10 +78,10 @@ description: >-
 1. **Task-First 与类型定性**：
    - 若用户直接请求修改业务代码/SQL/部署脚本，先核查活跃 `sprint{x.y.z}` 是否已有对应条目；若无，必须先按实际性质定性为 **`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`** 补录条目，严禁无单暗改。
    - **`@Ops` 部署回退 vs `@QA` 缺陷建单边界**：
-     - **`@Ops` 部署期异常不新建任务**：`local / dev / uat` 部署前若发现因 DB 改动需补充/修补 `03_Data` 存量迁移脚本或遇到部署脚本报错，`@Ops` 不向 Sprint 写任务，直接通知 `@Developer` 更新 `03_Data` 或修复部署脚本（连续修改 2 次仍未通过则中断部署并通知 PO；`prd` 发现需补迁移或报错则立即中断通知 PO）。
-     - **`@QA` 实测发现问题直接新增 `🐛 缺陷` 单（不出报告）**：`@QA` 发现任何问题时直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ 未通过`，小问题将原被测任务置为 `✅ 通过`）；由 `@QA` 在验收期新建的 `🐛 缺陷` 任务已锁定 4 段式根因与修复要求，**免于停下等待 PO 确认方案**，在 `Dev / UAT` 阶段直接自动派给 `@Developer`（或 `solo`）在本迭代立即修复（`Prd` Smoke Test 发现问题录入缺陷单后立即通知 PO 决策）。
-2. **技术方案/实施方案呈请 PO 确认 & 原型分级确认**：
-   - **技术方案与实施方案必经用户/PO 确认（`@Tech-Lead` / `solo` 规划阶段）**：结合代码库现状拟定清晰的技术方案与实施方案（含表结构设计、接口契约、核心架构选型与实现落点，附上推荐方案），**必须先呈报给用户/PO 确认**；待 PO 认可拍板后，将 100% 确定、无悬空问号的具体方案锁入第 8 列 `实施详情`。
+     - **`@Ops` 部署期异常不新建任务，直接改状态打回**：`local / dev / test / uat` 部署前若发现因 DB 改动需补充/修补 `03_Data` 存量迁移脚本或遇到部署脚本报错，`@Ops` 不新建 Sprint 任务，直接将原任务状态置为 **`🔧 待Dev修复`** 并通知 `@Developer` 更新 `03_Data` 或修复部署脚本（连续修改 2 次仍未通过则置为 **`⚠️ 待PO裁决`** 中断部署并通知 PO；`prd` 发现需补迁移或报错则直接置为 **`⚠️ 待PO裁决`** 立即中断通知 PO）。
+     - **`@QA` 实测发现问题直接新增 `🐛 缺陷` 单（不出报告）**：`@QA` 在目标环境 `{env}` 发现任何问题时直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ QA未通过({env})`，小问题将原被测任务置为 `✅ QA通过({env})`）；由 `@QA` 在非生产环境新建的 `🐛 缺陷` 任务已锁定 4 段式根因与修复要求，**免于停下等待 PO 确认方案**，初始状态统一置为 **`🔧 待Dev修复`** 并自动派给 `@Developer`（或 `solo`）在本迭代优先修复；`Prd` Smoke Test 发现问题新建的 `🐛 缺陷` 单初始状态置为 **`⚠️ 待PO裁决`** 并立即通知 PO 决策回滚或热修。
+2. **技术方案/实施方案呈请 PO 确认（状态显式流转，严禁塞入实施详情）& 原型分级确认**：
+   - **状态归位铁律**：尚未拟定方案/原型的裸单置为 **`📝 待TL设计`**；结合代码库现状拟定清晰的技术方案与实施方案（含表结构设计、接口契约、核心架构选型与实现落点，附上推荐方案）后，**必须将状态置为 `👀 待PO确认` 呈报给用户/PO 确认**（**严禁把 `[方案待 PO 确认]`、`[待 TL 细化]` 等等待状态写在 `实施详情` 列内**）；若 PO 提出修改意见则回退 `📝 待TL设计` 调整再提 `👀 待PO确认`，若中途砍单则标为 **`🚫 已取消`** 留痕；待 PO 认可拍板后，将 100% 确定、无悬空问号的具体方案锁入第 8 列 `实施详情` 并将状态置为 **`⚪ 待Dev开发`**。
    - **涉及 `has_ui: true` 界面变更时按 `gzdc-sdlc-design` 分级处理**：先检查是否已配置原型预览本机 Web Server（`designPreview`：`targetDir` 本地目录 + `domainPrefix` 域名前缀，未配置时直接询问本地目录与域名前缀，无需询问是否 `remote`），同步更新 `_sdlc/design/<子项目>/index.html`（缺基线先补齐）、自动覆盖拷贝至 `<targetDir>/<子项目>/` 并拼接 `<domainPrefix>/<子项目>/index.html` 网站预览地址发给用户/PO：
      - 若属**原功能的调整改变，或在原功能模块上增加常规增删改查（CRUD）及配套弹窗/抽屉/筛选**且需求明确，做完原型**告知用户预览地址后直接继续往下推进**；
      - 若属**新增独立页面（新 Page）、既有页面颠覆性大改版、需产出/修改 `flow-<topic>.html` 复杂流程图、或交互细节存在留白**，必须**先等用户预览确认原型**后再锁定派单或进入开发。
@@ -88,20 +90,20 @@ description: >-
 当人类 PO 发出“开始开发当前 Sprint”指令时，**绝不允许跳过预检直接把含有空白/半成品任务的 Sprint 派给 `@Developer`（或直接动手写代码）**；必须先由 `@Tech-Lead`（或 `solo`）执行全量 Tasks 预检，待全部 Tasks 锁死后再零停顿连续执行：
 1. **第 1 步：`@Tech-Lead` 全量 Tasks「实施详情」完整性预检（Sprint Pre-flight · 必查他人后续补录单）**
    - 先获取最新活跃 `sprint{x.y.z}`（本地模式先 `git pull`；Outline 云端模式通过 `outline` MCP 重新 `fetch` 最新文档，确保读取到 PO 或其他成员后来直接添加的任务行）；
-   - **逐条检查该 `sprint{x.y.z}` 内的全部 Tasks（所有未 `✅ 通过` / `🟢 已上线` 的条目）**，核查每一条的第 2 列 **`类型`** 与第 8 列 **`实施详情`**：
-     - 是否每一个 Task 都**已经填写了按对应类型 4 段式模板写实的具体 `实施详情`**（非空、非一句笼统标题口号、无“待确认 / 待定 / TBD / 二选一”等未决项）？
-     - 是否存在**后面由其他人直接添加进 Sprint、还没有 `实施详情`（或尚未经过原型与技术方案确认）的 Task**？（注：仅 `@QA` 在验收期新建且已按 4 段式锁定复现、精确代码根因与修复要求的 `🐛 缺陷` 返修单免于重复向 PO 确认方案。）
+   - **逐条检查该 `sprint{x.y.z}` 内的全部活跃 Tasks（排除 `🟢 已上线` 与 `🚫 已取消`）**，核查每一条的第 2 列 **`类型`**、第 7 列 **`状态`** 与第 8 列 **`实施详情`**：
+     - 是否仍存在处于 **`📝 待TL设计`** 或 **`👀 待PO确认`** 的条目，或虽误标 `⚪ 待Dev开发` 却尚未填写对应类型 4 段式具体 `实施详情`（空泛口号、含“待确认 / 待定 / TBD / 二选一”未决项）的条目？
+     - 是否存在**后面由其他人直接添加进 Sprint、还没有 `实施详情`（或尚未经过原型与技术方案确认）的 Task**？（注：仅 `@QA` 在非生产验收期新建且已按 4 段式锁定复现、精确代码根因与修复要求的 `🔧 待Dev修复` 缺陷单免于重复向 PO 确认方案。）
      - 涉及界面变更的 Task 是否均已同步更新完整基线 `index.html` 并拷贝至本机 Web Server（且新增独立页面 / 大改版 / 必出 `flow-*.html` 已获 PO 预览确认）？
-2. **第 2 步：对缺失「实施详情」的补录 Task 先与 PO 确认原型和技术细节（严禁带空缺派单）**
-   - **只要发现任何一个待开发 Task 还没有 `实施详情`（或缺少 UI 原型 / 残留未决技术细节）**：
-     1. **`@Tech-Lead` 严禁此时派单给 `@Developer`**（`solo` 模式严禁此时开写业务代码；若 `@Developer` 被直接召唤领单时发现此类无 `实施详情` 的补录 Task，也必须立即暂停并请 `@Tech-Lead` 先介入补齐）；
-     2. `@Tech-Lead` 必须先针对所有缺失 `实施详情` 的 Task：涉及界面的先产出/更新离线 HTML 原型、覆盖拷贝至本机 Web Server `<targetDir>/<子项目>/` 并将 `<domainPrefix>/<子项目>/index.html` 网站预览地址发给 PO（按分级规则告知或等待预览确认），同时结合代码库拟定清晰的技术方案（表结构、接口契约、改动落点），**集中向人类 PO 确认原型与技术细节**；
-     3. 拿到 PO 确认答复后，将 100% 确定的方案回填锁死至对应 Task 的第 8 列 `实施详情`（状态置为 `⚪ 待开始`）。**唯有确认当前 `sprint{x.y.z}` 全部待开发 Tasks 均已具备完整锁定的 `实施详情` 后**，才提交并在 `{x.y.z}` 分支 `git push` 派单进入下一步！
+2. **第 2 步：对 `📝 待TL设计` / `👀 待PO确认` 或缺失「实施详情」的补录 Task 先与 PO 确认原型和技术细节（严禁带空缺派单）**
+   - **只要发现任何一个待开发 Task 仍处于 `📝 待TL设计` / `👀 待PO确认`，或还没有完整 `实施详情`（缺少 UI 原型 / 残留未决技术细节）**：
+     1. **`@Tech-Lead` 严禁此时派单给 `@Developer`**（`solo` 模式严禁此时开写业务代码；若 `@Developer` 被直接召唤领单时发现此类 `📝 待TL设计` / `👀 待PO确认` 或无 `实施详情` 的补录 Task，也必须立即暂停并请 `@Tech-Lead` 先介入补齐）；
+     2. `@Tech-Lead` 必须先针对所有未锁定的 Task：涉及界面的先产出/更新离线 HTML 原型、覆盖拷贝至本机 Web Server `<targetDir>/<子项目>/` 并将 `<domainPrefix>/<子项目>/index.html` 网站预览地址发给 PO（按分级规则告知或等待预览确认），同时结合代码库拟定清晰的技术方案（表结构、接口契约、改动落点），将状态更新为 **`👀 待PO确认`** 并**集中向人类 PO 确认原型与技术细节**；
+     3. 拿到 PO 确认答复后，将 100% 确定的方案回填锁死至对应 Task 的第 8 列 `实施详情`，状态置为 **`⚪ 待Dev开发`**。**唯有确认当前 `sprint{x.y.z}` 全部待开发 Tasks 均已处于 `⚪ 待Dev开发`（或返修 `🔧 待Dev修复`）且具备完整锁定的 `实施详情` 后**，才提交并在 `{x.y.z}` 分支 `git push` 派单进入下一步！
 3. **第 3 步：`Developer → Ops → QA` 整 Sprint 全自动连续执行（`solo` 与多角色完全同构）**
-   - 一旦本 Sprint 待办条目的 `实施详情` 已确认锁定，按优先级与架构依赖顺序（高危 `🛡️ 安全` / `🔥 紧急` 优先，DB 增量脚本 → 后端契约与服务 → 各前端/客户端 → 部署脚本 → 单测与构建校验）**全自动连续完成**：
+   - 一旦本 Sprint 待办条目的 `实施详情` 已确认锁定，按**「`🔧 待Dev修复` 优先于 `⚪ 待Dev开发`」**及优先级与架构依赖顺序（高危 `🛡️ 安全` / `🔥 紧急` 优先，DB 增量脚本 → 后端契约与服务 → 各前端/客户端 → 部署脚本 → 单测与构建校验）**全自动连续完成**：
    - 每推进一个条目实时同步其状态：
-     - **单兵全栈模式（`solo` · 桌面 IDE 交互）**：与多角色保持完全同构闭环——在 `{x.y.z}` 分支提交锁定契约后，每个条目按第 2 节在 `../.WorkTree` 独立开发合并并删除 worktree（`git.enabled: false` 时直接改本地文件），置为 **`🔵 待验收`** → 按 `gzdc-sdlc-ops` 检查目标库真实存量数据（需补 `03_Data` 则回 `.WorkTree` 补齐）并部署环境 → 按 `gzdc-sdlc-qa` 执行审查实测（无问题置为 **`✅ 通过`**；发现问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 单，严重缺陷将原任务置 `❌ 未通过`、小问题置 `✅ 通过`，随后继续在 `.WorkTree` 修复新增 `🐛 缺陷` 单直至本迭代全量条目均为 **`✅ 通过`**）；
-     - **多角色飞书群自动接力模式（`TechLead` / `Developer` / `Ops` / `QA`）**：`@Tech-Lead` 与 PO 确认完技术/实施方案（及新页面原型）后在 `{x.y.z}` 锁死第 8 列「实施详情」置为 `⚪ 待开始`，执行 **`git push -u origin {x.y.z}`** 并在末尾输出 **`👉 交接：@Developer`** 派单；**`@Developer` 全自动接单**，在 `../.WorkTree` 按 Task 独立完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）与 **`deploy/infra/` 部署脚本**，合并回本地 `{x.y.z}` 并删除 worktree 后调 `gzdc-deliverable-auditor` 通过、置为 **`🔵 待验收`**，执行 **`git push origin {x.y.z}`** 并在末尾输出 **`👉 交接：@Ops`**；**`@Ops` 全自动接单**，核查 DB 改动对存量数据的影响——**`local / dev / test / uat` 所有非生产环境统一免确认自动部署**（若需补 `03_Data` 或部署报错则输出 `👉 交接：@Developer` 打回，连续 2 次未过中断通知 PO），部署就绪后输出 **`👉 交接：@QA`**；**`@QA` 全自动接单**，在 `local / dev / test / uat` 非生产环境对 `🔵 待验收` 任务执行独立 `git diff` 审查与全量实测（无问题置 `✅ 通过`；有问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 单并标原任务 `❌ 未通过` 或 `✅ 通过`，严重与小问题均在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复，严重缺陷修复重提时连同原 `❌ 未通过` 任务一并置回 `🔵 待验收`）；非生产环境全量通过后，仅在部署 **`Prd`** 前由 `@Ops` 调 `gzdc-release-gatekeeper (pre-release)` + 核查生产存量数据并向 PO 汇报请求确认，获 PO 确认后（无头模式用单次 `.agents/.prd-deploy-lock` 放行并立即清理）部署 `Prd` 再交 `@QA` 执行无损只读 Smoke Test，全部通过并经 PO 确认上线后交 `@Tech-Lead` 执行 `gzdc-sdlc-archive` 归档收口。
+     - **单兵全栈模式（`solo` · 桌面 IDE 交互）**：与多角色保持完全同构闭环——在 `{x.y.z}` 分支提交锁定契约（`⚪ 待Dev开发`）后，每个条目按第 2 节在 `../.WorkTree` 独立开发（`🟡 Dev开发中`）合并并删除 worktree（`git.enabled: false` 时直接改本地文件），置为 **`🚀 待Ops部署`** → 按 `gzdc-sdlc-ops` 检查目标环境 `{env}` 真实存量数据（需补 `03_Data` 则置 `🔧 待Dev修复` 回 `.WorkTree` 补齐）并部署 `{env}`，置为 **`🔵 待QA验收({env})`** → 按 `gzdc-sdlc-qa` 执行审查实测（无问题置为 **`✅ QA通过({env})`**；发现问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 单置 `🔧 待Dev修复`，严重缺陷将原任务置 `❌ QA未通过({env})`、小问题置 `✅ QA通过({env})`，随后继续在 `.WorkTree` 修复新增 `🔧 待Dev修复` 单直至本迭代全量条目均为 **`✅ QA通过({env})`**）；
+     - **多角色飞书群自动接力模式（`TechLead` / `Developer` / `Ops` / `QA`）**：`@Tech-Lead` 与 PO 确认完技术/实施方案（及新页面原型）后在 `{x.y.z}` 锁死第 8 列「实施详情」置为 `⚪ 待Dev开发`，执行 **`git push -u origin {x.y.z}`** 并在末尾输出 **`👉 交接：@Developer`** 派单；**`@Developer` 全自动接单**（优先做 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`，开工置 `🟡 Dev开发中`，契约冲突置 `⚠️ 待TL裁决`），在 `../.WorkTree` 按 Task 独立完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）与 **`deploy/infra/` 部署脚本**，合并回本地 `{x.y.z}` 并删除 worktree 后调 `gzdc-deliverable-auditor` 通过、置为不带具体环境名的 **`🚀 待Ops部署`**，执行 **`git push origin {x.y.z}`** 并在末尾输出 **`👉 交接：@Ops`**；**`@Ops` 全自动接单**，核查 DB 改动对目标环境 `{env}` 存量数据的影响——**`local / dev / test / uat` 所有非生产环境统一免确认自动部署**（若需补 `03_Data` 或部署报错则将状态置为 `🔧 待Dev修复` 并输出 `👉 交接：@Developer` 打回，连续 2 次未过置为 `⚠️ 待PO裁决` 中断通知 PO），部署 `{env}` 就绪后将状态置为 **`🔵 待QA验收({env})`** 并输出 **`👉 交接：@QA`**；**`@QA` 全自动接单**，在非生产环境 `{env}` 对 `🔵 待QA验收({env})` 任务执行独立 `git diff` 审查与全量实测（无问题置 **`✅ QA通过({env})`**；有问题在 `sprint{x.y.z}` 新增初始为 `🔧 待Dev修复` 的 `🐛 缺陷` 单并标原任务 `❌ QA未通过({env})` 或 `✅ QA通过({env})`，在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复，严重缺陷修复重提时连同原 `❌ QA未通过({env})` 任务一并置为 `🚀 待Ops部署`）；当某个非生产环境（如 `dev`）全部达成 `✅ QA通过(dev)` 后，人类可按需 `@Ops` 触发更高非生产环境（如 `uat`）部署流转至 `🔵 待QA验收(uat)` → `✅ QA通过(uat)`；仅在部署 **`Prd`** 前由 `@Ops` 调 `gzdc-release-gatekeeper (pre-release)` + 核查生产存量数据，未获 PO 当轮确认前将任务置为 **`⏳ 待PO批准上线`** 向 PO 汇报请求确认（若 `prd` 预检/部署异常立即置为 `⚠️ 待PO裁决` 告警 PO），获 PO 确认后（无头模式用单次 `.agents/.prd-deploy-lock` 放行并立即清理）部署 `Prd` 置为 **`🔵 待QA验收(prd)`** 再交 `@QA` 执行无损只读 Smoke Test（通过置为 **`✅ QA通过(prd)`**，异常则新增 `⚠️ 待PO裁决` 缺陷单告警 PO），经 PO 确认结项后交 `@Tech-Lead` 执行 `gzdc-sdlc-archive` 统一归档为 **`🟢 已上线`**。
    - **开发、测试环境部署与 QA 执行全过程严禁因常规实现细节停下打断用户**（仅当触发 `prd` 生产部署确认、`prd` 异常/`local-dev-uat` 2 次失败熔断、删表/删数据卷高危红线，或发现上游契约冲突时通知 PO / `@Tech-Lead`）。
    - *(注：若用户明确指定“只做某一个 `Task ID`”，则仅对该指定条目执行预检确认与编码。)*
 
@@ -130,8 +132,13 @@ description: >-
    - **任务名称**：一句话清晰概括任务目标。
    - **子项目**：取自 `_sdlc/README.md` 注册的活跃子项目 ID（单体根项目填其注册 ID 如 `app`；跨端用 `+` 连接如 `server+admin`；全局填 `_global`）；严禁排入 `inactive` 冻结子项目。
    - **优先级**：`🔥 紧急` / `🔷 正常` / `🔽 较低`。
-   - **状态**（固定 7 态）：`📥 待排期`（仅 `Backlog` 未排期任务使用） / `⚪ 待开始` / `🟡 进行中` / `🔵 待验收`（开发自测全绿提测态） / `❌ 未通过`（QA 检出严重缺陷打回态） / `✅ 通过`（QA 验收通过态） / `🟢 已上线`。
-   - **实施详情**（进入 `🟡 进行中` 前必须具体且零未决项，严禁一句空泛口号，按**「类型」**采用对应 4 段式结构）：
+   - **状态（全链路 15 态，短角色名 `PO/TL/Dev/Ops/QA` 显式指明责任方，`{env}` 取 `manifest.json` 登记的 `local/dev/test/uat/prd`）**：
+     - **未排期池**：`📥 待排期`（仅 `Backlog` 未排期任务使用）
+     - **规划锁单期**：`📝 待TL设计`（待 TL 设计/调整原型与方案） / `👀 待PO确认`（方案与原型已出，待 PO 拍板） / `⚪ 待Dev开发`（PO 已确认锁死第 8 列，待 Dev 开工）
+     - **编码与异常期**：`🟡 Dev开发中`（Worktree 编码自测中） / `🔧 待Dev修复`（高优返修：Ops 非生产打回原单，或 QA 非生产新建的 `🐛 缺陷` 单） / `⚠️ 待TL裁决`（原型/契约冲突待 TL 对齐） / `⚠️ 待PO裁决`（2 次失败熔断、`prd` 预检/部署异常、`prd` 冒烟缺陷单或高危审批待 PO 拍板）
+     - **部署与验收期**：`🚀 待Ops部署`（Dev 提测态，不带具体环境名） / `🔵 待QA验收({env})`（Ops 已部署 `{env}`，待 QA 验收或 `prd` 只读冒烟） / `❌ QA未通过({env})`（QA 在 `{env}` 检出严重缺陷标于原任务） / `✅ QA通过({env})`（QA 在 `{env}` 验收通过，人类可按需 `@Ops` 部署更高环境）
+     - **发布与终态**：`⏳ 待PO批准上线`（Ops 完成 `pre-release` 与 `prd` 预检后等 PO 批准发 `prd`） / `🟢 已上线`（`✅ QA通过(prd)` 经确认归档终态） / `🚫 已取消`（排入 Sprint 定号后砍单留痕终态，归档时保留防断号）
+   - **实施详情**（严禁把“待 PO 确认 / 待 TL 设计”等状态标签混写进本列；进入 `⚪ 待Dev开发` 及后续阶段前必须 100% 具体且零未决项，严禁一句空泛口号，按**「类型」**采用对应 4 段式结构）：
      - **`✨ 需求` / `🔧 优化`**：
        1. **原型/流程引用**：无 UI 变更显式标注 `无 UI 变更免出原型`；涉及 UI 变更时指向已完成「存量功能基线补齐 + 1:1 产品保真增量叠加（原型辅助控件一律隔离于页面正上方 `data-prototype-only="true"` 顶栏）」同步更新并覆盖拷贝至 Web Server 的 `_sdlc/design/<子项目>/index.html`（原功能改动或原功能内增加 CRUD 做完原型告知用户后直接往下；**新增独立页面**/大幅改版/交互留白须等用户预览确认），并按 `gzdc-sdlc-design` 拓扑复杂度准则显式标注 `免出 flow` 或 `需产出 flow-<topic>.html`（入口统一挂于上方原型辅助顶栏按视图联动展示并原位回跳）；
        2. **数据与契约变更**：具体 DB 表/字段、`delta/{x.y.z}/` 脚本及跨端 API 请求/响应字段变更；

@@ -1,4 +1,4 @@
-# 02 - 端到端研发全生命周期实战流转指南 (v2.3 · Claude Code · @Developer 实现与自测版 · developer)
+# 02 - 端到端研发全生命周期实战流转指南 (v2.4 · Claude Code · @Developer 实现与自测版 · developer)
 
 本文档按研发时间线，展示 `gzdc-sdlc-Developer-claude` 在极简三域（`scrum` / `design` / `deploy`）下的完整闭环流转。
 
@@ -33,20 +33,20 @@ sequenceDiagram
     Note over User,Sub: 阶段 2：从 devBranch 切出版本分支 {x.y.z}、锁死第 8 列「实施详情」与 HTML 原型
     User->>Main: 添加条目 (需求/缺陷/优化/安全) / 提出修改 / 或指令"开始做整个 Sprint"
     Main->>Main: (git.enabled 时) 从 devBranch 切出 1.2.3 版本分支；预检待办条目「实施详情」并同步更新 index.html 原型
-    Main->>User: 对缺失方案的条目询问拍板 (+ 新功能/新页/大幅改版/复杂 flow-*.html 请用户预览确认；既有页明确小改免打断直通)
+    Main->>User: 对 📝 待TL设计 条目置为 👀 待PO确认 询问拍板 (+ 新功能/新页/大幅改版/复杂 flow-*.html 请用户预览确认；既有页明确小改免打断直通)
     User-->>Main: 拍板确认 (如命中前置确认门槛)
-    Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3 第 8 列「实施详情」（并在 1.2.3 分支提交干净基线）
+    Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3 第 8 列「实施详情」并置为 ⚪ 待Dev开发（在 1.2.3 分支提交干净基线）
 
     Note over User,Sub: 阶段 3：项目同级 ../.WorkTree 按 Task 隔离开发、合并回 {x.y.z} 并清理 Worktree
-    Main->>Main: 按依赖顺序为各 Task 在 ../.WorkTree/<repo>/<TaskID> 建 worktree 完成代码+增量脚本+测试 -> merge 回 1.2.3 -> 删除 worktree
+    Main->>Main: 按依赖顺序为各 Task 在 ../.WorkTree/<repo>/<TaskID> 建 worktree (🟡 Dev开发中) 完成代码+增量脚本+测试 -> merge 回 1.2.3 -> 删除 worktree -> 置为 🚀 待Ops部署
     Note right of Hook: 主仓与 ../.WorkTree 内均强制拦截：偷读/修改冻结端 · 误改 full/<br/>_ref.md 双写 · 角色越权写 · 免 TABLE TRUNCATE / Git 强推
 
     Note over User,Sub: 阶段 4：提交前只读审计、多环境部署 (Ops) 与审查实测/冒烟 (QA)
-    Main->>Sub: 调用 gzdc-deliverable-auditor (合并删除 worktree 后校验双源一致性 / scrum / HTML / deploy) -> PASS
-    Main->>Main: gzdc-sdlc-ops 核查目标库真实存量数据（需补 03_Data 则回 .WorkTree 补齐）并免确认自动部署非生产环境 (local/dev/test/uat)
-    Main->>Main: gzdc-sdlc-qa 在非生产环境执行 git diff 审查与实测（无问题置 ✅ 通过；有问题在 sprint 新增 🐛 缺陷单并标 ❌ 未通过/✅ 通过后修复）
-    Main->>Sub: (部署 Prd 前) 调用 gzdc-release-gatekeeper (pre-release) -> 输出 GO
-    Main->>Main: 经用户显式确认部署 Prd -> gzdc-sdlc-qa 执行无损只读 Smoke Test 确认全量 ✅ 通过
+    Main->>Sub: 调用 gzdc-deliverable-auditor (合并删除 worktree 后校验双源一致性 / scrum 15 态 / HTML / deploy) -> PASS
+    Main->>Main: gzdc-sdlc-ops 核查目标环境 {env} 存量数据（需补 03_Data 则置 🔧 待Dev修复 回 .WorkTree 补齐）并免确认自动部署非生产环境 -> 置为 🔵 待QA验收({env})
+    Main->>Main: gzdc-sdlc-qa 在非生产环境 {env} 执行 git diff 审查与实测（无问题置 ✅ QA通过({env})；有问题在 sprint 新增 🔧 待Dev修复 缺陷单并标 ❌ QA未通过({env})/✅ QA通过({env}) 后修复）
+    Main->>Sub: (部署 Prd 前) 调用 gzdc-release-gatekeeper (pre-release) -> 输出 GO（未获当轮批准前先置 ⏳ 待PO批准上线）
+    Main->>Main: 经用户显式确认部署 Prd (🔵 待QA验收(prd)) -> gzdc-sdlc-qa 执行无损只读 Smoke Test 确认全量 ✅ QA通过(prd)
 
     Note over User,Sub: 阶段 5：上线归档合流（Full 合流 + 归档 Sprint + Merge devBranch + Tag + Push + 删本地与远端版本分支）
     User->>Main: "当前版本已正式上线，请执行发版收口"

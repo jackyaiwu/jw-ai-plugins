@@ -316,21 +316,23 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
             or clean.startswith("_sdlc/scrum/completed/")
         ):
             return (
-                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer，仅允许在活跃 `sprint{{x.y.z}}.md` 更新任务状态（`🟡 进行中` / `🔵 待验收`），"
+                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer，仅允许在活跃 `sprint{{x.y.z}}.md` 更新任务状态（`🟡 Dev开发中` / `🚀 待Ops部署` / `⚠️ 待TL裁决`），"
                 f"严禁修改路线图总表、需求池或历史归档 `{clean}`。"
             )
         return ""
 
     if role == "ops":
-        if clean in WORKSPACE_CLI_CONFIG_EXACT or any(
-            clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES
+        if (
+            ACTIVE_SPRINT_FILE_RE.match(clean)
+            or clean in WORKSPACE_CLI_CONFIG_EXACT
+            or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
         ):
             return ""
         return (
-            f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（多环境部署与数据库存量影响核查员），对仓库内所有业务源码、Sprint 任务表、原型及部署/数据库脚本强制只读（严禁写入 `{clean}`；"
-            "可写范围仅限本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 及系统 `/tmp/` 临时目录）。"
-            "若 `local`/`dev`/`uat` 部署发现需补充/修正 `03_Data` 迁移脚本或部署脚本报错，请直接通知 @Developer 修复（连续 2 次未通过则中断部署并通知 PO）；"
-            "若 `prd` 部署前发现需补 `03_Data` 迁移或部署报错，请立即中断并通知 PO 决策。"
+            f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（多环境部署与数据库存量影响核查员），对仓库内所有业务源码、原型及部署/数据库脚本强制只读（严禁写入 `{clean}`；"
+            "可写范围仅限活跃 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态列流转［`🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`，严禁增删任务或改实施详情］、本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 及系统 `/tmp/` 临时目录）。"
+            "若 `local`/`dev`/`test`/`uat` 部署发现需补充/修正 `03_Data` 迁移脚本或部署脚本报错，请将任务状态置为 `🔧 待Dev修复` 并通知 @Developer 修复（连续 2 次未通过则置为 `⚠️ 待PO裁决` 中断部署并通知 PO）；"
+            "若 `prd` 部署前发现需补 `03_Data` 迁移或部署报错，请将状态置为 `⚠️ 待PO裁决` 立即中断并通知 PO 决策。"
         )
 
     if role == "qa":
@@ -344,7 +346,7 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
         return (
             f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署/数据库脚本 `{clean}`"
             "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`）。"
-            "发现问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（严重缺陷将原任务置为 `❌ 未通过`，小问题将原任务置为 `✅ 通过`）并派给 @Developer 修复。"
+            "发现问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置为 `🔧 待Dev修复`、`prd` 置为 `⚠️ 待PO裁决`；严重缺陷将原任务置为 `❌ QA未通过({env})`，小问题将原任务置为 `✅ QA通过({env})`）。"
         )
 
     return ""

@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-developer-codex",
-  "version": "2.3.3",
-  "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {x.y.z} task contracts (and @QA defect tasks / @Ops 03_Data or infra feedback), develops each Task in an isolated sibling ../.WorkTree worktree (business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🔵 待验收' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
+  "version": "2.4.0",
+  "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {x.y.z} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, develops each Task in an isolated sibling ../.WorkTree worktree ('🟡 Dev开发中': business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
   "author": {
     "name": "jackyaiwu",
     "url": "https://github.com/jackyaiwu"
@@ -25,7 +25,7 @@
   "interface": {
     "displayName": "GZDC SDLC (Developer)",
     "shortDescription": "SDLC Developer role plugin: .WorkTree isolated coding, unit tests, DB/Infra deltas & self-audit",
-    "longDescription": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {x.y.z} task contracts (and @QA defect tasks / @Ops 03_Data or infra feedback), develops each Task in an isolated sibling ../.WorkTree worktree (business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🔵 待验收' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
+    "longDescription": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {x.y.z} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, develops each Task in an isolated sibling ../.WorkTree worktree ('🟡 Dev开发中': business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
     "developerName": "jackyaiwu",
     "category": "Developer Tools",
     "capabilities": [
@@ -37,8 +37,8 @@
     "privacyPolicyURL": "https://github.com/jackyaiwu/jw-ai-plugins/blob/main/LICENSE",
     "termsOfServiceURL": "https://github.com/jackyaiwu/jw-ai-plugins/blob/main/LICENSE",
     "defaultPrompt": [
-      "切到当前版本分支 git pull 拉取最新契约，在项目同级 ../.WorkTree 按 Task 独立完成业务代码、增量脚本与单测，合并回版本分支并删除 worktree，置为 🔵 待验收后 git push 转交 @Ops 部署",
-      "切到当前版本分支 git pull 查看 @QA 新增的 🐛 缺陷单（或 @Ops 打回的 03_Data 存量迁移/部署脚本问题），在 ../.WorkTree 修复并补单测，合并清理 worktree 后将任务（严重缺陷连同原 ❌ 未通过任务）置为 🔵 待验收并 git push 转交 @Ops",
+      "切到当前版本分支 git pull 拉取最新契约，在项目同级 ../.WorkTree 按 Task 独立完成业务代码、增量脚本与单测，合并回版本分支并删除 worktree，置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
+      "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的 03_Data 存量迁移/部署脚本问题），在 ../.WorkTree 修复并补单测，合并清理 worktree 后将任务（严重缺陷连同原 ❌ QA未通过({env}) 任务）置为 🚀 待Ops部署并 git push 转交 @Ops",
       "提测 git push 前，请调用 gzdc-deliverable-auditor 自检本次改动与 _sdlc 契约是否完全对齐"
     ],
     "brandColor": "#0F766E",

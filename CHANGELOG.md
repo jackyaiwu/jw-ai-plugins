@@ -5,6 +5,14 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-23
+
+### Changed
+- **升级 Scrum 任务生命周期为「全链路 15 态角色 + 多环境 `{env}` 显式状态机」，彻底剥离第 8 列 `实施详情` 中的隐式等待标签**：
+  - **显式标注责任方（`PO` / `TL` / `Dev` / `Ops` / `QA`）与部署/验证环境（`{env}` 取 `manifest.json` 登记的 `local/dev/test/uat/prd`）**：由原 7 态升级为全链路 15 态——`📥 待排期`（仅 `Backlog`） → `📝 待TL设计` ⇄ `👀 待PO确认` → `⚪ 待Dev开发` → `🟡 Dev开发中`（高优返修/缺陷单：`🔧 待Dev修复`；异常升级：`⚠️ 待TL裁决` / `⚠️ 待PO裁决`） → `🚀 待Ops部署`（Dev 提测态不绑死环境名） → `🔵 待QA验收({env})` → `❌ QA未通过({env})` / `✅ QA通过({env})`（人类可按需 `@Ops` 跨非生产环境晋级，如 `✅ QA通过(dev)` → `🔵 待QA验收(uat)` → `✅ QA通过(uat)`） → `⏳ 待PO批准上线` → `🔵 待QA验收(prd)` → `✅ QA通过(prd)` → `🟢 已上线`，并新增 `🚫 已取消` 供排入 Sprint 定号后中途砍单留痕（防任务流水号断号，归档时允许与 `🟢 已上线` 并存）。
+  - **第 8 列 `实施详情` 纯净化与 QA 缺陷初始状态对齐**：严禁再将 `[方案待 PO 确认]`、`[待 TL 细化]` 等等待状态混写进 `实施详情` 列；`@QA` 在非生产环境检出问题新建的 `🐛 缺陷` 单初始置为 `🔧 待Dev修复`（`@Developer` 优先处理 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），在 `Prd` 冒烟检出问题新建的 `🐛 缺陷` 单初始置为 `⚠️ 待PO裁决`（防未经 PO 拍板擅自热修或回滚）。
+  - **精准开放 `@Ops` 对活跃 `sprint{x.y.z}`「状态列」的流转写权限**：`_sdlc_utils.py` 与 `gzdc-sdlc-ops` 放行 `@Ops` 更新活跃 `_sdlc/scrum/sprint{x.y.z}.md`（及 Outline MCP）任务状态列（用于流转 `🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`），同时继续 100% 硬门禁锁定全部业务源码、`backlog.md`、`completed/`、`_sdlc/design/` 原型及 `_sdlc/deploy/` SQL/部署脚本只读。
+
 ## [2.3.3] - 2026-12-22
 
 ### Changed

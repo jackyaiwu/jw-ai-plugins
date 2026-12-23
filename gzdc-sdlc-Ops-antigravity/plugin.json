@@ -1,8 +1,8 @@
 {
   "name": "gzdc-sdlc-ops-antigravity",
   "displayName": "GZDC SDLC (Ops)",
-  "version": "2.3.3",
-  "description": "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {x.y.z}, verifies delta/{x.y.z}/ DB changes against target DB live data before deploying, auto-deploys local/dev/uat without confirmation (bouncing 03_Data migration gaps or script errors back to @Developer with a 2-attempt circuit breaker to PO), deploys prd with explicit PO confirmation (aborting to PO on any prd migration gap or error), and hands off to @QA — 100% read-only on all repository files.",
+  "version": "2.4.0",
+  "description": "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {x.y.z}, verifies delta/{x.y.z}/ DB changes against target DB live data before deploying, auto-deploys local/dev/test/uat without confirmation (marking tasks '🔧 待Dev修复' and bouncing back to @Developer on 03_Data gaps or script errors, with a 2-attempt '⚠️ 待PO裁决' circuit breaker to PO), sets '⏳ 待PO批准上线' while awaiting explicit PO confirmation for prd (setting '⚠️ 待PO裁决' and aborting to PO on any prd migration gap or error), marks deployed tasks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business code, prototypes & deploy scripts.",
   "author": {
     "name": "jackyaiwu",
     "url": "https://github.com/jackyaiwu"
@@ -10,8 +10,8 @@
   "logo": "assets/logo.svg",
   "repository": "https://github.com/jackyaiwu/jw-ai-plugins",
   "suggestedPrompts": [
-    "切到当前版本分支 git pull 拉取最新提测代码，检查 DB 改动对 Dev 存量数据的影响（需补 03_Data 则通知 @Developer）并执行 Dev 自动部署，完成后通知 @QA 验收",
-    "调用 gzdc-release-gatekeeper (pre-release) 核验就绪状态，检查 UAT 数据库存量数据影响并自动部署 UAT 环境，完成后通知 @QA 执行 Smoke Test",
-    "检查 Prd 生产数据库存量数据与增量脚本兼容性，汇报变更影响范围获人类 PO 显式确认后部署 Prd 环境，完成后通知 @QA 执行无损 Smoke Test"
+    "切到当前版本分支 git pull 拉取最新提测代码，检查 DB 改动对 Dev 存量数据的影响（需补 03_Data 则置 🔧 待Dev修复 通知 @Developer）并执行 Dev 自动部署，完成后置为 🔵 待QA验收(dev) 通知 @QA 验收",
+    "检查 UAT 数据库存量数据影响并按需自动部署 UAT 环境，完成后置为 🔵 待QA验收(uat) 通知 @QA 执行回归与 Smoke Test",
+    "调用 gzdc-release-gatekeeper (pre-release) 检查 Prd 生产数据库存量数据与增量脚本兼容性，先置为 ⏳ 待PO批准上线 汇报影响面，获人类 PO 显式确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test"
   ]
 }

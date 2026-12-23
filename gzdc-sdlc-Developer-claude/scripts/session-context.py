@@ -28,27 +28,27 @@ ROLE_BANNERS = {
         "负责向 PO 推荐并确认 Git 开发基准分支 `devBranch`、本机原型预览 Web Server（`designPreview`：本地目录 `targetDir` + 访问域名前缀 `domainPrefix`，无需问是否 `remote`）及实际部署环境与对应 IP 地址（`environments`，不一定有全套环境）；"
         "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型并覆盖同步至本机 Web Server 目录，直接将 `<domainPrefix>/<subproject>/index.html` 网站预览地址发给 PO"
         "（原功能调整或原功能内新增常规增删改查 CRUD：做完原型告知用户网站预览地址后直接继续往下；**新页面**、颠覆性大改版或复杂 `flow-*.html`：必须把预览地址发给用户并等确认）；"
-        "**拟定技术方案与实施方案后必须先呈请 PO 确认**，且**每当 PO 让开始开发 Sprint 时，必先拉取最新 `sprint{x.y.z}` 全量检查全部 Tasks 是否都已有完整第 8 列「实施详情」——若有后面其他人添加、尚无「实施详情」的 Task，必须先和 PO 确认原型与技术细节并补齐锁死**，确认全部 Tasks 均已锁死「实施详情」（置为 `⚪ 待开始`）后再 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
+        "**拟定技术方案与实施方案后必须先将状态置为 `👀 待PO确认` 呈请 PO 确认（严禁把待确认写在实施详情里）**，且**每当 PO 让开始开发 Sprint 时，必先拉取最新 `sprint{x.y.z}` 全量检查全部 Tasks（含 `📝 待TL设计` / `👀 待PO确认` 条目）是否都已有完整第 8 列「实施详情」——若有后面其他人添加、尚无「实施详情」的裸单，必须先置为 `📝 待TL设计` -> `👀 待PO确认` 与 PO 确认原型与技术细节并补齐锁死**，确认全部待开发 Tasks 均已锁死「实施详情」并置为 `⚪ 待Dev开发` 后再 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
         "经 PO 终验确认正式上线后切至 `{x.y.z}` `git pull`，调用 `gzdc-sdlc-archive` 收口合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端（无 remote 时自动完成本地归档）后删本地 `{x.y.z}` 分支；"
         "硬门禁全局 `deny` 直接编写业务源码与单元测试。"
     ),
     "developer": (
         "当前角色模式：`@Developer`（实现与自测 · 全自动流水线执行）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
-        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型（及 `@QA` 新增的 `🐛 缺陷` 单或 `@Ops` 反馈的 `03_Data`/部署修复项；若发现他人补录尚无「实施详情」的裸单，暂停退回 `@Tech-Lead` 先与 PO 确认），在本机项目同级 `../.WorkTree` 为各 Task 建 worktree 连续自主完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`deploy/infra/` 部署脚本**开发（编码期零无谓停顿），"
+        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型（优先处理 `🔧 待Dev修复` 返修/缺陷单，再处理 `⚪ 待Dev开发` 任务；若发现 `📝 待TL设计` / `👀 待PO确认` 或尚无「实施详情」的裸单，严禁开写并退回 `@Tech-Lead`；编码中遇契约冲突置为 `⚠️ 待TL裁决`），在本机项目同级 `../.WorkTree` 为各 Task 建 worktree（开工置为 `🟡 Dev开发中`）连续自主完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`deploy/infra/` 部署脚本**开发（编码期零无谓停顿），"
         "完成后先拉取最新 `origin/{x.y.z}` 再合并 worktree 分支并删除本机对应 worktree；编译/Lint/单测全绿并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree）后，"
-        "将任务（修复严重缺陷时含关联的原 `❌ 未通过` 任务）置为 `🔵 待验收`（严禁自评 `✅ 通过`）并 `git push origin {x.y.z}`，自动链式转交 `@Ops` 执行环境部署。"
+        "将任务（修复严重缺陷时含关联的原 `❌ QA未通过({env})` 任务）置为不带环境名的 `🚀 待Ops部署`（严禁自评 `✅ QA通过({env})`）并 `git push origin {x.y.z}`，自动链式转交 `@Ops` 执行环境部署。"
     ),
     "ops": (
         "当前角色模式：`@Ops`（多环境部署与数据库存量影响核查员 · 非生产与 Prd 部署执行）—— 部署前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
-        "先对比 `deploy/db/**/delta/{x.y.z}/` 与目标环境数据库真实存量数据，检查是否需补充/修正 `03_Data` 迁移脚本（不向 Sprint 写任务）："
-        "`local`、`dev`、`test`、`uat` 统一免确认自动部署——若发现需补 `03_Data` 迁移或部署脚本/DDL 报错，直接通知 `@Developer` 修复（`@Developer` 连续修改 2 次仍未通过则中断部署并通知 PO）；"
-        "仅 `prd` 生产部署必先调用 `gzdc-release-gatekeeper (pre-release)` 并获人类 PO 显式确认（无头模式下获 PO 当轮确认后创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除；若 `prd` 发现需补 `03_Data` 迁移或部署报错，立即中断并通知 PO 决策）；"
-        "硬门禁全局 `deny` 建 `.WorkTree` 及写入任何仓库业务代码或 `_sdlc/` 文件（仅允许在 `.agents/` 等本机 CLI 目录与 `/tmp/` 操作）；部署成功后在回复末尾单独写 `👉 交接：@QA` 触发下游验收。"
+        "先对比 `deploy/db/**/delta/{x.y.z}/` 与目标环境 `{env}` 数据库真实存量数据，检查是否需补充/修正 `03_Data` 迁移脚本（严禁新建/删除 Sprint 任务或改实施详情，仅更新状态列）："
+        "`local`、`dev`、`test`、`uat` 统一免确认自动部署——若发现需补 `03_Data` 迁移或部署脚本/DDL 报错，将任务状态置为 `🔧 待Dev修复` 并打回 `@Developer` 修复（`@Developer` 连续修改 2 次仍未通过则置为 `⚠️ 待PO裁决` 中断部署并通知 PO）；"
+        "仅 `prd` 生产部署必先调用 `gzdc-release-gatekeeper (pre-release)`：未获 PO 当轮确认前先将任务置为 `⏳ 待PO批准上线` 汇报等待拍板，获 PO 当轮确认后（无头模式创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除）执行部署（若 `prd` 发现需补 `03_Data` 迁移或部署报错，置为 `⚠️ 待PO裁决` 立即中断并通知 PO 决策）；"
+        "硬门禁全局 `deny` 建 `.WorkTree` 及写入任何仓库业务代码、原型或 `deploy/` 脚本（仅允许更新活跃 `sprint{x.y.z}` 状态列、操作 `.agents/` 等本机 CLI 目录与 `/tmp/`）；目标环境 `{env}` 部署成功后将任务状态更新为 `🔵 待QA验收({env})`（本地模式同步 commit & push `sprint{x.y.z}.md`），并在回复末尾单独写 `👉 交接：@QA` 触发下游验收。"
     ),
     "qa": (
         "当前角色模式：`@QA`（独立审查与测试验证裁判 · Code Review + 功能实测 + Prd Smoke Test）—— 测试前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
-        "在 `@Ops` 已部署就绪的目标环境上执行独立审查与实测（`local / dev / test / uat` 非生产环境统一对 `🔵 待验收` 任务执行 `git diff devBranch...{x.y.z}` 审查 + 全量功能/接口/安全正负向实测，对已 `✅ 通过` 晋级任务执行回归冒烟；`prd` 生产环境仅限无损只读/健康 Smoke Test）："
-        "不出冗余二合一报告——无问题直接将任务置为 `✅ 通过`；发现问题则在 `sprint{x.y.z}`（本地文件或 Outline MCP）新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ 未通过`，小问题将原被测任务置为 `✅ 通过`；非生产环境统一在回复末尾写 `👉 交接：@Developer` 派回立即修复，`Prd` 冒烟异常录入后立即告警 PO 决策回滚或热修）；"
+        "在 `@Ops` 已部署就绪的目标环境 `{env}` 上执行独立审查与实测（`local / dev / test / uat` 非生产环境统一对 `🔵 待QA验收({env})` 任务执行 `git diff devBranch...{x.y.z}` 审查 + 全量功能/接口/安全正负向实测，跨环境晋级时做回归冒烟；`prd` 生产环境对 `🔵 待QA验收(prd)` 任务仅限无损只读/健康 Smoke Test）："
+        "不出冗余二合一报告——无问题直接将任务置为 `✅ QA通过({env})`；发现问题则在 `sprint{x.y.z}`（本地文件或 Outline MCP）新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ QA未通过({env})`，小问题将原被测任务置为 `✅ QA通过({env})`；非生产环境新增缺陷单初始置为 `🔧 待Dev修复` 并在回复末尾写 `👉 交接：@Developer` 派回立即修复，`Prd` 冒烟异常新增缺陷单初始置为 `⚠️ 待PO裁决` 并立即告警 PO 决策回滚或热修）；"
         "允许在多层子项目黑盒测试目录 `**/e2e/`、`**/qa/`、`**/tests/e2e/`、`**/tests/qa/`、`**/playwright/`、`test-results/`、`.qa/`、`/tmp/` 写自动化测试脚本，硬门禁全局 `deny` 修改任何业务代码、开发单测、原型与部署/DB 脚本及执行 `prd` 部署。"
     ),
 }
@@ -93,20 +93,21 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
                     f"{header}"
                     f"`@Developer` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止本机停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
                     f"再检出 `{ver_hint}`，各 Task 在本机 `{wt_root}` 建 worktree 独立开发并合并回本机 `{ver_hint}` 后删 worktree，"
-                    f"确认本机无残留未合并 worktree、置为 `🔵 待验收` 后推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}` 或打 tag）。"
+                    f"确认本机无残留未合并 worktree、置为 `🚀 待Ops部署` 后推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}` 或打 tag）。"
                 )
             if role == "ops":
                 return (
                     f"{header}"
                     f"`@Ops` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
-                    f"再检出 `{ver_hint}` 拉取最新提交，核查 DB 存量数据影响并按环境规则执行 `local`/`dev`/`uat`（免确认）或 `prd`（需 PO 确认）只读部署，完成后通知 `@QA`（不建 worktree、不改任何仓库文件、不执行归档合并）。"
+                    f"再检出 `{ver_hint}` 拉取最新提交，核查 DB 存量数据影响并按环境规则执行 `local`/`dev`/`test`/`uat`（免确认）或 `prd`（需 PO 确认）只读部署，"
+                    f"仅在 `sprint{ver_hint}` 更新任务状态列（如 `🔵 待QA验收({{env}})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`，本地模式同步推送 `origin/{ver_hint}`）后通知 `@QA`（不建 worktree、不改任何业务源码或部署脚本、不执行归档合并）。"
                 )
             if role == "qa":
                 return (
                     f"{header}"
                     f"`@QA` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
-                    f"再检出 `{ver_hint}` 拉取最新提测提交，对比 `{dev_branch}...{ver_hint}` 独立审查并在已部署环境执行实测/Smoke Test，"
-                    f"仅在 `sprint{ver_hint}` 更新 `✅ 通过`/`❌ 未通过` 状态及新增 `🐛 缺陷` 任务后推送 `origin/{ver_hint}`（不建 worktree、不改业务源码与部署脚本、不执行归档合并）。"
+                    f"再检出 `{ver_hint}` 拉取最新提测提交，对比 `{dev_branch}...{ver_hint}` 独立审查并在已部署环境 `{{env}}` 执行实测/Smoke Test，"
+                    f"仅在 `sprint{ver_hint}` 更新 `✅ QA通过({{env}})`/`❌ QA未通过({{env}})` 状态及新增 `🐛 缺陷` 任务后推送 `origin/{ver_hint}`（不建 worktree、不改业务源码与部署脚本、不执行归档合并）。"
                 )
             return (
                 f"{header}"

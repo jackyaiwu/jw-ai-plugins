@@ -4,7 +4,7 @@ description: >-
   Migrate local _sdlc/scrum/ files (README.md, backlog.md, active sprint{x.y.z}.md, and completed/ sprints)
   to a self-hosted or cloud Outline knowledge base (https://github.com/outline/outline) via Outline MCP.
   Configures .qwen/settings.json (with .gitignore secret protection) when needed, builds the standard
-  8-column (4-type, 7-state) Scrum document tree on Outline, verifies data parity, removes superseded local scrum markdown files,
+  8-column (4-type, 15-state role & env-explicit) Scrum document tree on Outline, verifies data parity, removes superseded local scrum markdown files,
   and writes _sdlc/scrum/_ref.md as the single source-of-truth pointer.
   Use when the user invokes /gzdc-sdlc-migrate-outline or asks to migrate local Scrum/Sprint files to Outline.
 ---

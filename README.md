@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.3.3](https://img.shields.io/badge/Version-2.3.3-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.4.0](https://img.shields.io/badge/Version-2.4.0-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 **让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**
@@ -54,7 +54,7 @@ flowchart LR
 └── deploy/                      # 3. 部署管理：数据库脚本 (db) + 多环境容器/K8s 部署脚本 (infra)，分 full 基线与 delta 增量
 ```
 
-> 📖 想看 `_sdlc/` 完整目录树、`manifest.json` 字段、7 态任务流转、Git `.WorkTree` 隔离机制及老项目自动迁入细则？请点击查看 👉 **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)**
+> 📖 想看 `_sdlc/` 完整目录树、`manifest.json` 字段、15 态角色+多环境任务流转、Git `.WorkTree` 隔离机制及老项目自动迁入细则？请点击查看 👉 **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)**
 
 ---
 
@@ -128,7 +128,7 @@ git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plu
 | **2. 画界面交互原型** | `帮我先设计退款管理页的交互原型`<br/>*(命令：`/gzdc-sdlc-design`)* | 自动补齐完整页面基线并生成离线直开的 `index.html`，同步到本机 Web 目录直接发你预览链接（既有页面小改发链接后直接往下写，新页面/大改版等你确认）。 |
 | **3. 开发新功能或跑完整个迭代** | `帮我加个按手机号导出订单的功能` 或 `开始把当前 sprint 的任务开发完`<br/>*(命令：`/gzdc-sdlc-scrum`)* | 先预检并锁死任务实施方案，切出版本分支，在同级 `.WorkTree` 中按任务隔离写完代码、单测及增量 SQL/部署配置，自动合并并清理临时工作树。 |
 | **4. 核查存量数据并部署环境** | `检查 DB 改动对存量数据的影响并部署到 Dev（或 UAT / Prd）`<br/>*(命令：`/gzdc-sdlc-ops`)* | 先对比增量 SQL 与目标库真实存量数据防炸库；`local / dev / test / uat` 自动部署，`prd` 生产环境经你确认后执行。 |
-| **5. 代码审查、实测与修 Bug** | `对当前已部署任务做代码审查与实测（或做 Smoke Test）`<br/>*(命令：`/gzdc-sdlc-qa`)* | 独立审查 `git diff` 并实测功能与安全；不出废话报告，通过标 `✅ 通过`，发现问题直接在迭代单里建 `🐛 缺陷` 任务并闭环修完。 |
+| **5. 代码审查、实测与修 Bug** | `对当前已部署任务做代码审查与实测（或做 Smoke Test）`<br/>*(命令：`/gzdc-sdlc-qa`)* | 独立审查 `git diff` 并实测功能与安全；不出废话报告，通过标 `✅ QA通过({env})`，发现问题直接在迭代单里建 `🐛 缺陷` 任务（`🔧 待Dev修复`）并闭环修完。 |
 | **6. 正式上线后归档发版** | `当前版本已正式上线，请执行发版收口归档`<br/>*(命令：`/gzdc-sdlc-archive`)* | 自动把增量 SQL/配置合流进 `full/` 生产基线、归档当前迭代、开启下一版本，并将版本分支合并回开发分支、打版本 Tag 推送远端。 |
 
 *(附加实用命令：本地迭代任务想一键搬上团队 Outline 云端知识库？直接说 `把本地 _sdlc/scrum 迁移到 Outline` 或输入 `/gzdc-sdlc-migrate-outline` 即可。)*
@@ -141,7 +141,7 @@ git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plu
 
 | 文档专页 | 适合谁看 / 包含哪些内容 |
 | :--- | :--- |
-| **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)** | `_sdlc/` 完整目录树、`manifest.json` 配置、老项目自动迁入机制、Scrum 8 列 4 类 7 态规则、Git `.WorkTree` 隔离机制、HTML 原型分级确认与 DB/Infra 双轨合流细则。 |
+| **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)** | `_sdlc/` 完整目录树、`manifest.json` 配置、老项目自动迁入机制、Scrum 8 列 4 类 15 态角色+环境显式规则、Git `.WorkTree` 隔离机制、HTML 原型分级确认与 DB/Infra 双轨合流细则。 |
 | **[《命令大全、四层架构与 Python Hook 安全门禁详解》](./docs/commands-and-architecture.md)** | 四大平台命令前缀对照、全部 **9 个 Skills + 3 个 Subagents** 参数速查、四层协同架构图、Python Hook 高危拦截与本地降噪规则、五角色物理权限矩阵。 |
 | **[《多 AI 角色组团协同开发指南（1 PO + 4 Agents）》](./README_TEAM.md)** | 为什么多 AI 协作必须物理分权、`@Tech-Lead / @Developer / @Ops / @QA` 跨服务器接力时序图、`agent-hub` 零询问初始化与 **16 个团队角色专用插件**安装指南。 |
 | **[《参与贡献与构建指南 (`CONTRIBUTING.md`)》](./CONTRIBUTING.md)** | 单核源码 `core/gzdc-sdlc/` 如何零依赖一键编译出 20 个插件包，以及如何运行全套单元测试提交 PR。 |

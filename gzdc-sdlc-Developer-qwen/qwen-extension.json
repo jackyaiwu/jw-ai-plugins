@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-developer-qwen",
-  "version": "2.3.3",
-  "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {x.y.z} task contracts (and @QA defect tasks / @Ops 03_Data or infra feedback), develops each Task in an isolated sibling ../.WorkTree worktree (business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🔵 待验收' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
+  "version": "2.4.0",
+  "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {x.y.z} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, develops each Task in an isolated sibling ../.WorkTree worktree ('🟡 Dev开发中': business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
   "hooks": {
     "SessionStart": [
       {
