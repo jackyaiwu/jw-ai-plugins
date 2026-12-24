@@ -69,7 +69,7 @@ flowchart TD
 ```text
 gzdc-sdlc-TechLead-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.6.1 · @Tech-Lead 技术 Leader 版 · tech-lead）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.7.0 · @Tech-Lead 技术 Leader 版 · tech-lead）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/

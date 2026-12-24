@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-techlead-antigravity",
   "displayName": "GZDC SDLC (TechLead)",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "Role-isolated @Tech-Lead (Technical Leader: Product Prototype & Technical Solution Design) SDLC plugin for 1-PO + 4-Agent teams: confirms Git devBranch, local Web Server directory + domainPrefix, and actual environments/IPs (e.g. dev+prd or uat+prd) with PO, cuts Sprint {x.y.z} branch, designs 1:1 product-faithful _sdlc/design/ offline HTML prototypes (isolating all prototype-only switchers/resets/presets/flow links into a dual-labeled top bar above the real product page) and shares direct preview URLs with PO, audits all Sprint tasks before development starts (confirming prototypes & technical details with PO via '📝 待TL设计' -> '👀 待PO确认' -> '⚪ 待Dev开发' for any newly added tasks missing '实施详情'), locks concrete 9-column Wave-aware 4-type 15-state Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-migrate-outline), dispatches via git push, and executes post-release archive merge/tag/push/branch-cleanup — strictly blocked from creating .WorkTree, editing business source code, or running prd deployments.",
   "author": {
     "name": "jackyaiwu",

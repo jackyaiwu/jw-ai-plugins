@@ -69,7 +69,7 @@ flowchart TD
 ```text
 gzdc-sdlc-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.6.1 · 单兵全栈版 · solo）
+│   └── plugin.json                     # Claude Code 插件清单（v2.7.0 · 单兵全栈版 · solo）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

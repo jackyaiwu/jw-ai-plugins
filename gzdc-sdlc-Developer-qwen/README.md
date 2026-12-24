@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.6.1)
+# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.7.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单测与部署脚本开发者）** 角色的 **Qwen Code** 专用插件：在 `{x.y.z}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在多个项目同级 `../.WorkTree` 中并行隔离开发（优先处理 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`，含 `01_DDL/02_Seed/03_Data` 增量 SQL、部署脚本及缺陷修复），串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
 
@@ -71,7 +71,7 @@
 - **Qwen Code**（`qwen` CLI）
 - **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
 
-> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同机器人实例分别安装对应的 `TechLead` / `Developer` / `Ops` / `QA` / 可选 `BA` 版本，避免多角色门禁同时叠加）。
+> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同机器人实例分别安装对应的 `TechLead` / `Developer` / `Ops` / `QA` 版本，避免多角色门禁同时叠加）。
 
 ## 一键安装（自动拷贝至 `~/.qwen/extensions/`，无需保留临时目录）
 

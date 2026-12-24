@@ -68,7 +68,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-TechLead-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.6.1 · @Tech-Lead 技术 Leader 版 · tech-lead）
+├── plugin.json                         # Antigravity 插件清单（v2.7.0 · @Tech-Lead 技术 Leader 版 · tech-lead）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

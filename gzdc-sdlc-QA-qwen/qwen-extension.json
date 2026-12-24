@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-qa-qwen",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: audits git diff (devBranch...{x.y.z}) and runs live functional/API/security verification on non-prod plus read-only Smoke Tests on Prd without generating verbose reports — logs '🐛 缺陷' tasks directly into active sprint{x.y.z} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({env})' for severe defects or '✅ QA通过({env})' for minor issues) while strictly read-only on business and deploy files.",
   "hooks": {
     "SessionStart": [

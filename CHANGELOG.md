@@ -5,6 +5,13 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-24
+
+### Changed
+- **下线独立可选 `@BA` 角色，回归 `Solo + 4 核心团队角色`（`5 × 4 = 20` 目标矩阵）并将 `@Tech-Lead /collect` 按需群聊需求采集内聚至 `@Tech-Lead`**：
+  - 物理移除 `gzdc-sdlc-BA-{antigravity,claude,codex,qwen}` 4 个独立角色包及 `ba` Hook 分支，消除 `@BA -> @Tech-Lead` 双跳重复读库与上下文割裂。
+  - `@Tech-Lead` 新增 `@Tech-Lead /collect` 飞书群纯人类讨论按需整理 5 分流规约：与需求无关时明确告知人类未添加或更新任何需求；归属存疑需求不改表先请人类确认；与当前 Sprint 无关需求不自动写 `Backlog` 先请人类确认是否写入 `Backlog`；明确归属当前 Sprint 的共识需求一步到位补齐方案与原型至 `👀 待PO确认`；明确拍板/砍单锁为 `⚪ 待Dev开发` / `🚫 已取消`，全程停在人工 PO 门禁不自动派发 `@Developer`。
+
 ## [2.6.1] - 2026-12-24
 
 ### Changed

@@ -1,4 +1,4 @@
-# GZDC SDLC — OpenAI Codex 版 (`gzdc-sdlc-codex` · `gzdc-sdlc-codex` v2.6.1)
+# GZDC SDLC — OpenAI Codex 版 (`gzdc-sdlc-codex` · `gzdc-sdlc-codex` v2.7.0)
 
 面向 **OpenAI Codex** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 
@@ -9,7 +9,7 @@
 ## 当前角色定位：单兵全栈模式（`solo`）
 
 - 适用于 **1 名开发者 + AI 全流程辅助开发**（与多角色保持完全同构 15 态闭环）：当前 Agent 同时承担 Git 开发分支（`devBranch`）确认、需求对齐（`📝 待TL设计` → `👀 待PO确认` → 锁死「实施详情」列及 `依赖/波次` 前置依赖并置 `⚪ 待Dev开发`）、1:1 产品保真 HTML 原型设计（凡情景切换/重置/预设/异步模拟及 `./flow-*.html` 入口等原型额外辅助，按需统一置于真实产品页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏，确保真实产品区零原型污染且编码时不误实现）、Sprint 任务管理、从 `devBranch` 切出 `{x.y.z}` 版本分支并在项目同级 `../.WorkTree` 隔离开发（单任务直通；多任务按「严格零重叠分波」同次写回 `依赖/波次` 列与 `🟡 Dev开发中` 状态后并发唤起 `gzdc-task-coder` 子智能体并行编码，串行合并清理 worktree 并统一跑 1 次全量测试构建后批量置为 `🚀 待Ops部署`）、按 `gzdc-sdlc-ops` 检查目标库真实存量数据（需补 `03_Data` 则置 `🔧 待Dev修复` 回 `.WorkTree` 更新）并部署目标环境 `{env}`（`local/dev/test/uat` 自动部署，`prd` 先置 `⏳ 待PO批准上线` 经用户确认后部署，部署完成置 `🔵 待QA验收({env})`）、按 `gzdc-sdlc-qa` 执行独立审查实测与 Smoke Test（不出冗余报告，无问题置 `✅ QA通过({env})`，有问题直接在 Sprint 新增 `🐛 缺陷` 任务［非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`］并标原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`，再回 `.WorkTree` 修复直至全量 `✅ QA通过({env})`），以及正式上线后合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支的全闭环收口（归档为 `🟢 已上线`，砍单保留 `🚫 已取消`；若 `git.enabled: false` 则全程仅在本地文件修改）。
-- *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa|ba`。)*
+- *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa`。)*
 
 ---
 
@@ -70,7 +70,7 @@
 - **OpenAI Codex CLI / Codex Desktop**
 - **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
 
-> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同机器人实例分别安装对应的 `TechLead` / `Developer` / `Ops` / `QA` / 可选 `BA` 版本，避免多角色门禁同时叠加）。
+> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同机器人实例分别安装对应的 `TechLead` / `Developer` / `Ops` / `QA` 版本，避免多角色门禁同时叠加）。
 
 ## 一键安装（无需手工保留源码）
 

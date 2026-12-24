@@ -1,4 +1,4 @@
-# 多 AI 角色组团协同开发指南（`1 Human PO + 4 Core Agents + 可选 @BA`）
+# 多 AI 角色组团协同开发指南（`1 Human PO + 4 Core Agents`）
 
 [← 返回个人开发版主页（`README.md`）](./README.md) · [`_sdlc/` 规范与工作流详解](./docs/sdlc-directory-and-workflow.md) · [命令大全与 Hook 门禁详解](./docs/commands-and-architecture.md)
 
@@ -12,20 +12,19 @@
 
 遵循**「无利益冲突的岗位合并，存在运动员/裁判员冲突或环境/生产高危权限的岗位物理隔离」**原则，我们将软件研发的技术岗位（技术 Leader、全栈工程师、运维发布工程师、代码审查员、测试工程师）收敛为 **4 个独立 AI 角色**。
 
-如果给不同 AI 角色装同一套无权限区分的插件，很容易出现“技术 Leader 聊完方案顺手把代码写了”、“运维遇到部署报错擅自改生产脚本”或“测试员测出 Bug 自己下场替开发改代码（裁判下场踢球）”。因此本仓库从同一套 `_sdlc/` 核心协议编译出 **5 套物理隔离的团队角色插件（4 核心角色 + 1 可选 `@BA`）× 4 大平台 = 20 个团队专用插件包**：
+如果给不同 AI 角色装同一套无权限区分的插件，很容易出现“技术 Leader 聊完方案顺手把代码写了”、“运维遇到部署报错擅自改生产脚本”或“测试员测出 Bug 自己下场替开发改代码（裁判下场踢球）”。因此本仓库从同一套 `_sdlc/` 核心协议编译出 **4 套物理隔离的团队角色插件 × 4 大平台 = 16 个团队专用插件包**（加上 4 个单兵全栈版共 20 个目标包）：
 
 | 群内角色 | 合并承担的岗位 | 推荐 CLI 选型 | 内置组件（最小权限裁剪） | Python Hook 物理硬门禁（代码级防越权） |
 | :--- | :--- | :--- | :--- | :--- |
 | **人类 (你)**<br/>`Product Owner` | 产品负责人 / 业务决策人 | 人类群主 | — | **掌舵与拍板**：决定做什么、拍板原型与技术方案取舍、批准 `Prd` 生产部署与上线归档、裁决生产异常或连续未收敛熔断 |
-| **`@BA`（可选）**<br/>`BA` 插件 | 业务需求分析师（群聊静默巡检 + 需求采集） | `agy` / `codex` / `qwen` / `claude` | **1 Skill + 1 Subagent**<br/>`scrum` + `deliverable-auditor` | **业务源码、单测、`design/` 原型、`deploy/` 脚本与 `manifest.json` 100% 硬门禁只读**；仅允许维护活跃 `sprint*.md`（置 `📝 待TL设计`）与 `backlog.md`（置 `📥 待排期`）及 Outline MCP，活跃 Sprint 变更仅交接 `@Tech-Lead`（严禁派单开发/运维/测试） |
-| **`@Tech-Lead`**<br/>`TechLead` 插件 | 技术 Leader（主要负责产品原型与技术方案设计） | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **硬门禁禁止修改业务源码/单测、禁建 `.WorkTree`、禁执行 `prd` 部署**（允许维护 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；在 `agent-hub` `.role.tech-lead.md` 环境下支持 **100% 零询问自动初始化**并将老项目存量脚本统一迁入 `_sdlc/` 汇报迁移路径；负责产品原型与技术方案设计获 PO 确认后派单，及上线确认后归档合流） |
+| **`@Tech-Lead`**<br/>`TechLead` 插件 | 技术 Leader（按需采集群聊需求、产品原型与技术方案设计） | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **硬门禁禁止修改业务源码/单测、禁建 `.WorkTree`、禁执行 `prd` 部署**（允许维护 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；在 `agent-hub` `.role.tech-lead.md` 环境下支持 **100% 零询问自动初始化**与 `@Tech-Lead /collect` 按需群聊纯人类讨论需求整理；负责产品原型与技术方案设计获 PO 确认后派单，及上线确认后归档合流） |
 | **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试与部署/SQL 脚本开发者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **硬门禁禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、强推共享分支及执行 `prd` 部署**；严禁越权将任务自评为 `✅ QA通过({env})` |
 | **`@Ops`**<br/>`Ops` 插件 | 多环境部署执行员 + 数据库存量影响核查员 | `codex` / `qwen` / `agy` / `claude` | **1 Skill + 1 Subagent**<br/>`ops` + `release-gatekeeper` | **仓库全部业务代码、`_sdlc/design/` 与 `_sdlc/deploy/` 100% 硬门禁只读**（仅允许更新活跃 `sprint*.md` 状态列［如 `🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`］、写本机 CLI 配置目录装配 SSH/DB/K8s MCP 与 `/tmp/`）；`local/dev/test/uat` 免确认自动部署（需补 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发，连续 2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）；**`prd` 部署强制要求 PO 确认**（`prd` 缺迁移或报错立即置 `⚠️ 待PO裁决` 中断通知 PO） |
 | **`@QA`**<br/>`QA` 插件 | Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署与 DB 脚本全局强制只读，禁执行 `prd` 部署**；不出冗余报告，仅允许更新 `sprint*.md`（标 `✅ QA通过({env})` / `❌ QA未通过({env})` 及新增 `🐛 缺陷` 任务）、在 `e2e/`/`qa/`/`test-results/` 写独立黑盒测试脚本及配本机 CLI 目录 |
 
 > **全局防越狱自保护**：所有非 `solo` 团队角色一律由 Hook 硬拦截修改 `.role.*.md` 角色身份锚点、`hooks.json` 及 `gzdc-sdlc*` 门禁脚本自身。
 
-### 20 个团队角色插件目录索引（4 核心角色 + 可选 `@BA`）
+### 16 个团队角色插件目录索引（4 核心角色）
 
 | 角色系列 | Antigravity (`agy`) | Claude Code (`claude`) | OpenAI Codex (`codex`) | Qwen Code (`qwen`) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -33,7 +32,6 @@
 | **`@Developer`** | [`gzdc-sdlc-Developer-antigravity`](./gzdc-sdlc-Developer-antigravity/README.md) | [`gzdc-sdlc-Developer-claude`](./gzdc-sdlc-Developer-claude/README.md) | [`gzdc-sdlc-Developer-codex`](./gzdc-sdlc-Developer-codex/README.md) | [`gzdc-sdlc-Developer-qwen`](./gzdc-sdlc-Developer-qwen/README.md) |
 | **`@Ops`** | [`gzdc-sdlc-Ops-antigravity`](./gzdc-sdlc-Ops-antigravity/README.md) | [`gzdc-sdlc-Ops-claude`](./gzdc-sdlc-Ops-claude/README.md) | [`gzdc-sdlc-Ops-codex`](./gzdc-sdlc-Ops-codex/README.md) | [`gzdc-sdlc-Ops-qwen`](./gzdc-sdlc-Ops-qwen/README.md) |
 | **`@QA`** | [`gzdc-sdlc-QA-antigravity`](./gzdc-sdlc-QA-antigravity/README.md) | [`gzdc-sdlc-QA-claude`](./gzdc-sdlc-QA-claude/README.md) | [`gzdc-sdlc-QA-codex`](./gzdc-sdlc-QA-codex/README.md) | [`gzdc-sdlc-QA-qwen`](./gzdc-sdlc-QA-qwen/README.md) |
-| **`@BA`（可选）** | [`gzdc-sdlc-BA-antigravity`](./gzdc-sdlc-BA-antigravity/README.md) | [`gzdc-sdlc-BA-claude`](./gzdc-sdlc-BA-claude/README.md) | [`gzdc-sdlc-BA-codex`](./gzdc-sdlc-BA-codex/README.md) | [`gzdc-sdlc-BA-qwen`](./gzdc-sdlc-BA-qwen/README.md) |
 
 ---
 

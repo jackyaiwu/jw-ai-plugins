@@ -29,7 +29,7 @@
 | :--- | :--- | :--- | :--- |
 | **`gzdc-sdlc-init`** | `solo`, `tech-lead` | `按 gzdc-sdlc 规范初始化或接入当前项目` | 自动扫描识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；老项目统一将存量 SQL/部署脚本/原型物理迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单（`agent-hub` `.role.*.md` 环境 100% 零询问直通；个人 `solo` 模式仅确认一次未指定配置）。 |
 | **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 先逆向补齐所属模块完整存量基线，再叠加 1:1 产品保真增量 `file://` 离线 `index.html` 原型（情景切换/重置/预设及 `flow-*.html` 入口按需统一隔离于真实页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏），自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（原功能小改/加 CRUD 告知网址直通；新页面/大改版/复杂 `flow-*.html` 等确认后再编码）。 |
-| **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer`, `ba` | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端 8 列 · 4 类（需求/缺陷/优化/安全）· 15 态角色+环境显式任务表；支持可选 `@BA` 前置需求采集（`📝 待TL设计` / `📥 待排期`）及启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在同级 `../.WorkTree` 按 Task 隔离开发、自测、合并与清理 worktree。 |
+| **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端 9 列波次 · 4 类（需求/缺陷/优化/安全）· 15 态角色+环境显式任务表；支持 `@Tech-Lead /collect` 按需群聊纯人类讨论需求整理及启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在同级 `../.WorkTree` 按 Task 隔离开发、自测、合并与清理 worktree。 |
 | **`gzdc-sdlc-db`** | `solo`, `developer` | `给订单表加退款状态字段并生成增量 SQL` | 在 `_sdlc/deploy/db/<db_id>/delta/{x.y.z}/` 下按 `01_DDL`、`02_Seed`（通用或分环境）、`03_Data`（存量数据迁移）规范维护增量脚本，保护 `full/` 基线零误改。 |
 | **`gzdc-sdlc-infra`** | `solo`, `developer` | `更新本地 docker-compose 和测试环境部署脚本` | 在 `_sdlc/deploy/infra/` 下按共用 `dockerfiles/` 与项目实际拥有的 `local / dev / test / uat / prd` 环境目录维护编排与部署配置。 |
 | **`gzdc-sdlc-migrate-outline`** | `solo`, `tech-lead` | `把本地 _sdlc/scrum 迁移到 Outline 知识库` | 自动配置本地 git-ignored MCP 凭证，将本地 Scrum 全部路线图、Backlog、活跃 Sprint 与历史归档无损迁入 Outline，核验一致后切换为 `_sdlc/scrum/_ref.md`。 |
@@ -43,14 +43,14 @@
 | :--- | :--- | :--- | :--- |
 | **`gzdc-project-onboarder`** | `solo`, `tech-lead` | 读写权限（`discover` 阶段严格只读） | **老项目接入管家**：两阶段工作——`discover` 只读盘点代码子项目、数据库、存量资产与全仓引用脚本；`apply` 统一将存量 SQL/部署/原型物理迁入 `_sdlc/`、同步全仓引用并返回精确的 `原路径 -> _sdlc 新路径` 对照表。 |
 | **`gzdc-task-coder`** | `solo`, `developer` | **Worktree 隔离读写**（禁用 `outline` MCP 与嵌套子智能体） | **单任务 Worktree 并行编码员**：由主控在严格零重叠分波后并发唤起，仅在各自专属 `../.WorkTree/<repo>/<TaskID>`（`task/<TaskID>` 分支）内遵守 `SiblingReservedFiles` 同波禁改文件围栏完成编码、定向轻量单测与本地 commit。 |
-| **`gzdc-deliverable-auditor`** | `solo`, `tech-lead`, `developer`, `qa`, `ba` | **纯只读工具**（禁用一切写文件工具） | **交付物合规审计员**：提测或提交前只读核验 `_sdlc/README.md` ↔ `manifest.json` 一致性、冻结端零触碰、Sprint 15 态与纯净契约同步、离线 HTML 原型完整基线与 1:1 产品保真顶栏隔离及 `flow-*.html` 合规性、`full/` 基线未篡改及无明文密钥泄露。 |
+| **`gzdc-deliverable-auditor`** | `solo`, `tech-lead`, `developer`, `qa` | **纯只读工具**（禁用一切写文件工具） | **交付物合规审计员**：提测或提交前只读核验 `_sdlc/README.md` ↔ `manifest.json` 一致性、冻结端零触碰、Sprint 15 态与纯净契约同步、离线 HTML 原型完整基线与 1:1 产品保真顶栏隔离及 `flow-*.html` 合规性、`full/` 基线未篡改及无明文密钥泄露。 |
 | **`gzdc-release-gatekeeper`** | `solo`, `tech-lead`, `ops`, `qa` | **纯只读工具**（禁用一切写文件工具） | **发版双模式守门官**：`pre-release` 输出发版前 `GO / NO-GO` 检查单（确保上线任务全量 `✅ QA通过({env})` 且无 `❌ QA未通过({env})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）；`post-release` 复核上线归档合流、延期迁出与 Git 分支/Tag 收口完整性（`ARCHIVE PASS`）。 |
 
 ---
 
-## 三、插件四层协同架构与单核 24 目标矩阵
+## 三、插件四层协同架构与单核 20 目标矩阵
 
-本仓库采用 **「单一共享核心 (`core/gzdc-sdlc/`) + 零依赖构建器 (`scripts/build_targets.py`)」** 架构，一键编译生成 **6 种角色（`Solo` / `TechLead` / `Developer` / `Ops` / `QA` / 可选 `BA`）× 4 大平台（`Antigravity` / `Claude` / `Codex` / `Qwen`）= 24 个原生插件包**。
+本仓库采用 **「单一共享核心 (`core/gzdc-sdlc/`) + 零依赖构建器 (`scripts/build_targets.py`)」** 架构，一键编译生成 **5 种角色（`Solo` / `TechLead` / `Developer` / `Ops` / `QA`）× 4 大平台（`Antigravity` / `Claude` / `Codex` / `Qwen`）= 20 个原生插件包**。
 
 每个插件包内部由以下四层机制紧密咬合：
 
@@ -105,12 +105,11 @@ flowchart TD
   - 自动区分 `2>&1` 日志重定向与真实写目标（如 `psql -f .../full/... 2>&1` 只读执行绝不误报）；
   - 自动放行 `rm -rf dist / build / .next / node_modules / .venv` 等常规构建缓存清理、`../.WorkTree/<repo>/<task>` 工作树清理（含静态变量路径 `rm -rf "$WT"`）、明确连接本机开发库（`localhost / 127.0.0.1` / 本地 SQLite / 本地测试容器）的 `DROP TABLE / TRUNCATE`、以及 `local / dev / test / uat` 测试容器与 K8s 测试命名空间重建。
 
-### 4. 六角色物理权限隔离矩阵与防越狱自保护
+### 4. 五角色物理权限隔离矩阵与防越狱自保护
 
 | 角色模式 | 允许写入范围 | Hook 硬门禁禁止（`hard_deny`） |
 | :--- | :--- | :--- |
 | **`Solo`（个人全栈版）** | 全仓可写（受冻结端、`_ref.md` 与 `full/` 基线保护） | 禁止触碰 `frozenPaths`、研发期禁改 `full/`、`prd` 部署必须经用户确认 |
-| **`@BA`（可选需求分析）** | **仅限活跃 `sprint*.md` 与 `backlog.md`**、本机 CLI 配置与 `/tmp/`（Outline 模式走 `outline` MCP） | **禁改业务源码、单测、`design/` 原型、`deploy/` 脚本、`manifest.json`、`completed/`、禁建 `.WorkTree`、禁执行 `prd` 部署** |
 | **`@Tech-Lead`** | `_sdlc/**`、`doc/**`、`docs/**`、`README*.md`、`.gitignore`、本机 CLI 配置 | **禁写任何业务源码与测试代码、禁建 `.WorkTree`、禁执行 `prd` 部署** |
 | **`@Developer`** | 业务源码、单元测试、`deploy/db/**/delta/`、`deploy/infra/`（非 `full/`）、活跃 `sprint*.md` | **禁改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、禁强推分支、禁执行 `prd` 部署** |
 | **`@Ops`** | **仅限活跃 `sprint*.md` 状态列**、本机 CLI 隐藏配置目录与 `/tmp/`（仓库业务代码、原型与 `deploy/` 100% 只读） | **禁改仓库内任何代码/原型/SQL/部署脚本/`backlog.md`/`completed/`、禁建 `.WorkTree`**；`prd` 部署必经 PO 确认 |
@@ -118,5 +117,5 @@ flowchart TD
 
 - **防越狱自保护**：所有非 `solo` 团队角色一律由 Hook 硬拦截篡改 `.role.*.md` 角色身份锚点、`hooks.json` 以及已安装的 `gzdc-sdlc*` 门禁脚本自身。
 - **高级环境变量**：
-  - `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa|ba`：在单兵插件会话中临时切换并验证指定团队角色的门禁边界；
+  - `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa`：在单兵插件会话中临时切换并验证指定团队角色的门禁边界；
   - `GZDC_SDLC_ALLOW_PROTECTED=1`：在 Codex 等严格非交互终端会话中，供获批正式上线的归档操作放行受保护基线合流。

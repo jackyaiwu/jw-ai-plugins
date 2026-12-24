@@ -68,7 +68,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.6.1 · 单兵全栈版 · solo）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.7.0 · 单兵全栈版 · solo）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标

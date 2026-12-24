@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "jw-ai-plugins",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "Multi-subproject SDLC governance and role-isolated (Solo / TechLead / Developer / Ops / QA) plugins for Claude Code.",
   "owner": {
     "name": "jackyaiwu"
@@ -9,39 +9,33 @@
   "plugins": [
     {
       "name": "gzdc-sdlc-claude",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "description": "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: scrum/ (9-column Wave-aware Sprint & 8-column Backlog 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, strict zero-overlap parallel gzdc-task-coder .WorkTree execution, plus /gzdc-sdlc-claude:gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, graded confirmation, and default-exempt flow-*.html), and deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references).",
       "source": "./gzdc-sdlc-claude"
     },
     {
       "name": "gzdc-sdlc-techlead-claude",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "description": "Role-isolated @Tech-Lead (Technical Leader: Product Prototype & Technical Solution Design) SDLC plugin for 1-PO + 4-Agent teams: confirms Git devBranch, local Web Server directory + domainPrefix, and actual environments/IPs (e.g. dev+prd or uat+prd) with PO, cuts Sprint {x.y.z} branch, designs 1:1 product-faithful _sdlc/design/ offline HTML prototypes (isolating all prototype-only switchers/resets/presets/flow links into a dual-labeled top bar above the real product page) and shares direct preview URLs with PO, audits all Sprint tasks before development starts (confirming prototypes & technical details with PO via '📝 待TL设计' -> '👀 待PO确认' -> '⚪ 待Dev开发' for any newly added tasks missing '实施详情'), locks concrete 9-column Wave-aware 4-type 15-state Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-techlead-claude:gzdc-sdlc-migrate-outline), dispatches via git push, and executes post-release archive merge/tag/push/branch-cleanup — strictly blocked from creating .WorkTree, editing business source code, or running prd deployments.",
       "source": "./gzdc-sdlc-TechLead-claude"
     },
     {
       "name": "gzdc-sdlc-developer-claude",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {x.y.z} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, computes strict zero-overlap Waves into the '依赖/波次' column and dispatches parallel gzdc-task-coder subagents across isolated sibling ../.WorkTree worktrees ('🟡 Dev开发中': business code, targeted unit tests, and _sdlc/deploy/ delta SQL/Infra), serially merges back into local {x.y.z} and removes worktrees, runs a unified full test/build gate + deliverable auditor, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
       "source": "./gzdc-sdlc-Developer-claude"
     },
     {
       "name": "gzdc-sdlc-ops-claude",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "description": "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {x.y.z}, verifies delta/{x.y.z}/ DB changes against target DB live data before deploying, auto-deploys local/dev/test/uat without confirmation (marking tasks '🔧 待Dev修复' and bouncing back to @Developer on 03_Data gaps or script errors, with a 2-attempt '⚠️ 待PO裁决' circuit breaker to PO), sets '⏳ 待PO批准上线' while awaiting explicit PO confirmation for prd (setting '⚠️ 待PO裁决' and aborting to PO on any prd migration gap or error), marks deployed tasks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business code, prototypes & deploy scripts.",
       "source": "./gzdc-sdlc-Ops-claude"
     },
     {
       "name": "gzdc-sdlc-qa-claude",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "description": "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: audits git diff (devBranch...{x.y.z}) and runs live functional/API/security verification on non-prod plus read-only Smoke Tests on Prd without generating verbose reports — logs '🐛 缺陷' tasks directly into active sprint{x.y.z} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({env})' for severe defects or '✅ QA通过({env})' for minor issues) while strictly read-only on business and deploy files.",
       "source": "./gzdc-sdlc-QA-claude"
-    },
-    {
-      "name": "gzdc-sdlc-ba-claude",
-      "version": "2.6.1",
-      "description": "Optional role-isolated @BA (Business Analyst: Silent Group Chat Requirement Listener & Scrum Intake Specialist) SDLC plugin for 1-PO + 4/5-Agent teams: analyzes human group discussions (on idle timeout or explicit @BA mention) against the read-only codebase and active Scrum board (local markdown or Outline MCP), records consensus requirements into active sprint{x.y.z} as '📝 待TL设计' (or tentative/divergent ideas into Backlog as '📥 待排期') with business rules and preliminary code touchpoints, hands off active-sprint updates to @Tech-Lead while returning '[BA_NO_REQUIREMENT]' silently on casual non-requirement chatter — strictly read-only on business source code, prototypes, and deploy assets.",
-      "source": "./gzdc-sdlc-BA-claude"
     }
   ]
 }
