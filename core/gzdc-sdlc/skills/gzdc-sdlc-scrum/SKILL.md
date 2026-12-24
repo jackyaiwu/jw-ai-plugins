@@ -22,7 +22,12 @@ description: >-
 操作前先检查 **`_sdlc/scrum/_ref.md`** 是否存在：
 1. **本地模式（`native` — 无 `_ref.md`）**：直接读写本地 `_sdlc/scrum/{README.md, backlog.md, sprint{x.y.z}.md, completed/}`。
 2. **Outline 云端模式（`outline` — 存在 `_sdlc/scrum/_ref.md`）**：
-   - 读取 `_sdlc/scrum/_ref.md` 获取 `迭代管理`、`Backlog`、当前活跃 `sprint{x.y.z}` 与 `completed` 的 **Document ID**，全程通过 **`outline` MCP 工具**读写（更新已有页面优先用 `update_document` 的 `editMode: "patch"` 局部替换；新建页面标题走 `title` 参数、正文不以 `# ` 开头、表格页传 `fullWidth: true`）；
+   - 读取 `_sdlc/scrum/_ref.md` 获取 `迭代管理`、`Backlog`、当前活跃 `sprint{x.y.z}` 与 `completed` 的 **Document ID**，全程通过 **`outline` MCP 工具**读写（更新已有页面统一用 `update_document` 的 `editMode: "patch"` 局部替换；新建页面标题走 `title` 参数、正文不以 `# ` 开头、表格页传 `fullWidth: true`）；
+   - **Outline / Markdown 表格防炸表 4 条铁律（写表必守）**：
+     1. **严禁 `editMode: "append"` 追加表格行**：Outline 的 `append` 会在文档末尾自动插入空行（`\n\n`）另起新块，导致缺少表头的单行 `| ... |` 直接退化为普通纯文本段落！向 `sprint{x.y.z}`、`Backlog` 或 `迭代管理` 新增行时，**必须先 `fetch` 复制表格当前最后一行原文作为 `findText`，用 `editMode: "patch"` 替换为 `最后一行原文 + 单换行(\n) + 新任务行`**（表格行之间严格零空行）；
+     2. **单物理行 + `<br>` 铁律**：每条任务行必须严格位于**同一个物理行**内，单元格内分段（如 4 段式 `1. / 2. / 3. / 4.`）**只准使用 `<br>` 连接**，严禁在单元格内输出真实换行符或字面 `\n`；
+     3. **单元格裸竖线 `|` 清零**：单元格正文与反引号代码（如类型联合、正则、Shell 管道）内**禁止出现未转义的裸 `|`**（统一改写为 `/`、`或` 或全角 `｜`），写前校验每条 9 列 Sprint 行恒为 **10 个 `|`**（8 列 Backlog 行恒为 **9 个 `|**）；
+     4. **写后回执即时自检自愈**：调用 `update_document` 后立即检查返回的最新 Markdown——确认新行紧贴上一行无空行且已被解析进表格（如 Outline 会自动对齐 `| \-    |` 列宽）；一旦发现行前出现空行或脱表，必须在同轮立即再调一次 `editMode: "patch"` 修正，严禁留着破损表格结束本轮。
    - *(多机/多服务器提醒：因 MCP 凭证存于各机 git-ignored 的 `{{MCP_CONFIG_PATH}}` 不随 Git 推送，若当前角色所在机器尚未挂载 `outline` MCP，先提醒用户在本机配好 MCP 凭证，**严禁因连不上 Outline 而在本地 `_sdlc/scrum/` 新建任何实体 `.md` 文件**；新建下一活跃迭代时同步更新 `_sdlc/scrum/_ref.md`。)*
 
 ---
@@ -161,7 +166,7 @@ description: >-
      - `@BA` 新建需求或 `@QA` 新建缺陷单时填 `-`；
      - `@Tech-Lead` 锁单时：无前置契约依赖填 `-`，有先后依赖填 `依赖 <Task尾号或ID>`（如 `依赖 001`）；
      - `@Developer` 多任务开工预检时：按「严格零重叠分波法则」同次更新为具体执行波次，如 `Wave 1`、`Wave 2 (依赖 001)`、`Wave 2 (避让 db.py)`。
-   - **实施详情**（`sprint{x.y.z}` 第 9 列 / `Backlog` 第 8 列；严禁把“待 PO 确认 / 待 TL 设计”等状态标签混写进本列；进入 `⚪ 待Dev开发` 及后续阶段前必须 100% 具体且零未决项，明确写出具体改动/新增的相对文件路径以支撑极速零重叠分波，按**「类型」**采用对应 4 段式结构）：
+   - **实施详情**（`sprint{x.y.z}` 第 9 列 / `Backlog` 第 8 列；单行内各段统一用 `<br>` 分隔、严禁单元格内含换行 `\n` 或裸 `|`；严禁把“待 PO 确认 / 待 TL 设计”等状态标签混写进本列；进入 `⚪ 待Dev开发` 及后续阶段前必须 100% 具体且零未决项，明确写出具体改动/新增的相对文件路径以支撑极速零重叠分波，按**「类型」**采用对应 4 段式结构）：
      - **`✨ 需求` / `🔧 优化`**：
        1. **原型/流程引用**：无 UI 变更显式标注 `无 UI 变更免出原型`；涉及 UI 变更时指向已完成「存量功能基线补齐 + 1:1 产品保真增量叠加（原型辅助控件一律隔离于页面正上方 `data-prototype-only="true"` 顶栏）」同步更新并覆盖拷贝至 Web Server 的 `_sdlc/design/<子项目>/index.html`（原功能改动或原功能内增加 CRUD 做完原型告知用户后直接往下；**新增独立页面**/大幅改版/交互留白须等用户预览确认），并按 `gzdc-sdlc-design` 拓扑复杂度准则显式标注 `免出 flow` 或 `需产出 flow-<topic>.html`（入口统一挂于上方原型辅助顶栏按视图联动展示并原位回跳）；
        2. **数据与契约变更**：具体 DB 表/字段、`delta/{x.y.z}/` 脚本及跨端 API 请求/响应字段变更；

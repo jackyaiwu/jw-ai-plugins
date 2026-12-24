@@ -50,7 +50,7 @@ description: >-
 ### 第 3 步：自动开启下一迭代并同步版本号
 1. 按十进制逢 9 进 1 计算纯数字下一版本号 `{next}`（如 `1.2.9` -> `1.3.0`）：
    - **本地模式**：若 `_sdlc/scrum/` 下尚无 `sprint{next}.md`，创建 `_sdlc/scrum/sprint{next}.md` 并在 `_sdlc/scrum/README.md` 登记；
-   - **Outline 模式**：若 `迭代管理` 下尚无 `sprint{next}`，调用 `outline` MCP `create_document`（`title: "sprint{next}"`, `icon: "🚀"`, `fullWidth: true`, `parentDocumentId: <迭代管理ID>`，正文不带 H1）创建下一迭代页面，在 `迭代管理` 总览表登记，**并同步更新本地 `_sdlc/scrum/_ref.md` 中「当前活跃迭代」的页面标题、Document ID 与 URL**。
+   - **Outline 模式**：若 `迭代管理` 下尚无 `sprint{next}`，调用 `outline` MCP `create_document`（`title: "sprint{next}"`, `icon: "🚀"`, `fullWidth: true`, `parentDocumentId: <迭代管理ID>`，正文不带 H1）创建下一迭代页面，在 `迭代管理` 总览表通过 `editMode: "patch"`（严禁用 `editMode: "append"` 产生空行脱表；单行 `<br>` 禁 `\n` 与单元格裸 `|`）紧贴末行登记，**并同步更新本地 `_sdlc/scrum/_ref.md` 中「当前活跃迭代」的页面标题、Document ID 与 URL**。
 2. 在已启用的数据库与双轨 Infra 目录下创建空目录 `delta/{next}/`（不建空 `.sql` / `.yaml`）；
 3. 同步更新 **`_sdlc/README.md`** 与 **`_sdlc/manifest.json`** 的当前基准版本（`currentVersion`）为 `{next}`。
 

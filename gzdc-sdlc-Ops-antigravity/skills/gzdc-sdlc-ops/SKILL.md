@@ -74,6 +74,6 @@ description: >-
 
 ## 第 4 步：更新 `🔵 待QA验收({env})` 并链式交接 `@QA`
 
-目标环境 `{env}`（如 `dev`、`uat`、`prd`）部署与健康探针确认就绪（`prd` 部署已确认删除 `.agents/.prd-deploy-lock`）后，**将本次部署覆盖的任务状态统一更新为 `🔵 待QA验收({env})`**（本地 Scrum 模式保存 `_sdlc/scrum/sprint{x.y.z}.md` 并在 `{x.y.z}` 分支 `git add` + `git commit` + `git push origin {x.y.z}`；Outline 云端模式通过 `outline` MCP `update_document` 更新），输出简明部署结果（目标环境 `{env}`、分支与 Commit SHA、已执行的 DB 增量脚本、服务访问入口），并在回复末尾独立成行写出 **`👉 交接：@QA`**（或群上下文声明的真实 `@机器人名称`）：
+目标环境 `{env}`（如 `dev`、`uat`、`prd`）部署与健康探针确认就绪（`prd` 部署已确认删除 `.agents/.prd-deploy-lock`）后，**将本次部署覆盖的任务状态统一更新为 `🔵 待QA验收({env})`**（本地 Scrum 模式保存 `_sdlc/scrum/sprint{x.y.z}.md` 并在 `{x.y.z}` 分支 `git add` + `git commit` + `git push origin {x.y.z}`；Outline 云端模式先 `fetch` 取原行文本再通过 `outline` MCP `update_document(editMode="patch")` 仅原地替换状态列，严禁用 `editMode="append"`、严禁引入表内空行或把 `<br>` 改成 `\n`），输出简明部署结果（目标环境 `{env}`、分支与 Commit SHA、已执行的 DB 增量脚本、服务访问入口），并在回复末尾独立成行写出 **`👉 交接：@QA`**（或群上下文声明的真实 `@机器人名称`）：
 - **`local` / `dev` / `test` / `uat` 非生产环境部署完成** → 状态置为 `🔵 待QA验收({env})`，交接 **`@QA`** 执行独立 `git diff` Code Review 与全量功能/接口/安全实测（或跨非生产环境晋级回归冒烟）；
 - **`prd` 生产环境部署完成** → 状态置为 `🔵 待QA验收(prd)`，交接 **`@QA`** 在已部署的 `Prd` 环境执行无损只读 **Smoke Test**。

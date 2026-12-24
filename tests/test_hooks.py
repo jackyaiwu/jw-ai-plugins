@@ -140,6 +140,8 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertIn('data-prototype-only="true"', rules_md)
                 self.assertIn("PROTOTYPE-ONLY", rules_md)
                 self.assertIn("唯一独立原型辅助顶栏内", rules_md)
+                self.assertIn('editMode="append"', rules_md)
+                self.assertIn("<br>", rules_md)
 
                 # Auditor (packaged in solo, tech-lead, developer, qa, ba)
                 if role in ("solo", "tech-lead", "developer", "qa", "ba"):
@@ -160,6 +162,7 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("🛡️ 安全", auditor_text)
                     self.assertIn("✅ QA通过({env})", auditor_text)
                     self.assertIn("❌ QA未通过({env})", auditor_text)
+                    self.assertIn("零空行断表", auditor_text)
 
                 # Release gatekeeper (packaged in solo, tech-lead, ops, qa)
                 if role in ("solo", "tech-lead", "ops", "qa"):
@@ -225,6 +228,8 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情", scrum_md)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", scrum_md)
                     self.assertIn("严格零重叠法则", scrum_md)
+                    self.assertIn('editMode: "append"', scrum_md)
+                    self.assertIn("10 个 `|`", scrum_md)
                     for item_type in ("✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"):
                         self.assertIn(item_type, scrum_md)
 
@@ -248,6 +253,7 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("✅ QA通过({env})", qa_md)
                     self.assertIn("🔧 待Dev修复", qa_md)
                     self.assertIn("Smoke Test", qa_md)
+                    self.assertIn('editMode="append"', qa_md)
 
     def test_antigravity_manifests_all_roles(self) -> None:
         for role, dir_infix, manifest_infix, _, _ in ROLES_META:
