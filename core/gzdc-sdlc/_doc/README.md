@@ -3,7 +3,7 @@
 **显示名称**：{{PLUGIN_DISPLAY_NAME}} ({{HOST_DISPLAY_NAME}})  
 **插件标识**：`{{PLUGIN_ID}}`（清单名：`{{MANIFEST_NAME}}`）  
 **角色模式**：`{{ROLE_ID}}`（{{ROLE_TITLE}}）  
-**当前版本**：`2.6.0`
+**当前版本**：`2.6.1`
 
 ---
 

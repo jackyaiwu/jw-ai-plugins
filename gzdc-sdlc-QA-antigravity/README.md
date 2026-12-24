@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Antigravity 版 (`gzdc-sdlc-QA-antigravity` · `gzdc-sdlc-qa-antigravity` v2.6.0)
+# GZDC SDLC (QA) — Antigravity 版 (`gzdc-sdlc-QA-antigravity` · `gzdc-sdlc-qa-antigravity` v2.6.1)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Antigravity** 专用插件：在 `@Ops` 已部署就绪的环境 `{env}` 上执行独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 

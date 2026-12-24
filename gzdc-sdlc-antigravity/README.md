@@ -1,4 +1,4 @@
-# GZDC SDLC — Antigravity 版 (`gzdc-sdlc-antigravity` · `gzdc-sdlc-antigravity` v2.6.0)
+# GZDC SDLC — Antigravity 版 (`gzdc-sdlc-antigravity` · `gzdc-sdlc-antigravity` v2.6.1)
 
 面向 **Antigravity** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 

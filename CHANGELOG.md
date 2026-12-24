@@ -5,6 +5,14 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.1] - 2026-12-24
+
+### Changed
+- **纯后端项目强制 `designPreview: none` 最高优先级铁律（`gzdc-sdlc-init`）**：明确无论 `agent-hub` `.role.*.md` 或个人 `solo` 模式如何配置，只要第 1 步代码扫描识别项目无任何 `has_ui: true` 前端子项目（纯后端项目），原型预览配置一律强制设为 `none`（`targetDir: "none"`, `domainPrefix: ""`），免询问且不创建 `_sdlc/design/` 子项目目录；同时兼容结构化 `docker / vm / k8s` 部署环境及 `.sdlc.db-readonly.json` 本机只读数据库凭证隔离红线。
+
+### Fixed
+- **Outline / Markdown 表格写表防炸表红线（全 24 目标同步）**：明确禁止使用 `update_document(editMode="append")` 向表格追加行（防自动补空行导致脱表），强制采用 `fetch` 取表格末行 + `editMode="patch"` 单换行紧贴追加、单物理行 `<br>` 分段、禁用裸 `|` 以及更新后即时核验自愈。
+
 ## [2.6.0] - 2026-12-24
 
 ### Added

@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (BA) (Qwen Code)  
 **插件标识**：`gzdc-sdlc-BA-qwen`（清单名：`gzdc-sdlc-ba-qwen`）  
 **角色模式**：`ba`（@BA 业务需求分析版 · ba）  
-**当前版本**：`2.6.0`
+**当前版本**：`2.6.1`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-BA-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.6.0 · @BA 业务需求分析版 · ba）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.6.1 · @BA 业务需求分析版 · ba）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标

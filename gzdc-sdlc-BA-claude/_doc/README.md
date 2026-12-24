@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (BA) (Claude Code)  
 **插件标识**：`gzdc-sdlc-BA-claude`（清单名：`gzdc-sdlc-ba-claude`）  
 **角色模式**：`ba`（@BA 业务需求分析版 · ba）  
-**当前版本**：`2.6.0`
+**当前版本**：`2.6.1`
 
 ---
 
@@ -69,7 +69,7 @@ flowchart TD
 ```text
 gzdc-sdlc-BA-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.6.0 · @BA 业务需求分析版 · ba）
+│   └── plugin.json                     # Claude Code 插件清单（v2.6.1 · @BA 业务需求分析版 · ba）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

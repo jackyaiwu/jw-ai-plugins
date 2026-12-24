@@ -1,4 +1,4 @@
-# GZDC SDLC — Qwen Code 版 (`gzdc-sdlc-qwen` · `gzdc-sdlc-qwen` v2.6.0)
+# GZDC SDLC — Qwen Code 版 (`gzdc-sdlc-qwen` · `gzdc-sdlc-qwen` v2.6.1)
 
 面向 **Qwen Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 

@@ -1,4 +1,4 @@
-# GZDC SDLC (BA) — OpenAI Codex 版 (`gzdc-sdlc-BA-codex` · `gzdc-sdlc-ba-codex` v2.6.0)
+# GZDC SDLC (BA) — OpenAI Codex 版 (`gzdc-sdlc-BA-codex` · `gzdc-sdlc-ba-codex` v2.6.1)
 
 面向 **1 Human PO + 4 Core Agents (+ 可选 `@BA`)** 团队协作中 **`@BA`（业务需求分析师 · 群聊静默需求巡检与前置采集）** 角色的 **OpenAI Codex** 专用插件：负责监听或梳理群聊人类讨论，结合只读代码库将达成共识的需求录入活跃 `sprint{x.y.z}`（置为 `📝 待TL设计`）并交接 `@Tech-Lead` 跟进原型与技术方案，将未拍板想法归入 `Backlog`（`📥 待排期`），**Hook 全局物理锁定业务代码、原型与部署脚本 100% 只读**。
 
