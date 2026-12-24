@@ -1,4 +1,4 @@
-# 02 - 端到端研发全生命周期实战流转指南 (v2.5 · Qwen Code · 单兵全栈版 · solo)
+# 02 - 端到端研发全生命周期实战流转指南 (v2.6 · Qwen Code · 单兵全栈版 · solo)
 
 本文档按研发时间线，展示 `gzdc-sdlc-qwen` 在极简三域（`scrum` / `design` / `deploy`）下的完整闭环流转。
 
@@ -30,15 +30,15 @@ sequenceDiagram
         Main->>Sub: 生成 _sdlc/（老项目由 onboarder apply 统一物理迁入 _sdlc/、更新全仓引用并向用户汇报 原路径 -> _sdlc 新路径 清单）
     end
 
-    Note over User,Sub: 阶段 2：从 devBranch 切出版本分支 {x.y.z}、锁死第 8 列「实施详情」与 HTML 原型
+    Note over User,Sub: 阶段 2：从 devBranch 切出版本分支 {x.y.z}、锁死「实施详情」列（及前置依赖）与 HTML 原型
     User->>Main: 添加条目 (需求/缺陷/优化/安全) / 提出修改 / 或指令"开始做整个 Sprint"
     Main->>Main: (git.enabled 时) 从 devBranch 切出 1.2.3 版本分支；预检待办条目「实施详情」并同步更新 index.html 原型
     Main->>User: 对 📝 待TL设计 条目置为 👀 待PO确认 询问拍板 (+ 新功能/新页/大幅改版/复杂 flow-*.html 请用户预览确认；既有页明确小改免打断直通)
     User-->>Main: 拍板确认 (如命中前置确认门槛)
-    Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3 第 8 列「实施详情」并置为 ⚪ 待Dev开发（在 1.2.3 分支提交干净基线）
+    Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3「实施详情」列（顺手标注「依赖/波次」前置依赖）并置为 ⚪ 待Dev开发（在 1.2.3 分支提交干净基线）
 
-    Note over User,Sub: 阶段 3：项目同级 ../.WorkTree 按 Task 隔离开发、合并回 {x.y.z} 并清理 Worktree
-    Main->>Main: 按依赖顺序为各 Task 在 ../.WorkTree/<repo>/<TaskID> 建 worktree (🟡 Dev开发中) 完成代码+增量脚本+测试 -> merge 回 1.2.3 -> 删除 worktree -> 置为 🚀 待Ops部署
+    Note over User,Sub: 阶段 3：严格零重叠分波并行（gzdc-task-coder）或单树 ../.WorkTree 隔离开发、串行合并回 {x.y.z} 并清理 Worktree
+    Main->>Sub: 多任务同轮极速算出严格零重叠 Wave 1..K 回填「依赖/波次」并置 Wave 1 为 🟡 Dev开发中，串行建 Worktrees 后并发唤起 gzdc-task-coder -> 串行 merge 回 1.2.3 并删 worktree -> 全波次后跑 1 次全量测试构建 -> 批量置 🚀 待Ops部署
     Note right of Hook: 主仓与 ../.WorkTree 内均强制拦截：偷读/修改冻结端 · 误改 full/<br/>_ref.md 双写 · 角色越权写 · 免 TABLE TRUNCATE / Git 强推
 
     Note over User,Sub: 阶段 4：提交前只读审计、多环境部署 (Ops) 与审查实测/冒烟 (QA)

@@ -15,7 +15,7 @@ description: >-
   ambiguous UI specs), auto-copy completed prototypes to a configured local Web Server directory (`targetDir`)
   and construct direct preview URLs via `domainPrefix` (asking upfront for local directory and domainPrefix if
   unconfigured without asking whether remote, overwriting existing files without altering Git behavior),
-  and link back to sprint{x.y.z} column 8 '实施详情' (local markdown or Outline).
+  and link back to sprint{x.y.z} '实施详情' column (local markdown or Outline).
   Use before implementing frontend/UI changes or high-complexity non-linear/asynchronous workflows.
 ---
 
@@ -99,7 +99,7 @@ _sdlc/design/
 3. **状态保持的原位双向回跳**：
    - `flow-<topic>.html` 提供的返回入口必须携带目标业务功能在 `index.html` 中的对应视图路由标识或定位锚点（如 `href="./index.html#<target-view>"`），确保点击返回时**原位回到触发该流程的具体功能视图上下文**，而非笼统退回根首页。
 4. **分级确认机制与回填（「原型必同步防腐化，原功能改动/加 CRUD 告知即继续，新页面必等确认」）**：
-   - 凡涉及界面或交互变更，`_sdlc/design/<subproject>/index.html` **必须先行同步更新并自动覆盖拷贝至 Web Server**（确保原型永远与代码保持一致），并将 HTML 路径（免出流程图时显式注明 `免出 flow`）回填至当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP 更新远端页面）对应条目第 8 列「实施详情」。
+   - 凡涉及界面或交互变更，`_sdlc/design/<subproject>/index.html` **必须先行同步更新并自动覆盖拷贝至 Web Server**（确保原型永远与代码保持一致），并将 HTML 路径（免出流程图时显式注明 `免出 flow`）回填至当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP 更新远端页面）对应条目「实施详情」列。
    - **是否暂停等待用户/PO 预览确认，严格按以下两级分流**：
      1. **免打断直通（完成原型并同步 Web Server、在消息中告知用户预览地址与改动点后直接继续往下，无需停下等确认）**：
         - **适用范围**（需求明确无歧义时）：

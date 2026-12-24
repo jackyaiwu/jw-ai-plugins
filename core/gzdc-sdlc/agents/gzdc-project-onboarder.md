@@ -41,7 +41,7 @@ access: readwrite
 - `_sdlc/manifest.json`：写入极简机器配置（`currentVersion`、`activeSubprojects`、`protectedFullPaths`［`["_sdlc/deploy/**/full/"]`］、`frozenPaths`、`git`、`designPreview`、`environments`）。
 
 ### 2. 初始化 Scrum 计划
-- **本地模式（`native`）**：在 `_sdlc/scrum/` 生成 `README.md`、`backlog.md`、活跃 `sprint{x.y.z}.md`（固定 8 列、4 态类型、15 态角色+环境状态机）与 `completed/`，并迁入旧本地计划；
+- **本地模式（`native`）**：在 `_sdlc/scrum/` 生成 `README.md`、`backlog.md`（8 列）、活跃 `sprint{x.y.z}.md`（标准 9 列含 `依赖/波次`、4 态类型、15 态角色+环境状态机）与 `completed/`，并迁入旧本地计划；
 - **Outline 模式（`outline`）**：通过 `outline` MCP 创建/复用 `迭代管理`、`Backlog`、`sprint{x.y.z}`、`completed`（正文不带 H1，`fullWidth: true`），本地仅写唯一一个 `_sdlc/scrum/_ref.md`（严禁写 Token）。
 
 ### 3. 存量资产统一物理迁入 `_sdlc/` 与全仓引用同步

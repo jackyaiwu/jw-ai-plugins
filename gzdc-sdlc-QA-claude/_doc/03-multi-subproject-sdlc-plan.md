@@ -7,7 +7,7 @@
 ## 一、极致精简与防漏设计要点
 
 1. **只留三大核心目录（`scrum` / `design` / `deploy`）**：
-   - **`_sdlc/scrum/`**：支持**本地文件模式**（`scrum/README.md`、`backlog.md`、`sprint1.2.3.md`、`completed/`）与 **Outline 云端 MCP 模式**（远端维护同构 8 列 4 类型 `迭代管理` 文档树，本地仅留 `_sdlc/scrum/_ref.md`，且支持后期 `/gzdc-sdlc-qa-claude:gzdc-sdlc-migrate-outline` 一键迁移上云）；纯数字 `{x.y.z}` 版本号，严格执行 **Task-First 改码前先按 `✨ 需求 / 🐛 缺陷 / 🔧 优化 / 🛡️ 安全` 落单**，归档前先迁出延期任务防丢失。
+   - **`_sdlc/scrum/`**：支持**本地文件模式**（`scrum/README.md`、`backlog.md`、`sprint1.2.3.md`、`completed/`）与 **Outline 云端 MCP 模式**（远端维护同构 9 列波次 Sprint / 8 列 Backlog 4 类型 `迭代管理` 文档树，向下兼容存量 8 列页，本地仅留 `_sdlc/scrum/_ref.md`，且支持后期 `/gzdc-sdlc-qa-claude:gzdc-sdlc-migrate-outline` 一键迁移上云）；纯数字 `{x.y.z}` 版本号，严格执行 **Task-First 改码前先按 `✨ 需求 / 🐛 缺陷 / 🔧 优化 / 🛡️ 安全` 落单**，归档前先迁出延期任务防丢失。
    - **`_sdlc/design/`**：按子项目建 `design/<subproject>/`，实行「存量功能基线先行补齐 + 1:1 真实产品保真增量叠加」维护 100% 兼容 **`file://` 本地离线双击直开** 的 `index.html` 静态原型（既有页明确局部小改静默同步直通，新功能/新页/大幅改版/复杂流程图前置请用户预览确认）；凡情景切换、重置数据、表单预设及默认免出的 `flow-*.html`（仅高复杂度非线性/异步拓扑产出）跳转入口，按需统一隔离于真实产品页面正上方的 `data-prototype-only="true"` 双重标注顶栏内并支持带锚点/路由原位双向回跳，确保真实产品区零原型污染、零额外说明文档。
    - **`_sdlc/deploy/`**：仅分 **`db/`（数据）** 和 **`infra/`（基础设施）** 两块：
      - `db/<db_id>/`（无库项目设为 `none` 不建此目录）：`full/` + `delta/1.2.3/`，增量支持跨环境通用 `1.2.3_02_Seed.sql`（免去三环境重复复制）及分环境 `1.2.3_02_Seed_{env}.sql`；

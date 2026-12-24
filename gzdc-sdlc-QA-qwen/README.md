@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Qwen Code 版 (`gzdc-sdlc-QA-qwen` · `gzdc-sdlc-qa-qwen` v2.5.0)
+# GZDC SDLC (QA) — Qwen Code 版 (`gzdc-sdlc-QA-qwen` · `gzdc-sdlc-qa-qwen` v2.6.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Qwen Code** 专用插件：在 `@Ops` 已部署就绪的环境 `{env}` 上执行独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 
@@ -35,7 +35,7 @@
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型与 15 态角色+环境显式状态机）
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，标准 9 列含『依赖/波次』、4 态类型与 15 态角色+环境显式状态机）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/

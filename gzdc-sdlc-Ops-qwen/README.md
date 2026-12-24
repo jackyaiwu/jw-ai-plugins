@@ -1,4 +1,4 @@
-# GZDC SDLC (Ops) — Qwen Code 版 (`gzdc-sdlc-Ops-qwen` · `gzdc-sdlc-ops-qwen` v2.5.0)
+# GZDC SDLC (Ops) — Qwen Code 版 (`gzdc-sdlc-Ops-qwen` · `gzdc-sdlc-ops-qwen` v2.6.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（多环境部署执行员 + 数据库存量影响核查员）** 角色的 **Qwen Code** 专用插件：负责核查 DB 改动对目标环境 `{env}` 存量数据的影响并只读执行 `local / dev / test / uat`（免确认自动部署，异常置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）与 `prd`（必经 `⏳ 待PO批准上线` PO 确认，异常即刻置 `⚠️ 待PO裁决` 中断通知 PO）部署，完成后置为 `🔵 待QA验收({env})` 交接 `@QA`，**Hook 全局锁定仓库业务代码、原型与 `deploy/` 脚本 100% 只读**。
 
@@ -33,7 +33,7 @@
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型与 15 态角色+环境显式状态机）
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，标准 9 列含『依赖/波次』、4 态类型与 15 态角色+环境显式状态机）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/

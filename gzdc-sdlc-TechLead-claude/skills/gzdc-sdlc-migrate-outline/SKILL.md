@@ -4,7 +4,7 @@ description: >-
   Migrate local _sdlc/scrum/ files (README.md, backlog.md, active sprint{x.y.z}.md, and completed/ sprints)
   to a self-hosted or cloud Outline knowledge base (https://github.com/outline/outline) via Outline MCP.
   Configures .mcp.json (with .gitignore secret protection) when needed, builds the standard
-  8-column (4-type, 15-state role & env-explicit) Scrum document tree on Outline, verifies data parity, removes superseded local scrum markdown files,
+  8/9-column Wave-aware (4-type, 15-state role & env-explicit) Scrum document tree on Outline, verifies data parity, removes superseded local scrum markdown files,
   and writes _sdlc/scrum/_ref.md as the single source-of-truth pointer.
   Use when the user invokes /gzdc-sdlc-techlead-claude:gzdc-sdlc-migrate-outline or asks to migrate local Scrum/Sprint files to Outline.
 ---
@@ -34,7 +34,7 @@ description: >-
 
 ## 第 3 步：在 Outline 建树并无损迁移数据
 
-写入规范：`title` 独立传参，**迁移本地 `.md` 时剥离首行 `# ` 一级标题**；含 8 列任务表的页面传 `fullWidth: true`；原样保留所有既定 `任务ID`、类型、优先级与状态。
+写入规范：`title` 独立传参，**迁移本地 `.md` 时剥离首行 `# ` 一级标题**；含 8/9 列任务表的页面传 `fullWidth: true`；原样保留所有既定 `任务ID`、类型、优先级、状态与 `依赖/波次`。
 
 依次调用 `outline` MCP `create_document`：
 1. **`迭代管理`**（`icon: "🗂️"`, `fullWidth: true`，父级为 `<项目主页ID>` 或 `collectionId`）：迁入 `README.md` 的元数据规范与路线图总表。

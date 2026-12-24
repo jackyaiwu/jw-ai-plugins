@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.5.0](https://img.shields.io/badge/Version-2.5.0-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.6.0](https://img.shields.io/badge/Version-2.6.0-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 **让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**
@@ -141,8 +141,8 @@ git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plu
 
 | 文档专页 | 适合谁看 / 包含哪些内容 |
 | :--- | :--- |
-| **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)** | `_sdlc/` 完整目录树、`manifest.json` 配置、老项目自动迁入机制、Scrum 8 列 4 类 15 态角色+环境显式规则、Git `.WorkTree` 隔离机制、HTML 原型分级确认与 DB/Infra 双轨合流细则。 |
-| **[《命令大全、四层架构与 Python Hook 安全门禁详解》](./docs/commands-and-architecture.md)** | 四大平台命令前缀对照、全部 **9 个 Skills + 3 个 Subagents** 参数速查、四层协同架构图、Python Hook 高危拦截与本地降噪规则、五角色物理权限矩阵。 |
+| **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)** | `_sdlc/` 完整目录树、`manifest.json` 配置、老项目自动迁入机制、Scrum 9 列波次 Sprint / 8 列 Backlog 4 类 15 态角色+环境显式规则、严格零重叠分波并行 Git `.WorkTree` 隔离机制、HTML 原型分级确认与 DB/Infra 双轨合流细则。 |
+| **[《命令大全、四层架构与 Python Hook 安全门禁详解》](./docs/commands-and-architecture.md)** | 四大平台命令前缀对照、全部 **9 个 Skills + 4 个 Subagents** 参数速查、四层协同架构图、Python Hook 高危拦截与本地降噪规则、六角色物理权限矩阵。 |
 | **[《多 AI 角色组团协同开发指南（1 PO + 4 Agents）》](./README_TEAM.md)** | 为什么多 AI 协作必须物理分权、`@Tech-Lead / @Developer / @Ops / @QA` 跨服务器接力时序图、`agent-hub` 零询问初始化与 **16 个团队角色专用插件**安装指南。 |
 | **[《参与贡献与构建指南 (`CONTRIBUTING.md`)》](./CONTRIBUTING.md)** | 单核源码 `core/gzdc-sdlc/` 如何零依赖一键编译出 20 个插件包，以及如何运行全套单元测试提交 PR。 |
 | **[《版本更新日志 (`CHANGELOG.md`)》](./CHANGELOG.md)** | 历次版本演进与特性变更记录。 |

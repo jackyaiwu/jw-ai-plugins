@@ -5,6 +5,13 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-24
+
+### Added
+- **新增单 `@Developer`（及 `solo`）多 `.WorkTree` 无冲突并发编码能力（专职子智能体 `gzdc-task-coder` + 9 列波次看板 + 零额外轮次极速零重叠分波）**：
+  - **新增专职编码子智能体 `gzdc-task-coder`（`access: worktree_coder`，仅装配于 `solo` 与 `developer`）**：支持 Antigravity（并行 `invoke_subagent`）、Claude Code（并行 `Agent`/`Task`）、OpenAI Codex（并行 `spawn_agent` + `.codex/agents/gzdc-task-coder.toml`）与 Qwen Code（并行 `task`）四端原生并发调度；在工具级剥离/禁用 `outline` MCP 与嵌套子智能体，严格限定在各自专属 `../.WorkTree/<repo>/<TaskID>` 内编码、执行轻量定向单测并提交至 `task/<TaskID>`，由主控串行 `git merge` 并统一执行 1 次全量测试构建门禁，配合主仓 `.venv`/`node_modules` 软链复用大幅压低 CPU/内存峰值。
+  - **活跃 `sprint{x.y.z}` 升级为 9 列波次看板（新增第 8 列 `依赖/波次`，向下兼容存量 8 列迭代页与 8 列 `Backlog`）**：`@Tech-Lead` 锁单时零额外开销顺手标注前置依赖（`-` 或 `依赖 001`）；`@Developer` 在单任务时 `0s` 短路直通，在多任务（`≥ 2`）时禁止慢速全仓重扫，在同一推理轮次按「严格零重叠法则」（凡有依赖或触碰任意 1 个相同文件含 `db.py`、公共路由入口、同一 `delta/*.sql` 一律拆入先后 Wave）算出 `Wave 1..K`，并在同 1 次看板更新中回填 `依赖/波次` 列与 `🟡 Dev开发中` 状态，同时向同波子智能体注入 `SiblingReservedFiles` 同波禁改文件围栏，确保 100% 零合并冲突。
+
 ## [2.5.0] - 2026-12-23
 
 ### Added

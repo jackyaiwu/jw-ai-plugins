@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-ba-antigravity",
   "displayName": "GZDC SDLC (BA)",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Optional role-isolated @BA (Business Analyst: Silent Group Chat Requirement Listener & Scrum Intake Specialist) SDLC plugin for 1-PO + 4/5-Agent teams: analyzes human group discussions (on idle timeout or explicit @BA mention) against the read-only codebase and active Scrum board (local markdown or Outline MCP), records consensus requirements into active sprint{x.y.z} as '📝 待TL设计' (or tentative/divergent ideas into Backlog as '📥 待排期') with business rules and preliminary code touchpoints, hands off active-sprint updates to @Tech-Lead while returning '[BA_NO_REQUIREMENT]' silently on casual non-requirement chatter — strictly read-only on business source code, prototypes, and deploy assets.",
   "author": {
     "name": "jackyaiwu",

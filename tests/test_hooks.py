@@ -24,9 +24,9 @@ QWEN_DIR = REPO_ROOT / "gzdc-sdlc-qwen"
 
 HOSTS = ("antigravity", "claude", "codex", "qwen")
 ROLES_META = (
-    ("solo", "", "", 9, 3),
+    ("solo", "", "", 9, 4),
     ("tech-lead", "TechLead-", "techlead-", 5, 3),
-    ("developer", "Developer-", "developer-", 3, 1),
+    ("developer", "Developer-", "developer-", 3, 2),
     ("ops", "Ops-", "ops-", 1, 1),
     ("qa", "QA-", "qa-", 1, 2),
     ("ba", "BA-", "ba-", 1, 1),
@@ -156,7 +156,7 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn('data-prototype-only="true"', auditor_text)
                     self.assertIn("PROTOTYPE-ONLY", auditor_text)
                     self.assertIn("唯一独立顶栏内", auditor_text)
-                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情", auditor_text)
                     self.assertIn("🛡️ 安全", auditor_text)
                     self.assertIn("✅ QA通过({env})", auditor_text)
                     self.assertIn("❌ QA未通过({env})", auditor_text)
@@ -212,17 +212,19 @@ class TestBuildAndManifests(unittest.TestCase):
                     backlog_tpl = (
                         target_dir / "skills" / "gzdc-sdlc-init" / "resources" / "backlog.md.tpl"
                     ).read_text(encoding="utf-8")
-                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", sprint_tpl)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情", sprint_tpl)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", backlog_tpl)
 
-                # Scrum skill (packaged in solo, tech-lead, developer)
-                if role in ("solo", "tech-lead", "developer"):
+                # Scrum skill (packaged in solo, tech-lead, developer, ba)
+                if role in ("solo", "tech-lead", "developer", "ba"):
                     scrum_md = (
                         target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
                     ).read_text(encoding="utf-8")
                     self.assertIn("存量功能基线补齐 + 1:1 产品保真增量叠加", scrum_md)
                     self.assertIn("免出 flow", scrum_md)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情", scrum_md)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", scrum_md)
+                    self.assertIn("严格零重叠法则", scrum_md)
                     for item_type in ("✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"):
                         self.assertIn(item_type, scrum_md)
 
@@ -331,7 +333,10 @@ class TestBuildAndManifests(unittest.TestCase):
             for tf in toml_files:
                 raw = tf.read_text(encoding="utf-8")
                 self.assertIn("developer_instructions =", raw)
-                if tf.name != "gzdc-project-onboarder.toml":
+                if tf.name == "gzdc-task-coder.toml":
+                    self.assertIn("Worktree Isolated Task Coder", raw)
+                    self.assertIn("SiblingReservedFiles", raw)
+                elif tf.name != "gzdc-project-onboarder.toml":
                     self.assertIn("Read-Only Subagent", raw)
                 if tomllib is not None:
                     parsed = tomllib.loads(raw)
@@ -1705,7 +1710,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 capture_output=True,
             )
             self.assertEqual(len(list((proj_sw / ".codex" / "skills").glob("gzdc-sdlc-*"))), 3)
-            self.assertEqual(len(list((proj_sw / ".codex" / "agents").glob("gzdc-*.toml"))), 1)
+            self.assertEqual(len(list((proj_sw / ".codex" / "agents").glob("gzdc-*.toml"))), 2)
             hooks_txt = (proj_sw / ".codex" / "hooks.json").read_text(encoding="utf-8")
             self.assertNotIn("--role tech-lead", hooks_txt)
             self.assertIn("--role developer", hooks_txt)
@@ -2008,6 +2013,83 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             self.assertIn("@BA", sess_msg)
             self.assertIn("📝 待TL设计", sess_msg)
             self.assertIn("[BA_NO_REQUIREMENT]", sess_msg)
+
+    def test_parallel_task_coder_subagent_and_multi_worktree_isolation(self) -> None:
+        # 1. Verify gzdc-task-coder is packaged ONLY in solo and developer across all 4 hosts
+        for role, dir_infix, _, _, _ in ROLES_META:
+            for host in HOSTS:
+                tdir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
+                ext = "toml" if host == "codex" else "md"
+                coder_file = tdir / "agents" / f"gzdc-task-coder.{ext}"
+                if role in ("solo", "developer"):
+                    self.assertTrue(coder_file.is_file(), f"Missing {coder_file}")
+                    txt = coder_file.read_text(encoding="utf-8")
+                    self.assertIn("SiblingReservedFiles", txt)
+                    if host == "antigravity":
+                        self.assertIn("tools: [read_file, write_file, edit_file, run_command, manage_task]", txt)
+                        self.assertNotIn("call_mcp_tool", txt)
+                        self.assertNotIn("invoke_subagent", txt)
+                    elif host == "claude":
+                        self.assertIn("disallowedTools:", txt)
+                        self.assertIn("- mcp__outline__*", txt)
+                        self.assertIn("- Agent", txt)
+                        self.assertIn("- Task", txt)
+                    elif host == "qwen":
+                        self.assertIn("disallowedTools:", txt)
+                        self.assertIn("- task", txt)
+                else:
+                    self.assertFalse(
+                        coder_file.exists(),
+                        f"Role {role} must NOT package gzdc-task-coder ({coder_file})",
+                    )
+
+        # 2. Verify concurrent sibling worktrees enforce Developer boundaries (allow business code & symlinked deps, block design/manifest/full)
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            root = create_sdlc_repo(
+                ws / "my-repo",
+                manifest={
+                    "currentVersion": "0.8.4",
+                    "activeSubprojects": ["server", "admin"],
+                    "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+                    "frozenPaths": ["legacy-app/"],
+                    "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                },
+            )
+            wt_a = ws / ".WorkTree" / "my-repo" / "PRJ-S0.8.4-001"
+            wt_b = ws / ".WorkTree" / "my-repo" / "PRJ-S0.8.4-002"
+            create_sdlc_repo(wt_a, manifest=json.loads((root / "_sdlc" / "manifest.json").read_text(encoding="utf-8")))
+            create_sdlc_repo(wt_b, manifest=json.loads((root / "_sdlc" / "manifest.json").read_text(encoding="utf-8")))
+
+            # Allowed concurrent writes in separate worktrees
+            for wt, rel_ok in (
+                (wt_a, "server/api/users.py"),
+                (wt_b, "admin/src/pages/Users.tsx"),
+                (wt_a, "_sdlc/deploy/db/main/delta/0.8.4/0.8.4_01_DDL.sql"),
+            ):
+                res_ok = run_hook(
+                    dev_agy,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(wt / rel_ok)}}},
+                    ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_ok["decision"], "allow", f"Expected allow for {wt / rel_ok}")
+
+            # Blocked writes inside worktrees (prototype, manifest, full/, frozen)
+            for wt, rel_bad in (
+                (wt_a, "_sdlc/design/admin/index.html"),
+                (wt_b, "_sdlc/manifest.json"),
+                (wt_a, "_sdlc/deploy/db/main/full/full_01_DDL.sql"),
+                (wt_b, "legacy-app/main.py"),
+            ):
+                res_bad = run_hook(
+                    dev_agy,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(wt / rel_bad)}}},
+                    ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_bad["decision"], "deny", f"Expected hard deny for {wt / rel_bad}")
 
 
 if __name__ == "__main__":

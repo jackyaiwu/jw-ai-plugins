@@ -300,7 +300,7 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
         return (
             f"[gzdc-sdlc · TechLead 角色门禁] 当前角色为 @Tech-Lead（技术 Leader · 产品原型与技术方案设计），严禁直接修改业务源码或单元测试文件 `{clean}`"
             "（仅允许维护 `_sdlc/` 治理契约与原型、`doc/` 架构文档、`README*.md` 及 MCP 配置；首次存量老项目迁移期间须先创建 `_sdlc/.init-lock`）。"
-            "请将确定方案锁定至 `sprint{x.y.z}` 第 8 列「实施详情」后 `git push` 派单给 @Developer 执行。"
+            "请将确定方案锁定至 `sprint{x.y.z}`「实施详情」列（及 `依赖/波次` 列前置依赖）后 `git push` 派单给 @Developer 执行。"
         )
 
     if role == "developer":

@@ -1,9 +1,9 @@
-# `gzdc-sdlc-codex` 插件全景总览 (v2.5 · OpenAI Codex · 单兵全栈版 · solo)
+# `gzdc-sdlc-codex` 插件全景总览 (v2.6 · OpenAI Codex · 单兵全栈版 · solo)
 
 **显示名称**：GZDC SDLC (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-codex`（清单名：`gzdc-sdlc-codex`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.5.0`
+**当前版本**：`2.6.0`
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TD
     subgraph L2["第 2 层：按角色装配的 SOP 技能 / 命令 (skills/)"]
         S1["gzdc-sdlc-init<br/>代码自动识别 · agent-hub 零询问 / solo 一次确认 · 存量统一迁入 _sdlc/"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
-        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 15 态角色+环境显式 Scrum"]
+        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · 零重叠分波并行 ../.WorkTree 开发与合并清理 · 9 列波次 4 类型 15 态 Scrum"]
         S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (同步本机目录并发域名前缀网址) ↔ 按需流程图"]
         S4["gzdc-sdlc-db<br/>多库 DB 双轨 (01_DDL / 02_Seed / 03_Data)"]
         S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 按需 local/dev/test/uat/prd)"]
@@ -45,8 +45,9 @@ flowchart TD
         S6["gzdc-sdlc-archive<br/>Full 合流 + 归档 Sprint + 合入 devBranch 打 Tag 推送并删本地版本分支"]
     end
 
-    subgraph L3["第 3 层：3 个专职子智能体 (agents/)"]
+    subgraph L3["第 3 层：4 个专职子智能体 (agents/ · 按角色裁剪)"]
         A1["gzdc-project-onboarder<br/>两阶段管家：discover 只读盘点 + apply 统一迁入 _sdlc/ 并汇报迁移路径"]
+        A4["gzdc-task-coder<br/>单任务 Worktree 并行编码员 (同波文件围栏 + 定向轻量自测)"]
         A2["gzdc-deliverable-auditor<br/>4 项只读交付审计 (含双源一致性与无库免检)"]
         A3["gzdc-release-gatekeeper<br/>发版前 Go/No-Go 与上线后收口守门官"]
     end
@@ -68,7 +69,7 @@ flowchart TD
 ```text
 gzdc-sdlc-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.5.0 · 单兵全栈版 · solo）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.6.0 · 单兵全栈版 · solo）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
@@ -78,7 +79,7 @@ gzdc-sdlc-codex/
 ├── hooks.json                          # Codex 插件 Hook 配置（拦截 apply_patch / Bash / 角色越界，--role solo）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # 9 个按角色装配的 Agent Skills（支持 $gzdc-sdlc-* 调用）
-├── agents/                             # 3 个 Codex 原生 TOML 自定义 Subagents
+├── agents/                             # 4 个 Codex 原生 TOML 自定义 Subagents
 └── _doc/                               # 插件内部设计文档
 ```
 

@@ -28,14 +28,14 @@ ROLE_BANNERS = {
         "负责向 PO 推荐并确认 Git 开发基准分支 `devBranch`、本机原型预览 Web Server（`designPreview`：本地目录 `targetDir` + 访问域名前缀 `domainPrefix`，无需问是否 `remote`）及实际部署环境与对应 IP 地址（`environments`，不一定有全套环境）；"
         "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型并覆盖同步至本机 Web Server 目录，直接将 `<domainPrefix>/<subproject>/index.html` 网站预览地址发给 PO"
         "（原功能调整或原功能内新增常规增删改查 CRUD：做完原型告知用户网站预览地址后直接继续往下；**新页面**、颠覆性大改版或复杂 `flow-*.html`：必须把预览地址发给用户并等确认）；"
-        "**拟定技术方案与实施方案后必须先将状态置为 `👀 待PO确认` 呈请 PO 确认（严禁把待确认写在实施详情里）**，且**每当 PO 让开始开发 Sprint 时，必先拉取最新 `sprint{x.y.z}` 全量检查全部 Tasks（含 `📝 待TL设计` / `👀 待PO确认` 条目）是否都已有完整第 8 列「实施详情」——若有后面其他人添加、尚无「实施详情」的裸单，必须先置为 `📝 待TL设计` -> `👀 待PO确认` 与 PO 确认原型与技术细节并补齐锁死**，确认全部待开发 Tasks 均已锁死「实施详情」并置为 `⚪ 待Dev开发` 后再 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
+        "**拟定技术方案与实施方案后必须先将状态置为 `👀 待PO确认` 呈请 PO 确认（严禁把待确认写在实施详情里）**，且**每当 PO 让开始开发 Sprint 时，必先拉取最新 `sprint{x.y.z}` 全量检查全部 Tasks（含 `📝 待TL设计` / `👀 待PO确认` 条目）是否都已有完整「实施详情」列——若有后面其他人添加、尚无「实施详情」的裸单，必须先置为 `📝 待TL设计` -> `👀 待PO确认` 与 PO 确认原型与技术细节并补齐锁死**，确认全部待开发 Tasks 均已锁死「实施详情」（顺手在 `依赖/波次` 列标注前置依赖或 `-`）并置为 `⚪ 待Dev开发` 后再 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
         "经 PO 终验确认正式上线后切至 `{x.y.z}` `git pull`，调用 `gzdc-sdlc-archive` 收口合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端（无 remote 时自动完成本地归档）后删本地 `{x.y.z}` 分支；"
         "硬门禁全局 `deny` 直接编写业务源码与单元测试。"
     ),
     "developer": (
         "当前角色模式：`@Developer`（实现与自测 · 全自动流水线执行）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
-        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型（优先处理 `🔧 待Dev修复` 返修/缺陷单，再处理 `⚪ 待Dev开发` 任务；若发现 `📝 待TL设计` / `👀 待PO确认` 或尚无「实施详情」的裸单，严禁开写并退回 `@Tech-Lead`；编码中遇契约冲突置为 `⚠️ 待TL裁决`），在本机项目同级 `../.WorkTree` 为各 Task 建 worktree（开工置为 `🟡 Dev开发中`）连续自主完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`deploy/infra/` 部署脚本**开发（编码期零无谓停顿），"
-        "完成后先拉取最新 `origin/{x.y.z}` 再合并 worktree 分支并删除本机对应 worktree；编译/Lint/单测全绿并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree）后，"
+        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型（优先处理 `🔧 待Dev修复` 返修/缺陷单，再处理 `⚪ 待Dev开发` 任务；若发现 `📝 待TL设计` / `👀 待PO确认` 或尚无「实施详情」的裸单，严禁开写并退回 `@Tech-Lead`；编码中遇契约冲突置为 `⚠️ 待TL裁决`）：单任务直接在本机项目同级 `../.WorkTree` 单树开发；多任务开工前在单轮内按「严格零重叠分波法则」算出 `Wave 1..K`，同次更新 `依赖/波次` 列与 `🟡 Dev开发中` 状态，由主控串行建好本波 Worktrees（按需软链复用 `.venv`/`node_modules`）后并发唤起 `gzdc-task-coder` 子智能体在各自 Worktree 独立完成业务源码、定向单测、`deploy/db/**/delta/` 及 `deploy/infra/` 部署脚本提交，"
+        "按波次串行合并回本机 `{x.y.z}` 并即刻删除已合并 worktree；全部波次合流后统一跑 1 次全量编译/Lint/单测并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree），"
         "将任务（修复严重缺陷时含关联的原 `❌ QA未通过({env})` 任务）置为不带环境名的 `🚀 待Ops部署`（严禁自评 `✅ QA通过({env})`）并 `git push origin {x.y.z}`，自动链式转交 `@Ops` 执行环境部署。"
     ),
     "ops": (
