@@ -39,15 +39,15 @@ description: >-
   - `git`：`{"enabled": true, "devBranch": "<devBranch>", "worktreeRoot": "../.WorkTree"}`；
   - `projectName` / `projectCode`：取 `.role.*.md` 下发值；
   - `currentVersion`：新项目直接取 `.role.*.md` 的 `initialVersion`（如 `0.1.0`）；老项目若 `git tag` 已存在更高的纯数字版本号 `{x.y.z}` 则取较高版本，否则取 `initialVersion`；
-  - `designPreview`：取 `.role.*.md` 下发的 `targetDir` 与 `domainPrefix`（未启用时 `targetDir: "none"`, `domainPrefix: ""`）；
-  - `environments`：取 `.role.*.md` 下发的全局部署环境池映射（如 `{"uat": "192.168.101.191", "prd": "k8s:aks-temvo-prd"}`）；
+  - `designPreview`：**若第 1 步识别项目为纯后端（无任何 `has_ui: true` 子项目），无论 `.role.*.md` 是否配置了原型预览，一律强制设为 `none`（`targetDir: "none"`, `domainPrefix: ""`）**；若含前端 UI 子项目，则取 `.role.*.md` 下发的 `targetDir` 与 `domainPrefix`（未启用时 `targetDir: "none"`, `domainPrefix: ""`）；
+  - `environments`：取 `.role.*.md` 下发的部署环境配置映射（支持 `docker` / `vm` / `k8s` 结构化目标或 IP/K8s 标识，注意严禁将 `.sdlc.db-readonly.json` 中的只读数据库账密写入 `_sdlc/`）；
   - `Scrum 托管方式`：若已挂载 `outline` MCP（或 `.role.*.md` 标注 `scrumBackend: outline`）则锁定 **Outline 云端模式**（根目录取 `outlineRootFolder`）；否则锁定**本地 `_sdlc/scrum/` 模式**。
 
 ### 分支 B：个人电脑 `solo` 模式（工作区根目录不存在 `.role.*.md`）—— 仅对未指定项集中确认一次
 结合盘点结果，将用户在当前对话未明确指定的以下 5 项一次性向用户确认（附上推荐值，**不问子项目/前端/废弃目录/数据库，也不问老项目 `migrate vs external_ref`**）：
 1. **Git 仓库与开发基准分支（`devBranch`）**：无 Git 时询问是否 `git init`（不启用记 `git.enabled: false`）；单分支或多分支时优先推荐 `dev` / `develop`（其次主干分支）请用户确认。
 2. **项目名称与 3 字母大写短码（`projectCode`）**：如 `VoiceAI` -> `VAI`。
-3. **原型预览本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`）**：无需问是否 `remote`，不启用填 `none`。
+3. **原型预览本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`）**：**若第 1 步已识别为纯后端无 UI 项目，免问此项直接强制设为 `none`**；含前端 UI 时无需问是否 `remote`，不启用填 `none`。
 4. **起始基准版本号（纯数字 `{x.y.z}`，默认 `0.1.0`）与实际部署环境及对应 IP/K8s 标识**（如 `dev + prd` 或 `uat + prd`，按实际拥有环境填写，不强求全套）。
 5. **Scrum 敏捷计划托管方式（Outline 云端 vs 本地 `_sdlc/scrum/`）**：选 Outline 时确认复用已挂载实例或请用户提供 Outline URL、API Token 与目标存放路径（后续也可随时通过 `$gzdc-sdlc-migrate-outline` 迁移）。
 
