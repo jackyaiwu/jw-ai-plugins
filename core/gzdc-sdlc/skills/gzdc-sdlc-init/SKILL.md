@@ -40,7 +40,7 @@ description: >-
   - `projectName` / `projectCode`：取 `.role.*.md` 下发值；
   - `currentVersion`：新项目直接取 `.role.*.md` 的 `initialVersion`（如 `0.1.0`）；老项目若 `git tag` 已存在更高的纯数字版本号 `{x.y.z}` 则取较高版本，否则取 `initialVersion`；
   - `designPreview`：**若第 1 步识别项目为纯后端（无任何 `has_ui: true` 子项目），无论 `.role.*.md` 是否配置了原型预览，一律强制设为 `none`（`targetDir: "none"`, `domainPrefix: ""`）**；若含前端 UI 子项目，则取 `.role.*.md` 下发的 `targetDir` 与 `domainPrefix`（未启用时 `targetDir: "none"`, `domainPrefix: ""`）；
-  - `environments`：取 `.role.*.md` 下发的部署环境配置映射（支持 `docker` / `vm` / `k8s` 结构化目标或 IP/K8s 标识，注意严禁将 `.sdlc.db-readonly.json` 中的只读数据库账密写入 `_sdlc/`）；
+  - `environments`：取 `.role.*.md` 下发的部署环境配置映射（支持 `docker` / `vm` / `k8s` 结构化目标或 IP/K8s 标识，严禁写入任何明文账密）；
   - `Scrum 托管方式`：若已挂载 `outline` MCP（或 `.role.*.md` 标注 `scrumBackend: outline`）则锁定 **Outline 云端模式**（根目录取 `outlineRootFolder`）；否则锁定**本地 `_sdlc/scrum/` 模式**。
 
 ### 分支 B：个人电脑 `solo` 模式（工作区根目录不存在 `.role.*.md`）—— 仅对未指定项集中确认一次
