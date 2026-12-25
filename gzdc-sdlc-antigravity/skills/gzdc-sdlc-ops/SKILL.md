@@ -16,7 +16,7 @@ description: >-
 本技能用于按照 `_sdlc/deploy/`（DB 增量脚本 + Infra 环境编排）与 `_sdlc/README.md` / `manifest.json` 登记的实际环境与服务器 IP 地址，将待发布版本 `{x.y.z}` 部署至目标环境（按项目实际拥有的环境执行，如 **`local` / `dev` / `test` / `uat` / `prd`** 中的实际组合，不一定有全套环境），并在执行前核查数据库改动对目标环境现有存量数据的影响。
 
 > **运维角色（`@Ops`）隔离与安全红线**：
-> 1. **业务代码与部署脚本 100% 只读，仅限更新活跃 Sprint 状态列**：多角色模式下，`@Ops` 对所有业务源码、开发单测、`_sdlc/design/` 原型及 `_sdlc/deploy/`（DB SQL 与 Infra 部署脚本）**全局强制只读**；在活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP）**仅允许更新任务的第 7 列「状态」**（`🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`），**严禁新建或删除 Sprint 任务、严禁修改第 8 列「实施详情」，也不直接动手改 SQL 或部署脚本**（仅允许在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 自助配置连接目标环境的 SSH/DB/K8s MCP、Skill 与本地 Rule，以及写入系统 `/tmp/` 临时目录，严禁篡改 `.role.*.md` 与门禁脚本自身）。*（注：在单兵 `solo` 模式下，发现 `local/dev/test/uat` 需补 `03_Data` 或修部署脚本时，置为 `🔧 待Dev修复` 后自行切回开发态在 `../.WorkTree` 修复合并后再继续部署。）*
+> 1. **业务代码与部署脚本 100% 只读，仅限更新活跃 Sprint 状态列**：多角色模式下，`@Ops` 对所有业务源码、开发单测、`_sdlc/design/` 原型及 `_sdlc/deploy/`（DB SQL 与 Infra 部署脚本）**全局强制只读**；在活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP）**仅允许更新任务的第 7 列「状态」**（`🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`），**严禁新建或删除 Sprint 任务、严禁修改第 9 列「实施详情」（兼容存量 8 列），也不直接动手改 SQL 或部署脚本**（非托管工作区可在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 自助配置连接环境的 MCP/Rule；`agent-hub` `.role.*.md` 托管工作区下主配置由平台统一管理，仅允许写单次部署锁、本地 `skills/rules` 及 `/tmp/`，严禁篡改 `.role.*.md` 与门禁脚本自身）。*（注：在单兵 `solo` 模式下，发现 `local/dev/test/uat` 需补 `03_Data` 或修部署脚本时，置为 `🔧 待Dev修复` 后自行切回开发态修复合并后再继续部署。）*
 > 2. **环境审批分级**：**`local`、`dev`、`test`、`uat` 免确认自动执行部署**（跨非生产环境如从 `dev` 晋级至 `uat` 由人类按需 `@Ops` 触发）；**`prd` 生产环境部署必须先向人类 PO 汇报变更范围并获得显式确认批准**（等待拍板期间将任务置为 `⏳ 待PO批准上线`）。
 > 3. **异常分流与 2 次修改熔断**：
 >    - **`local` / `dev` / `test` / `uat`**：无论是存量数据需要补充/修补 `03_Data` 脚本，还是部署脚本 / `01_DDL` 执行报错，一律将受影响任务状态置为 **`🔧 待Dev修复`** 并通知 `@Developer` 修复后重部署；**若 `@Developer` 连续修改 2 次后仍未通过，立即将任务状态置为 `⚠️ 待PO裁决`、中断部署并通知人类 PO**；
@@ -61,7 +61,7 @@ description: >-
    - **`local` / `dev` / `test` / `uat`**：免询问自动执行；
    - **`prd`**：
      - **未获人类 PO 当轮确认前**：严禁创建 `.agents/.prd-deploy-lock` 或执行生产部署命令；必须先将本版待上线任务状态更新为 **`⏳ 待PO批准上线`**，向人类 PO 列出 `gzdc-release-gatekeeper (pre-release)` 结论、待执行的 `{x.y.z}` Commit SHA、DB 增量脚本清单、生产库存量核查结论与服务影响面，停下等待 PO 确认；
-     - **人类 PO 在对话中明确回复确认部署 `prd` 后**：在无头模式（如飞书/企微 `agent-hub`）下先创建单次短效审批锁 `.agents/.prd-deploy-lock`（有效期 ≤ 15 分钟）以通过 Hook 生产门禁，完成下方 DB 与 Infra 部署后**立即执行 `rm -f .agents/.prd-deploy-lock` 清理锁文件**。
+     - **人类 PO 在对话中明确回复确认部署 `prd` 后**：在无头模式（如飞书/企微 `agent-hub`）下先创建单次短效审批锁 `_sdlc/.prd-deploy-lock`（或 `.agents/.prd-deploy-lock`，有效期 ≤ 15 分钟）以通过 Hook 生产门禁，完成下方 DB 与 Infra 部署后**立即执行 `rm -f _sdlc/.prd-deploy-lock .agents/.prd-deploy-lock` 清理锁文件**。
 2. **按序执行 DB 增量脚本** *(存在对应非空增量文件时)*：
    - 在目标环境数据库按严格顺序执行：`{x.y.z}_01_DDL.sql` → `{x.y.z}_02_Seed.sql` / `{x.y.z}_02_Seed_{env}.sql` → `{x.y.z}_03_Data.sql` / `{x.y.z}_03_Data_{env}.sql`，校验执行返回码与受影响行数。
 3. **只读执行 Infra 部署脚本**：

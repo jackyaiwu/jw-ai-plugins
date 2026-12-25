@@ -35,7 +35,7 @@ access: readonly
 ## 模式 2：`post-release`（确认上线后收口核验）
 逐项检查：
 1. **DB 与双轨 Infra 合流验证**（含 `_ref.md` 指向的原路径）：
-   - **DB** *(仅当数据库不为 `none` 时)*：`delta/{x.y.z}/` 下的 `01_DDL` 已合流进 `full/full_01_DDL.sql`；若存在跨环境通用 `02_Seed.sql`，已同步合流进所有已登记环境的 `full_02_Seed_{env}.sql`；分环境 `02_Seed_{env}.sql` 已合流进对应环境；`03_Data*.sql` 原地保留且**未混入** `full_02_Seed`。
+   - **DB** *(仅当数据库不为 `none` 时)*：`delta/{x.y.z}/` 下的 `01_DDL` 已合流进 `full/full_01_DDL.sql`；若存在跨环境通用 `02_Seed.sql`，已合流进 `full/full_02_Seed.sql`（或各已登记环境的 `full_02_Seed_{env}.sql`）；分环境 `02_Seed_{env}.sql` 已合流进对应环境；`03_Data*.sql` 原地保留且**未混入** `full_02_Seed`。
    - **Infra**：凡启用了 `full/` + `delta/{x.y.z}/` 的生产环境（如 `prd` K8s），变更 YAML 已完整合流更新回对应 `full/`。
 2. **Sprint 归档与延期任务零遗漏验证**（按本地模式或 Outline 模式核验）：
    - **本地模式**：`_sdlc/scrum/completed/sprint{x.y.z}.md` 存在，原 `_sdlc/scrum/sprint{x.y.z}.md` 已移出，`_sdlc/scrum/README.md` 已更新为 `🟢 已上线` 并补齐上线日期；

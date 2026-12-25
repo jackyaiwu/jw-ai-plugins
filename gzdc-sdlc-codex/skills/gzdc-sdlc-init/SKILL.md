@@ -67,7 +67,7 @@ description: >-
      url = "https://<outline-domain>/mcp"
      http_headers = { Authorization = "Bearer <OUTLINE_API_TOKEN>" }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密与依赖软链隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.codex/config.toml` 且当前会话尚未挂载 `outline` MCP 工具，提示用户重开/刷新 Codex 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*
    - *(注：在 `agent-hub` `.role.*.md` 环境下，`outline` MCP 已由 `agent-hub` 预先自动注入，直接复用即可。)*
 2. **定位或幂等创建目标项目文档与插件标准 Scrum 页面树**（`title` 独立传参、正文不以 `# ` 开头、表格页 `fullWidth: true`）：
@@ -76,7 +76,7 @@ description: >-
 3. **本地仅写 `_sdlc/scrum/_ref.md`**：严禁在本地 `_sdlc/scrum/` 双写 `README.md`、`backlog.md` 或 `sprint*.md`。
 
 ### 3.2 生成 `_sdlc/` 三域目录并统一迁入存量资产
-- **`.gitignore` 四端机密与锁文件保护（必做）**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁规则：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`。
+- **`.gitignore` 四端机密、锁文件与依赖软链保护（必做）**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置、临时锁及不带末尾斜杠的依赖目录规则：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`（注意 `.venv` 与 `node_modules` 不带尾斜杠 `/`，确保 `.WorkTree` 软链复用依赖时不会被 `git add -A` 当作普通文件误提交）。
 - **全新项目**：按 `resources/` 模板一次性生成极简三域目录树（`_sdlc/README.md`、`manifest.json`、`scrum/`、`design/<ui-subproject>/`、`deploy/db/<db_id>/{full,delta/{x.y.z}}/`［`db_id=none` 不建］、`deploy/infra/{dockerfiles,<env>}/`［仅建实际拥有的环境目录，不生成空 `.sql`/`.yaml`］）。
 - **已有老项目（通过 `_sdlc/.init-lock` 一次性解锁迁移门禁）**：
   1. 在开始创建 `_sdlc/` 或调用 **`gzdc-project-onboarder`** 的 **`apply` 模式**前，先创建临时初始化锁 **`_sdlc/.init-lock`**（该锁仅在首次接入、Git 尚无 `_sdlc/manifest.json` 历史提交时有效，用于在迁移窗口内允许 `@Tech-Lead` 移动存量文件、合并初始 `full/` 基线并批量修正 `Makefile` / CI / 脚本中的路径引用）；

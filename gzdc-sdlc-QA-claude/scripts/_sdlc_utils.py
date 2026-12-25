@@ -31,9 +31,12 @@ ROLE_ALIASES = {
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
 ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
+ARCHIVE_LOCK_MAX_AGE_SECS = 1800
 INIT_LOCK_REL = "_sdlc/.init-lock"
 INIT_LOCK_MAX_AGE_SECS = 1800
 PRD_DEPLOY_LOCK_REL = ".agents/.prd-deploy-lock"
+ALT_PRD_DEPLOY_LOCK_REL = "_sdlc/.prd-deploy-lock"
+PRD_DEPLOY_LOCK_RELS = (PRD_DEPLOY_LOCK_REL, ALT_PRD_DEPLOY_LOCK_REL)
 PRD_DEPLOY_LOCK_MAX_AGE_SECS = 900
 WORKSPACE_CLI_CONFIG_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/")
 WORKSPACE_CLI_CONFIG_EXACT = (".mcp.json", ".agents", ".codex", ".qwen", ".claude")
@@ -53,9 +56,16 @@ TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
 QA_ALLOWED_QA_PATH_RE = re.compile(
     r"^(?:(?!_sdlc/)(?:[a-zA-Z0-9._-]+/)*)(?:(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?|(?:playwright|cypress|vitest\.e2e)\.config\.[a-zA-Z0-9]+)$"
 )
-PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.[^/]+\.md$")
+PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.([a-zA-Z0-9_-]+)\.md$")
 PROTECTED_HOOK_TAMPER_RE = re.compile(
     r"^(?:(?:.+/)?hooks\.json|\.(?:agents|codex|qwen|claude)/(?:.+/)?(?:gzdc-sdlc[^/]*(?:/.*)?|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context)\.py))$"
+)
+GLOBAL_OR_LOCAL_HOOK_TAMPER_RE = re.compile(
+    r"(?:/|^)(?:"
+    r"gzdc-sdlc[^/]*(?:/.*)?"
+    r"|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context)\.py"
+    r"|\.(?:agents|codex|qwen|claude|gemini)/(?:.+/)?hooks\.json"
+    r")$"
 )
 DEFAULT_WORKTREE_DIR_RE = re.compile(r"^(.*?/\.worktree)/(.*)$", re.IGNORECASE)
 
@@ -65,20 +75,35 @@ def normalize_role(raw: str) -> str:
     return ROLE_ALIASES.get(cleaned, "")
 
 
-def resolve_role(argv: list[str]) -> str:
-    """Determine active SDLC role from GZDC_SDLC_ROLE env var first, then '--role <name>' CLI flag, defaulting to 'solo'."""
-    env_role = normalize_role(os.environ.get("GZDC_SDLC_ROLE", ""))
-    if env_role in SUPPORTED_ROLES:
-        return env_role
+def resolve_role(argv: list[str], base_dir: str = "") -> str:
+    """Determine active SDLC role from GZDC_SDLC_ROLE env var, '--role <name>' CLI flag, or workspace `.role.<role>.md` anchor."""
+    env_raw = os.environ.get("GZDC_SDLC_ROLE", "")
+    if env_raw.strip():
+        env_role = normalize_role(env_raw)
+        if env_role in SUPPORTED_ROLES:
+            return env_role
 
+    cli_role = ""
     if "--role" in argv:
         idx = argv.index("--role")
         if idx + 1 < len(argv):
-            cli_role = normalize_role(argv[idx + 1])
-            if cli_role in SUPPORTED_ROLES:
-                return cli_role
+            cand = normalize_role(argv[idx + 1])
+            if cand in SUPPORTED_ROLES:
+                cli_role = cand
 
-    return "solo"
+    if cli_role and cli_role != "solo":
+        return cli_role
+
+    if base_dir:
+        _, anchor_file = find_hub_anchor_root(base_dir)
+        if anchor_file:
+            m = PROTECTED_ROLE_ANCHOR_RE.match(anchor_file)
+            if m:
+                anchor_role = normalize_role(m.group(1))
+                if anchor_role in SUPPORTED_ROLES:
+                    return anchor_role
+
+    return cli_role or "solo"
 
 
 def resolve_host(argv: list[str], payload: dict) -> str:
@@ -120,16 +145,24 @@ def emit_pre_tool_decision(
     reason: str = "",
     *,
     hard_deny: bool = False,
+    catastrophic: bool = False,
 ) -> None:
     """Emit PreToolUse permission response matching the target host's wire protocol.
 
     - `hard_deny=True`: Unconditional hard block across all 4 hosts (role boundary violations,
-      split-brain `_ref.md` writes, or Developer/Ops/QA tampering with `full/` / frozen paths).
-      Never bypassed by `GZDC_SDLC_ALLOW_PROTECTED=1` or headless `--dangerously-*` / `--yolo` flags.
-    - `hard_deny=False`: Confirmable safety gate (`force_ask` on Antigravity, `ask` on Claude/Qwen,
-      `deny` on Codex); can be pre-authorized across all 4 hosts via `GZDC_SDLC_ALLOW_PROTECTED=1`.
+      anti-tamper protection, split-brain `_ref.md` writes, or Developer/Ops/QA touching `full/` / frozen paths).
+    - `catastrophic=True`: Destructive operations (`rm -rf /|.git|_sdlc`, `DROP DATABASE/SCHEMA`,
+      cloud destroy, force-push main/dev) that require interactive human confirmation and are NEVER
+      silently auto-approved by `GZDC_SDLC_ALLOW_PROTECTED=1`.
+    - `hard_deny=False, catastrophic=False`: Confirmable SDLC gate (`full/` merge, `prd` deploy,
+      `frozenPaths` unfreeze) that can be pre-authorized via `GZDC_SDLC_ALLOW_PROTECTED=1`.
     """
-    if not allow and not hard_deny and os.environ.get("GZDC_SDLC_ALLOW_PROTECTED") == "1":
+    if (
+        not allow
+        and not hard_deny
+        and not catastrophic
+        and os.environ.get("GZDC_SDLC_ALLOW_PROTECTED") == "1"
+    ):
         allow = True
 
     if host in ("claude", "qwen"):
@@ -157,11 +190,11 @@ def emit_pre_tool_decision(
         else:
             codex_reason = (
                 reason
-                if hard_deny
+                if (hard_deny or catastrophic)
                 else (
                     f"{reason}"
                     "（Codex 下如需执行已获用户明确批准的上线合流或受保护操作，"
-                    "请由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动 Codex 会话或通过 /hooks 临时放行。）"
+                    "请使用 `_sdlc/.archive-lock` / `_sdlc/.prd-deploy-lock` 或由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动会话。）"
                 )
             )
             out = {
@@ -214,21 +247,58 @@ def strip_leading_dot_slash(path_str: str) -> str:
     return s.lstrip("/").rstrip("/")
 
 
-def detect_hub_role_anchor(root_dir: str) -> str:
-    """Return the `.role.<role>.md` filename in `root_dir` (or empty string if not an agent-hub workspace)."""
-    if not root_dir or not os.path.isdir(root_dir):
+def resolve_git_main_repo_from_worktree(repo_or_wt: str) -> str:
+    """If `repo_or_wt` is a linked `git worktree` (`.git` file pointing to `<main>/.git/worktrees/<id>`), return `<main>`."""
+    if not repo_or_wt:
+        return ""
+    dot_git = os.path.join(repo_or_wt, ".git")
+    if not os.path.isfile(dot_git):
         return ""
     try:
-        for fname in sorted(os.listdir(root_dir)):
-            if PROTECTED_ROLE_ANCHOR_RE.match(fname) and os.path.isfile(os.path.join(root_dir, fname)):
-                return fname
+        with open(dot_git, "r", encoding="utf-8") as gf:
+            first = gf.readline().strip()
+        if not first.lower().startswith("gitdir:"):
+            return ""
+        raw_gitdir = first.split(":", 1)[1].strip()
+        abs_gitdir = (
+            os.path.abspath(raw_gitdir)
+            if os.path.isabs(raw_gitdir)
+            else os.path.abspath(os.path.join(repo_or_wt, raw_gitdir))
+        )
+        norm = abs_gitdir.replace("\\", "/").rstrip("/")
+        marker = "/.git/worktrees/"
+        if marker in norm:
+            main_root = norm.split(marker, 1)[0]
+            if main_root and os.path.isdir(main_root):
+                return os.path.abspath(main_root)
     except Exception:
         return ""
     return ""
 
 
+def resolve_policy_root(root_dir: str) -> str:
+    """Resolve effective policy root (mapping linked `.WorkTree` back to main repo where git-ignored anchors & locks live)."""
+    if not root_dir:
+        return ""
+    return resolve_git_main_repo_from_worktree(root_dir) or root_dir
+
+
+def detect_hub_role_anchor(root_dir: str) -> str:
+    """Return the `.role.<role>.md` filename in `root_dir` or its linked main repo."""
+    for cand in dict.fromkeys((root_dir, resolve_policy_root(root_dir))):
+        if not cand or not os.path.isdir(cand):
+            continue
+        try:
+            for fname in sorted(os.listdir(cand)):
+                if PROTECTED_ROLE_ANCHOR_RE.match(fname) and os.path.isfile(os.path.join(cand, fname)):
+                    return fname
+        except Exception:
+            continue
+    return ""
+
+
 def find_hub_anchor_root(start_path: str) -> tuple[str, str]:
-    """Walk up from `start_path` to locate `(anchor_root, anchor_filename)` when `.role.*.md` is present."""
+    """Walk up from `start_path` (including across linked git worktrees) to locate `(anchor_root, anchor_filename)`."""
     if not start_path:
         return "", ""
     expanded = os.path.expanduser(start_path)
@@ -236,9 +306,12 @@ def find_hub_anchor_root(start_path: str) -> tuple[str, str]:
     if not os.path.isdir(cur):
         cur = os.path.dirname(cur)
     while cur and os.path.isdir(cur):
-        anchor = detect_hub_role_anchor(cur)
-        if anchor:
-            return cur, anchor
+        for check_dir in dict.fromkeys((cur, resolve_git_main_repo_from_worktree(cur))):
+            if not check_dir:
+                continue
+            anchor = detect_hub_role_anchor(check_dir)
+            if anchor:
+                return check_dir, anchor
         parent = os.path.dirname(cur)
         if parent == cur:
             break
@@ -246,21 +319,50 @@ def find_hub_anchor_root(start_path: str) -> tuple[str, str]:
     return "", ""
 
 
+def check_global_or_anchor_tamper(role: str, target_path: str, base_dir: str = "") -> str:
+    """Guard global/workspace Hook scripts, plugin packages, and `.role.*.md` anchors even outside `_sdlc/` workspaces."""
+    if not target_path:
+        return ""
+    expanded = os.path.expanduser(target_path.strip())
+    if os.path.isabs(expanded):
+        abs_p = os.path.abspath(expanded)
+    elif base_dir:
+        abs_p = os.path.abspath(os.path.join(base_dir, expanded))
+    else:
+        abs_p = os.path.abspath(expanded)
+
+    for candidate in dict.fromkeys((abs_p, os.path.realpath(abs_p))):
+        norm = candidate.replace("\\", "/").rstrip("/")
+        bname = os.path.basename(norm)
+        if PROTECTED_ROLE_ANCHOR_RE.match(bname):
+            if role != "solo" or os.path.exists(candidate):
+                return (
+                    f"[gzdc-sdlc · 角色锚点保护] 当前角色 `{role}` 严禁修改或删除由平台托管的角色身份锚点文件 `{bname}`。"
+                )
+        if role != "solo" and GLOBAL_OR_LOCAL_HOOK_TAMPER_RE.search(norm):
+            return (
+                f"[gzdc-sdlc · 门禁防篡改保护] 当前角色 `{role}` 严禁修改全局或工作区安全门禁配置及插件脚本 `{norm}`。"
+            )
+    return ""
+
+
 def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> str:
     """Return a non-empty block reason if `role` is forbidden from writing `rel_posix` inside an _sdlc/ workspace."""
-    if role == "solo":
-        return ""
-
     clean = strip_leading_dot_slash(rel_posix)
     if not clean or clean == ".":
         return ""
 
-    if PROTECTED_ROLE_ANCHOR_RE.match(clean):
+    if PROTECTED_ROLE_ANCHOR_RE.match(os.path.basename(clean)) and (
+        role != "solo" or (root and detect_hub_role_anchor(root))
+    ):
         return (
             f"[gzdc-sdlc · 角色锚点保护] 当前角色 `{role}` 严禁修改由平台托管的角色身份锚点文件 `{clean}`。"
         )
 
-    if PROTECTED_HOOK_TAMPER_RE.match(clean):
+    if role == "solo":
+        return ""
+
+    if PROTECTED_HOOK_TAMPER_RE.match(clean) or GLOBAL_OR_LOCAL_HOOK_TAMPER_RE.search("/" + clean):
         return (
             f"[gzdc-sdlc · 门禁防篡改保护] 当前角色 `{role}` 严禁修改安全门禁配置或插件脚本 `{clean}`。"
         )
@@ -271,7 +373,7 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
             f"角色 `{role}` 严禁在运行期自行修改宿主 CLI/MCP 主配置文件 `{clean}`（扩展与 MCP 统一由 Hub 管理台下发）。"
         )
 
-    if clean == PRD_DEPLOY_LOCK_REL and role != "ops":
+    if clean in PRD_DEPLOY_LOCK_RELS and role != "ops":
         return (
             f"[gzdc-sdlc · 生产部署锁保护] 当前角色 `{role}` 严禁创建或修改生产部署审批锁 `{clean}`（仅限 @Ops 在获人类 PO 显式批准后单次创建并立即清理）。"
         )
@@ -324,13 +426,14 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
     if role == "ops":
         if (
             ACTIVE_SPRINT_FILE_RE.match(clean)
+            or clean == ALT_PRD_DEPLOY_LOCK_REL
             or clean in WORKSPACE_CLI_CONFIG_EXACT
             or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
         ):
             return ""
         return (
             f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（多环境部署与数据库存量影响核查员），对仓库内所有业务源码、原型及部署/数据库脚本强制只读（严禁写入 `{clean}`；"
-            "可写范围仅限活跃 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态列流转［`🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`，严禁增删任务或改实施详情］、本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 及系统 `/tmp/` 临时目录）。"
+            "可写范围仅限活跃 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态列流转［`🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`，严禁增删任务或改第 9 列实施详情］、单次生产部署锁、本机 CLI 配置目录及系统 `/tmp/`）。"
             "若 `local`/`dev`/`test`/`uat` 部署发现需补充/修正 `03_Data` 迁移脚本或部署脚本报错，请将任务状态置为 `🔧 待Dev修复` 并通知 @Developer 修复（连续 2 次未通过则置为 `⚠️ 待PO裁决` 中断部署并通知 PO）；"
             "若 `prd` 部署前发现需补 `03_Data` 迁移或部署报错，请将状态置为 `⚠️ 待PO裁决` 立即中断并通知 PO 决策。"
         )
@@ -345,7 +448,7 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
             return ""
         return (
             f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署/数据库脚本 `{clean}`"
-            "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`）。"
+            "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 CLI 配置目录）。"
             "发现问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置为 `🔧 待Dev修复`、`prd` 置为 `⚠️ 待PO裁决`；严重缺陷将原任务置为 `❌ QA未通过({env})`，小问题将原任务置为 `✅ QA通过({env})`）。"
         )
 
@@ -396,35 +499,6 @@ def find_all_sdlc_roots(payload: dict) -> list[str]:
         if found and found not in roots:
             roots.append(found)
     return roots
-
-
-def resolve_git_main_repo_from_worktree(repo_or_wt: str) -> str:
-    """If `repo_or_wt` is a linked `git worktree` (`.git` file pointing to `<main>/.git/worktrees/<id>`), return `<main>`."""
-    if not repo_or_wt:
-        return ""
-    dot_git = os.path.join(repo_or_wt, ".git")
-    if not os.path.isfile(dot_git):
-        return ""
-    try:
-        with open(dot_git, "r", encoding="utf-8") as gf:
-            first = gf.readline().strip()
-        if not first.lower().startswith("gitdir:"):
-            return ""
-        raw_gitdir = first.split(":", 1)[1].strip()
-        abs_gitdir = (
-            os.path.abspath(raw_gitdir)
-            if os.path.isabs(raw_gitdir)
-            else os.path.abspath(os.path.join(repo_or_wt, raw_gitdir))
-        )
-        norm = abs_gitdir.replace("\\", "/").rstrip("/")
-        marker = "/.git/worktrees/"
-        if marker in norm:
-            main_root = norm.split(marker, 1)[0]
-            if main_root and os.path.isdir(main_root):
-                return os.path.abspath(main_root)
-    except Exception:
-        return ""
-    return ""
 
 
 def get_configured_worktree_roots(
@@ -515,7 +589,7 @@ def split_worktree_path(
 
 
 def resolve_target_root_and_rel(payload: dict, target_path: str) -> tuple[str, str, str]:
-    """Resolve target_path into (sdlc_root, rel_posix, abs_target)."""
+    """Resolve target_path into (sdlc_root, rel_posix, abs_target), following in-repo symlinks safely."""
     base_dir = get_base_dir(payload)
     expanded_target = os.path.expanduser(target_path)
     if os.path.isabs(expanded_target):
@@ -528,6 +602,15 @@ def resolve_target_root_and_rel(payload: dict, target_path: str) -> tuple[str, s
     root = walk_up_for_sdlc(abs_target)
     if root:
         rel_posix = os.path.relpath(abs_target, root).replace("\\", "/")
+        # Prevent in-repo symlinks from escaping or pointing into frozenPaths / full/ undetected
+        try:
+            real_root = os.path.realpath(root)
+            real_target = os.path.realpath(abs_target)
+            if real_target != os.path.abspath(abs_target):
+                if real_target == real_root or real_target.startswith(real_root + os.sep):
+                    rel_posix = os.path.relpath(real_target, real_root).replace("\\", "/")
+        except Exception:
+            pass
     else:
         roots = find_all_sdlc_roots(payload)
         wt_info = split_worktree_path(
@@ -537,15 +620,22 @@ def resolve_target_root_and_rel(payload: dict, target_path: str) -> tuple[str, s
         if (
             roots
             and wt_info is not None
-            and len(wt_info[1]) >= 3
+            and len(wt_info[1]) >= 2
             and not any(any(ch in seg for ch in "*?[") for seg in wt_info[1][:2])
         ):
-            repo_seg = wt_info[1][0]
-            root = next(
-                (r for r in roots if os.path.basename(r.rstrip("/\\")) == repo_seg),
-                roots[0],
-            )
-            rel_posix = "/".join(wt_info[1][2:])
+            repo_names = {os.path.basename(r.rstrip("/\\")): r for r in roots}
+            if wt_info[1][0] in repo_names and len(wt_info[1]) >= 3:
+                root = repo_names[wt_info[1][0]]
+                rel_posix = "/".join(wt_info[1][2:])
+            elif wt_info[1][1] == "_sdlc":
+                # 1-level worktree layout: ../.WorkTree/<TaskID>/_sdlc/...
+                root = roots[0]
+                rel_posix = "/".join(wt_info[1][1:])
+            elif len(wt_info[1]) >= 3:
+                root = roots[0]
+                rel_posix = "/".join(wt_info[1][2:])
+            else:
+                rel_posix = strip_leading_dot_slash(target_path)
         else:
             rel_posix = strip_leading_dot_slash(target_path)
 
@@ -582,30 +672,38 @@ def get_protected_full_patterns(manifest: dict) -> list[str]:
 
 
 def has_active_archive_lock(root: str, manifest: dict) -> bool:
-    """Check if `_sdlc/.archive-lock` is present and matches `manifest.currentVersion` for headless `full/` merge."""
+    """Check if `_sdlc/.archive-lock` is fresh (<= 30m) and matches `manifest.currentVersion` for headless `full/` merge."""
     if not root:
         return False
-    lock_path = os.path.join(root, "_sdlc", ".archive-lock")
-    if not os.path.isfile(lock_path):
-        return False
-    try:
-        with open(lock_path, "r", encoding="utf-8") as lf:
-            token = lf.read().strip()
-    except Exception:
-        return False
-    if not token:
-        return False
-    cur_ver = manifest.get("currentVersion")
-    if isinstance(cur_ver, str) and cur_ver.strip():
-        return token == cur_ver.strip()
-    return bool(re.match(r"^\d+\.\d+\.\d+$", token))
+    for check_root in dict.fromkeys((root, resolve_policy_root(root))):
+        lock_path = os.path.join(check_root, "_sdlc", ".archive-lock")
+        if not os.path.isfile(lock_path):
+            continue
+        try:
+            age = time.time() - os.path.getmtime(lock_path)
+            if age < -60 or age > ARCHIVE_LOCK_MAX_AGE_SECS:
+                continue
+            with open(lock_path, "r", encoding="utf-8") as lf:
+                token = lf.read().strip()
+        except Exception:
+            continue
+        if not token:
+            continue
+        cur_ver = manifest.get("currentVersion")
+        if isinstance(cur_ver, str) and cur_ver.strip():
+            if token == cur_ver.strip():
+                return True
+        elif re.match(r"^\d+\.\d+\.\d+$", token):
+            return True
+    return False
 
 
 def has_active_init_lock(root: str) -> bool:
-    """Check if `_sdlc/.init-lock` is valid for initial brownfield onboarding (anti-tamper: requires 0 prior commits of `_sdlc/manifest.json` and mtime <= 30m)."""
+    """Check if `_sdlc/.init-lock` is valid for initial brownfield onboarding (0 prior commits of `_sdlc/manifest.json` and mtime <= 30m)."""
     if not root:
         return False
-    lock_path = os.path.join(root, "_sdlc", ".init-lock")
+    policy_root = resolve_policy_root(root)
+    lock_path = os.path.join(policy_root, "_sdlc", ".init-lock")
     if not os.path.isfile(lock_path):
         return False
     try:
@@ -615,27 +713,30 @@ def has_active_init_lock(root: str) -> bool:
     except Exception:
         return False
 
-    # Anti-abuse guard: if inside a Git repo, `_sdlc/manifest.json` must NOT have any committed history yet.
-    ok_repo, is_wt = _run_git(root, ["rev-parse", "--is-inside-work-tree"])
+    ok_repo, is_wt = _run_git(policy_root, ["rev-parse", "--is-inside-work-tree"])
     if ok_repo and is_wt.lower() == "true":
-        ok_log, sha = _run_git(root, ["log", "-n", "1", "--format=%H", "--", "_sdlc/manifest.json"])
+        ok_log, sha = _run_git(policy_root, ["log", "-n", "1", "--format=%H", "--", "_sdlc/manifest.json"])
         if ok_log and sha.strip():
             return False
     return True
 
 
 def has_active_prd_deploy_lock(root: str) -> bool:
-    """Check if `.agents/.prd-deploy-lock` exists and is fresh (<= 15m) after explicit human PO confirmation."""
+    """Check if `.agents/.prd-deploy-lock` or `_sdlc/.prd-deploy-lock` exists and is fresh (<= 15m)."""
     if not root:
         return False
-    lock_path = os.path.join(root, ".agents", ".prd-deploy-lock")
-    if not os.path.isfile(lock_path):
-        return False
-    try:
-        age = time.time() - os.path.getmtime(lock_path)
-        return -60 <= age <= PRD_DEPLOY_LOCK_MAX_AGE_SECS
-    except Exception:
-        return False
+    for check_root in dict.fromkeys((root, resolve_policy_root(root))):
+        for rel_lock in PRD_DEPLOY_LOCK_RELS:
+            lock_path = os.path.join(check_root, *rel_lock.split("/"))
+            if not os.path.isfile(lock_path):
+                continue
+            try:
+                age = time.time() - os.path.getmtime(lock_path)
+                if -60 <= age <= PRD_DEPLOY_LOCK_MAX_AGE_SECS:
+                    return True
+            except Exception:
+                continue
+    return False
 
 
 @lru_cache(maxsize=128)

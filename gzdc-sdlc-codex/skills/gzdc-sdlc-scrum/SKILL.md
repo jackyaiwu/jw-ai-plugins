@@ -55,7 +55,7 @@ description: >-
        3. 切换到活跃版本分支：若 `origin/{x.y.z}` 已存在，执行 `git checkout "{x.y.z}" && git pull origin "{x.y.z}"`（首次检出用 `git checkout -b "{x.y.z}" --track "origin/{x.y.z}"`）；**若远端尚不存在 `origin/{x.y.z}` 但 `sprint{x.y.z}`（如 Outline 云端纯后端/缺陷迭代）已存在锁死好的待做任务，直接基于最新 `origin/<devBranch>` 执行 `git checkout -b "{x.y.z}" && git push -u origin "{x.y.z}"` 自愈建好远端版本分支**，确认主工作区干净后进入 Step B。
    - **Step B · 零额外轮次极速分波规划与本机 `.WorkTree` 并行/单树隔离开发（仅 `solo` / `@Developer` 执行，主会话始终驻留主仓）**：
      - **分流短路准则（单任务 `0s` 直通 vs 多任务极速零重叠并行）**：
-       - **当待办条目数 `== 1`（单任务快速直通）**：跳过分波与 Subagent，直接在主会话创建单个 `../.WorkTree/<repo-name>/<TaskID>`（状态置 `🟡 Dev开发中`，`依赖/波次` 填 `Wave 1` 或保留 `-`），完成代码、单测与本地 commit 后直接进入 Step C 合并推送。
+       - **当待办条目数 `== 1`（单任务快速直通）**：跳过分波与 Subagent，可直接在当前 `{x.y.z}` 版本分支（或创建单个 `../.WorkTree/<repo-name>/<TaskID>`）完成代码、单测与提交（状态置 `🟡 Dev开发中`，`依赖/波次` 填 `Wave 1` 或保留 `-`），随后直接进入全量自检与提测推送。
        - **当待办条目数 `≥ 2`（DAG 严格零重叠分波 + `gzdc-task-coder` 并行编码）**：
          1. **Step B1 · 同轮极速严格零重叠分波（耗时 `~3~6s`，严禁慢速全仓重扫）**：
             - **禁止为了分波把代码库重读一遍**：直接提取各待办条目（`🔧 待Dev修复`、`🛡️ 安全`、`🔥 紧急` 优先于常规 `⚪ 待Dev开发`）已锁定的 `依赖/波次` 前置声明与 `实施详情` 中的改动文件路径，并补入必经隐式公共入口（如涉及 DB 表改动必含 `db.py` 与同一 `delta/{x.y.z}/*.sql`；新增路由/页面必含对应聚合挂载入口如 `app.py`/`router.py`/`App.tsx`；增改依赖必含 `pyproject.toml`/`package*.json`；仅当某单未写明具体文件名时，最多执行 1 条毫秒级 `rg`/`ls` 核实路径）。
@@ -68,7 +68,7 @@ description: >-
               mkdir -p "../.WorkTree/<repo-name>"
               git worktree add -b "task/<TaskID>" "../.WorkTree/<repo-name>/<TaskID>" "{x.y.z}"
               ```
-              若主仓对应子项目已存在 git-ignored 的 `.venv` 或 `node_modules` 且该 Task 不修改依赖清单（`pyproject.toml`/`package*.json`），主控顺手将其软链（`ln -s`）至对应 Worktree（有 `.role.*.md` 时亦可软链），省去多份重复安装依赖的 CPU/内存与磁盘开销。
+              若主仓对应子项目已存在 git-ignored 的 `.venv` 或 `node_modules` 且该 Task 不修改依赖清单（`pyproject.toml`/`package*.json`），主控顺手将其软链（`ln -s`）至对应 Worktree（有 `.role.*.md` 时亦可软链；注意确认 `.gitignore` 中 `.venv` 与 `node_modules` 不带末尾斜杠 `/`，防止 Git 将软链当作普通文件提交入库），省去多份重复安装依赖的 CPU/内存与磁盘开销。
          3. **Step B3 · 单轮并发唤起 `gzdc-task-coder` 子智能体（含同波禁改文件围栏）**：
             - 在**同一轮次**中通过 Codex 原生多智能体（`spawn_agent` 指定 `agent_type="gzdc-task-coder"` 与 `fork_turns="none"`；若当前 CLI 仅支持内置类型可回退 `agent_type="worker"` 并在 `message` 中附带任务围栏）为本波（`Wave k`）的所有 Tasks 并行创建子智能体，**随后必须调用 `wait_agent`（旧版 CLI 为 `wait`）阻塞等待本波所有已派发子智能体全部返回**后再进入串行合流（同样调用只读审计子智能体后也必须 `wait_agent` 并在主会话继续完成 `git push`、看板同步与末尾 `👉 交接` 后方可结束本轮）。
             - 派发给每个 `gzdc-task-coder` 的 Prompt 必须显式包含：① `TaskID` 与 `类型`；② 专属 `WorktreePath` 绝对路径与分支 `task/<TaskID>`；③ 该单完整 4 段式 `实施详情`（及原型路径，提醒忽略 `data-prototype-only="true"` 顶栏）；④ **`SiblingReservedFiles`（本波其他并行任务已锁定的禁改文件清单）**；⑤ **轻量定向验证命令**（仅跑单文件 Lint/类型检查/本任务定向单测，不跑多份重复全量 `vite build`，不占固定端口）。

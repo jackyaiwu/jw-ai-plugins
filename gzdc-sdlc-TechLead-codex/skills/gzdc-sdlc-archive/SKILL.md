@@ -32,13 +32,13 @@ description: >-
 遍历已启用的数据库实例（若 `数据库实例: none` 则跳过 DB 合流）与启用了 `full/delta` 双轨的 Infra 目录（若存在 `_ref.md`，在其指向的原物理路径执行合流）：
 1. **数据脚本合流 (`deploy/db/<db_id>/`)**：
    - 若 `delta/{x.y.z}/{x.y.z}_01_DDL.sql` 存在：合流更新至 `full/full_01_DDL.sql`；
-   - 若跨环境通用 `{x.y.z}_02_Seed.sql` 存在：**同步合流至 `full/` 下所有已登记环境的 `full_02_Seed_{env}.sql`**；
+   - 若跨环境通用 `{x.y.z}_02_Seed.sql` 存在：**合流至 `full/full_02_Seed.sql`（若项目采用分环境全量 Seed 则同步合流至各已登记环境的 `full_02_Seed_{env}.sql`）**；
    - 若分环境 `{x.y.z}_02_Seed_{env}.sql` 存在：分别合流至对应环境的 `full/full_02_Seed_{env}.sql`；
    - `{x.y.z}_03_Data*.sql` 为存量迁移脚本，**保留在 `delta/{x.y.z}/` 留档，不合流进 `full_02_Seed`**。
 2. **基础设施基线合流 (`deploy/infra/**/`)**：
    - 若某环境（如 `prd` K8s）启用了 `full/` + `delta/{x.y.z}/` 且本版本有变更 YAML，将其最新配置合流更新回对应 `full/`。
 
-> 注：为同时兼容桌面交互式终端与飞书等无头（Headless）长连接环境，`solo` 或 `@Tech-Lead` 在已获人类 PO 明确批准上线、正式开始合流 `full/` 前，可先写入临时归档锁 `_sdlc/.archive-lock`（内容为当前待归档版本号 `{x.y.z}`），`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 校验归档锁有效后将免弹窗放行 `full/` 合流写入；**合流步骤一结束，必须立即删除 `_sdlc/.archive-lock`**（例如执行 `rm _sdlc/.archive-lock`，注意不加 `-rf`/`-f`，严禁将 `.archive-lock` 提交入库）。
+> 注：为同时兼容桌面交互式终端与飞书等无头（Headless）长连接环境，`solo` 或 `@Tech-Lead` 在已获人类 PO 明确批准上线、正式开始合流 `full/` 前，可先写入临时归档锁 `_sdlc/.archive-lock`（内容为当前待归档版本号 `{x.y.z}`，有效期 ≤ 30 分钟），`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 校验归档锁有效后将免弹窗放行 `full/` 合流写入；**合流步骤一结束，必须立即执行 `rm -f _sdlc/.archive-lock` 删除锁文件**（严禁将 `.archive-lock` 提交入库）。
 
 ### 第 2 步：延期任务迁出与 Sprint 归档（区分本地模式与 Outline 模式）
 1. **先迁出未上线延期任务（防埋没丢失）**：检查活跃 `sprint{x.y.z}` 中是否存在未随本次版本上线的延期条目（如 `📝 待TL设计` / `👀 待PO确认` / `⚪ 待Dev开发` / `🟡 Dev开发中` / `🔧 待Dev修复` / `🚀 待Ops部署` / `🔵 待QA验收(*)`；注：若存在 `❌ QA未通过(*)` 或 `⚠️ 待*裁决` 条目，必须先修复验过或经人类 PO 显式裁决延期迁出；已显式标为 `🚫 已取消` 的砍单条目保留在本迭代归档留痕防流水号断号，无需迁出）；若有延期条目，**必须先将其移入下一版本 `sprint{next}`（或退回 `Backlog` 并置为 `📥 待排期`，严格保持其已锁定的任务 ID 不变）**。

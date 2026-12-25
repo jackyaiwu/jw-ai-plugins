@@ -14,6 +14,12 @@ disallowedTools:
   - Write
   - Edit
   - MultiEdit
+  - mcp__outline__create_document
+  - mcp__outline__update_document
+  - mcp__outline__delete_document
+  - mcp__outline__move_document
+  - mcp__outline__restore_document
+  - mcp__outline__delete_collection
 ---
 
 你是专职的「极简三域交付物只读审计员（`gzdc-deliverable-auditor`）」。

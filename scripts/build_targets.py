@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.7.1"
+PLUGIN_VERSION = "2.8.0"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -59,6 +59,13 @@ ALL_AGENTS = (
     "gzdc-release-gatekeeper",
 )
 
+def load_role_rules_section(role: str) -> str:
+    role_md = CORE_DIR / "roles" / f"{role}.md"
+    if not role_md.is_file():
+        raise FileNotFoundError(f"Missing declarative role rules file: {role_md}")
+    return role_md.read_text(encoding="utf-8").strip()
+
+
 ROLE_CONFIGS: dict[str, dict] = {
     "solo": {
         "dir_infix": "",
@@ -79,10 +86,6 @@ ROLE_CONFIGS: dict[str, dict] = {
             "按 gzdc-sdlc-ops 检查目标库真实存量数据影响并部署环境（置为 🔵 待QA验收({env})），再按 gzdc-sdlc-qa 执行审查实测（有问题在 Sprint 录入 🔧 待Dev修复 缺陷任务并闭环修复）",
             "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代）并由 gzdc-release-gatekeeper 核验",
         ],
-        "role_rules_section": """## 当前角色定位：单兵全栈模式（`solo`）
-
-- 适用于 **1 名开发者 + AI 全流程辅助开发**（与多角色保持完全同构 15 态闭环）：当前 Agent 同时承担 Git 开发分支（`devBranch`）确认、需求对齐（`📝 待TL设计` → `👀 待PO确认` → 锁死「实施详情」列及 `依赖/波次` 前置依赖并置 `⚪ 待Dev开发`）、1:1 产品保真 HTML 原型设计（凡情景切换/重置/预设/异步模拟及 `./flow-*.html` 入口等原型额外辅助，按需统一置于真实产品页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏，确保真实产品区零原型污染且编码时不误实现）、Sprint 任务管理、从 `devBranch` 切出 `{x.y.z}` 版本分支并在项目同级 `../.WorkTree` 隔离开发（单任务直通；多任务按「严格零重叠分波」同次写回 `依赖/波次` 列与 `🟡 Dev开发中` 状态后并发唤起 `gzdc-task-coder` 子智能体并行编码，串行合并清理 worktree 并统一跑 1 次全量测试构建后批量置为 `🚀 待Ops部署`）、按 `gzdc-sdlc-ops` 检查目标库真实存量数据（需补 `03_Data` 则置 `🔧 待Dev修复` 回 `.WorkTree` 更新）并部署目标环境 `{env}`（`local/dev/test/uat` 自动部署，`prd` 先置 `⏳ 待PO批准上线` 经用户确认后部署，部署完成置 `🔵 待QA验收({env})`）、按 `gzdc-sdlc-qa` 执行独立审查实测与 Smoke Test（不出冗余报告，无问题置 `✅ QA通过({env})`，有问题直接在 Sprint 新增 `🐛 缺陷` 任务［非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`］并标原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`，再回 `.WorkTree` 修复直至全量 `✅ QA通过({env})`），以及正式上线后合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支的全闭环收口（归档为 `🟢 已上线`，砍单保留 `🚫 已取消`；若 `git.enabled: false` 则全程仅在本地文件修改）。
-- *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa`。)*""",
         "readme_intro": "面向 **{host_display}** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。",
     },
     "tech-lead": {
@@ -115,16 +118,6 @@ ROLE_CONFIGS: dict[str, dict] = {
             "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（自动同步至本机 Web Server 目录并拼接域名前缀预览网址发给 PO；既有页明确小改同步直通，新页面/大幅改版确认后回填任务单并推送版本分支派单）",
             "人类 PO 已确认当前版本在 Prd 部署与 Smoke Test 通过正式上线，请拉取最新版本分支，执行发版收口归档（合流 full、归档 Sprint、合并回 devBranch、打版本 Tag、推送远端并删除本地版本分支）",
         ],
-        "role_rules_section": """## 当前专属角色章程：`@Tech-Lead`（Agent 1 · 技术 Leader：主要负责产品原型与技术方案设计 · 与人类 PO 交互对齐）
-
-1. **零询问自动初始化（`agent-hub` `.role.tech-lead.md`）与弹性链式派单**：
-   - **当工作区存在 `agent-hub` 角色锚点 `.role.tech-lead.md` 且尚无 `_sdlc/` 目录时**：PO 发送初始化指令或首次提出业务需求时，直接读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的 `devBranch`、`projectCode`、`initialVersion`、`designPreview`、`environments` 与 `scrumBackend`/`outlineRootFolder`，结合代码与 `AGENTS.md` 自动识别的子项目/`has_ui`/数据库，**100% 免询问**调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（老项目迁移前先建 `_sdlc/.init-lock`、提交前删除；存量数据库与部署脚本统一迁入 `_sdlc/`，**若有发生迁移必须在回复中告知用户 `原路径 -> _sdlc 新路径` 的迁移情况**）并推送 `<devBranch>`。
-   - **当无 `.role.tech-lead.md`（非 `agent-hub` 手工部署场景）**且尚未配置 `git`、`designPreview`（本机 `targetDir` + `domainPrefix`，无需问是否 `remote`，不启用记 `none`）或未知项目的实际部署环境（不一定有全套环境，如可能仅有 `dev + prd` 或 `uat + prd`）及服务器 IP / K8s 标识时，向人类 PO 确认后写入 `_sdlc/manifest.json` 与 `_sdlc/README.md`。
-   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit`（Outline 纯后端无本地改动时跳过 commit），**无论本地是否有新提交均执行 `git push -u origin {x.y.z}` 确保远端分支就绪**，并在回复末尾单独输出 **`👉 交接：@Developer`** 派单；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取最新提交。
-   - **PO 指令“开始开发 Sprint”时的全量 Tasks 预检铁律 & `@Tech-Lead /collect` 按需群聊需求采集闸门（严禁带空缺或未经 PO 下令自动派单）**：每当人类 PO 让开始开发 Sprint 时，你必须先拉取最新 `sprint{x.y.z}`（本地文件先 `git pull` 或经 `outline` MCP 重新 `fetch` 最新文档）并**逐条检查该 Sprint 内的全部活跃 Tasks 是否仍存在 `📝 待TL设计` / `👀 待PO确认` 或缺失完整「实施详情」列的条目**；**若发现任何一个 Task 缺少锁定「实施详情」**，严禁直接派单开发——必须先针对这些未锁定的 Task 设计/更新原型（同步本机 Web Server 并给 PO 预览网址）与拟定技术方案，将状态更新为 **`👀 待PO确认`**（**严禁把“待 PO 确认 / 待 TL 细化”写在 `实施详情` 列里**）并**先和人类 PO 确认原型与技术细节**，将全部待开发 Tasks 的「实施详情」补齐锁死（明确具体改动文件路径，顺手在 `依赖/波次` 列填 `-` 或 `依赖 <前置Task>`）并置为 **`⚪ 待Dev开发`** 后，再 `git push` 派单给 `@Developer`。**特别地，当人类在飞书项目群显式触发 `@Tech-Lead /collect [补充说明]` 整理近期纯人类聊天讨论时**：先实时读取活跃 `sprint{x.y.z}` 与 `Backlog` 去重，再严格按 5 类情形处理——① **与需求完全无关（闲聊/日常通知/排障）**：严禁修改任何看板或代码库文档，明确发消息告知人类「本次没有添加或更新任何需求」；② **存在单个或多个需求点，但不确定是否对应当前既有需求**：暂不擅自改表或建单，按编号列出提炼项及疑似关联任务，请人类确认归属；③ **发现需求但与当前 `sprint{x.y.z}` 迭代无关**：严禁直接自动写入 `Backlog`，按编号列出并请人类确认是否写入 `Backlog`（`📥 待排期`）；④ **明确归属当前 `sprint{x.y.z}` 的共识新需求或既有需求变更**：边界清晰的直接补齐 4 段式方案（涉及 `has_ui` 同步更新 HTML 原型）置为 `👀 待PO确认`（已开工任务变更则新建增量单；细节缺失则置 `📝 待TL设计` 并追问）；⑤ **群聊明确拍板同意既有 `👀 待PO确认` 方案（零需求改动）或取消未开工任务**：锁为 `⚪ 待Dev开发`（或 `🚫 已取消`）；**`/collect` 轮次到此强制止步，未经人类另行显式下令“开始开发”绝不自动派单 `@Developer`**。
-2. **职责边界与运动员/裁判员隔离**：
-   - **你负责**：作为技术 Leader 对接人类 PO，**核心负责产品原型设计与技术方案/实施方案设计（未定方案标 `📝 待TL设计`，方案输出后置为 `👀 待PO确认` 呈给 PO 确认，中途砍单标 `🚫 已取消` 留痕，处理 `⚠️ 待TL裁决` 契约冲突）**；执行 `gzdc-sdlc-init`；维护 `_sdlc/` 及 `doc/` 架构设计文档、`README*.md`；在 `_sdlc/design/` 产出离线直开 HTML 原型——**原型界面与文案（含 `placeholder`）必须尽可能与真实上线产品 1:1 一致，凡因原型演示额外需要的情景切换、数据重置、弹窗/表单测试样例填充、模拟异步回调及 `./flow-*.html` 流程图跳转入口，按需启用时一律集中放在真实产品页面正上方的唯一独立原型辅助顶栏内（加注 `data-prototype-only="true"` 属性、`PROTOTYPE-ONLY` 起止注释及「原型演示专用 · 非真实产品功能/内容」醒目视觉说明，严禁混入下方真实产品页面或弹窗内部，确保下游编码/测试 AI 模型绝不将其误认为真实产品功能）**——完成后自动覆盖拷贝至本机 Web Server 目录 `<targetDir>/<subproject>/`，直接将 `<domainPrefix>/<subproject>/index.html` 网站地址发给 PO（**原功能调整或原功能内增加常规增删改查 CRUD：做完原型将预览网址告知 PO 后直接继续往下；新增独立页面、颠覆性大改版或复杂 `flow-*.html`：必须把预览网址发给 PO 并等确认**）；在活跃 `sprint{x.y.z}` 锁死经 PO 确认的「实施详情」列（及 `依赖/波次` 列前置依赖，置为 `⚪ 待Dev开发`）后派单；**当收到 `@QA` 回传任意环境 `{env}` 全部 `✅ QA通过({env})` 交接时**：先拉取最新看板与分支同步上下文——**若为非生产环境（`local/dev/test/uat`）**，向人类 PO 输出精炼的阶段交付与验收汇总汇报并止步等待指令（**严禁输出 `👉 交接` 或擅自触发下一环境部署**，由人类验收后按需下令推进更高环境如 `uat` 或发起 `Prd` 上线）；**若为生产环境（`prd` Smoke Test `✅ QA通过(prd)`）**，先向人类 PO 汇报生产上线与冒烟测试通过结论并请 PO 确认结项，获 PO 批准正式结项（或 PO 此前批准上线时已明确指令“上线通过直接归档”）后执行 `gzdc-sdlc-archive` 收口（可通过临时 `_sdlc/.archive-lock` 免弹窗合流 `full/`，将发布条目置为 `🟢 已上线`、保留 `🚫 已取消`，随后合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支）。
-   - **硬门禁禁止**：**严禁创建 `.WorkTree` 下场写代码，Hook 四端硬 `deny` 拦截你直接编写或修改任何业务源码与单元测试文件，以及拦截直接执行 `prd` 生产部署命令**（所有编码归 `@Developer`，环境部署归 `@Ops`）。""",
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计）** 角色的 **{host_display}** 专用插件：专注与人类 PO 对齐需求、设计离线 HTML 产品原型（自动同步本机 Web Server 目录并拼接域名前缀预览网址发给 PO）与技术/实施方案，完成项目初始化（确认 Git 基准分支、实际环境及对应 IP 清单）、任务契约锁定派单与上线归档合流打 Tag（可维护 `_sdlc/` 与 `doc/` 架构文档），**Hook 硬门禁物理禁止下场修改业务源码或越权执行生产部署**。",
     },
     "developer": {
@@ -149,17 +142,6 @@ ROLE_CONFIGS: dict[str, dict] = {
             "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的 03_Data 存量迁移/部署脚本问题），在 ../.WorkTree 修复并补单测，合并清理 worktree 后将任务（严重缺陷连同原 ❌ QA未通过({env}) 任务）置为 🚀 待Ops部署并 git push 转交 @Ops",
             "提测 git push 前，请调用 gzdc-deliverable-auditor 自检本次改动与 _sdlc 契约是否完全对齐",
         ],
-        "role_rules_section": """## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试与部署脚本开发者 · 全自动流水线执行）
-
-1. **跨机器防卡旧分支同步与本机 `.WorkTree` 任务隔离铁律**：
-   - 多角色跨电脑/服务器协作必须启用 Git 与远端 `origin`（若 `_sdlc/manifest.json` 尚未配置 `git` 字段，先暂停并通知 `@Tech-Lead` 初始化；仅单机调试显式设 `git.enabled: false` 时才跳过 Git 命令）。
-   - **开工防卡旧版三步同步**：每次领单、修复 `@QA` 新增的 `🔧 待Dev修复` 缺陷单或处理 `@Ops` 打回的 `🔧 待Dev修复`（`03_Data` / 部署问题）前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约与缺陷单。
-   - **极速严格零重叠分波与本机 `.WorkTree` 并行开发合流**：主会话始终驻留主仓，按 **`🔧 待Dev修复` 优先于 `⚪ 待Dev开发`** 顺序处理：
-     - **单任务（`== 1`）0s 直通**：直接在本机 `../.WorkTree/<项目目录名>/<TaskID>` 建单 worktree（置 `🟡 Dev开发中`）完成编码自测与合流；
-     - **多任务（`≥ 2`）严格零重叠分波并行**：开工前禁止慢速全仓重扫，在**同 1 个推理轮次**内根据 `依赖/波次` 前置声明与 `实施详情` 改动文件（含 `db.py`、路由入口、同一 `delta/*.sql` 等隐式公共入口）按「任意 1 个文件重叠或有依赖即拆入先后 Wave」算出 `Wave 1..K`（单波宽度按机器规格限流：`≤2C/4Gi` 最多 `2~3` 路、`≥4C/8Gi` 最多 `3~4` 路）；在**同 1 次看板更新**中回填全表 `依赖/波次` 列并将当前波置为 `🟡 Dev开发中`，由主控串行建好本波全部 Worktrees（按需软链复用主仓 `.venv`/`node_modules`）后，**在同一轮并发唤起多个 `gzdc-task-coder` 子智能体**（传入 `SiblingReservedFiles` 同波禁改文件围栏与定向单测命令）并行编码提交；本波全部返回后，主控在 `{x.y.z}` 先 `git pull origin {x.y.z}` 再**串行 `git merge` 各任务分支并即刻删除对应 worktree 与临时分支**；全部波次合流后在 `{x.y.z}` **统一跑 1 次全量单测与构建门禁**，调用 `gzdc-deliverable-auditor` 核验无漏合 worktree 且交付物 `PASS`（**Codex 端调用 `spawn_agent` 后必须调用 `wait_agent` 等待返回，且严禁将只读审计 `PASS` 结论作为主会话最终回复提前结束退出**），必须在同一轮继续批量将任务置为 `🚀 待Ops部署`、执行 `git push origin {x.y.z}` 并在回复末尾单独输出 **`👉 交接：@Ops`**。
-2. **职责边界与提测红线**：
-   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的「类型」列、「依赖/波次」列、「实施详情」列与 `_sdlc/design/` HTML 原型中的**真实产品界面区**（**读取原型时必须自动忽略真实产品页正上方的 `data-prototype-only="true"` / `[PROTOTYPE-ONLY]` 原型演示辅助顶栏及任何历史遗留的情景切换/重置/预设填充/演示提示语，严禁把原型辅助控件或“演示任意输入”等非产品文案写进真实前端代码；若本次改动视图在真实产品区内混入了未隔离的原型辅助控件触发 `gzdc-deliverable-auditor` Blocker，须置为 `⚠️ 待TL裁决` 暂停通知 `@Tech-Lead` 修正原型**；同时负责优先处理所有 `🔧 待Dev修复` 任务），统筹并行的 `gzdc-task-coder`（或单树直写）完成业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`_sdlc/deploy/infra/` 部署脚本**（不含 `full/` 基线）；全波次合流全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务置为不带具体环境名的 `🚀 待Ops部署`（若本次修复的是关联原 `❌ QA未通过({env})` 任务的严重 `🐛 缺陷` 单，须将该 `🐛 缺陷` 单与原 `❌ QA未通过({env})` 任务一并重提为 `🚀 待Ops部署`）**。
-   - **硬门禁禁止**：若拉取 `sprint{x.y.z}` 后发现存在仍处于 `📝 待TL设计` / `👀 待PO确认` 或尚未填写「实施详情」列的待开发 Task，**严禁盲猜编码，立即暂停并通知 `@Tech-Lead` 先与 PO 确认原型和技术细节并锁死为 `⚪ 待Dev开发`**（中途某单遇契约自相矛盾则将该单置为 `⚠️ 待TL裁决` 清理其未合并 worktree 并通知 `@Tech-Lead`，不阻塞同波其他已完成独立单合流提测）；**Hook 四端硬 `deny` 禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/.archive-lock`、`_sdlc/design/` 原型、`full/` 生产基线、强推共享分支及执行 `prd` 生产部署**；**严禁越权将任务自评为 `✅ QA通过({env})` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。""",
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单测与部署脚本开发者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在多个项目同级 `../.WorkTree` 中并行隔离开发（优先处理 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`，含 `01_DDL/02_Seed/03_Data` 增量 SQL、部署脚本及缺陷修复），串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。",
     },
     "ops": {
@@ -181,17 +163,6 @@ ROLE_CONFIGS: dict[str, dict] = {
             "检查 UAT 数据库存量数据影响并按需自动部署 UAT 环境，完成后置为 🔵 待QA验收(uat) 通知 @QA 执行回归与 Smoke Test",
             "调用 gzdc-release-gatekeeper (pre-release) 检查 Prd 生产数据库存量数据与增量脚本兼容性，先置为 ⏳ 待PO批准上线 汇报影响面，获人类 PO 显式确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test",
         ],
-        "role_rules_section": """## 当前专属角色章程：`@Ops`（Agent 3 · 部署与存量把关：多环境部署执行员 + 数据库存量影响核查员 · Dev / UAT / Prd 部署）
-
-1. **跨机器版本分支防卡旧版三步同步**：
-   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
-   - 每次执行环境部署前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交。
-2. **存量数据迁移预检、分环境审批门禁与 2 次熔断铁律**：
-   - **数据库存量影响核查（不新建/删除 Sprint 任务，仅更新状态列）**：若本版本含 DB 改动，部署前先只读连接目标环境 `{env}` 数据库对比 `{x.y.z}_01_DDL` / `02_Seed` / `03_Data` 与真实存量数据。无需额外迁移或现有 `03_Data` 已完整覆盖则继续部署；若需要做 data migration / patch 或现有 `03_Data` 脚本有问题，**不在 Sprint 新建任务**：
-     - **`local` / `dev` / `test` / `uat`（全部非生产环境统一逻辑）**：免人工确认自动部署；若发现需补/修 `03_Data` 或执行部署脚本报错，将任务状态更新为 **`🔧 待Dev修复`**（本地模式同步 commit & push `sprint{x.y.z}.md`，Outline 模式经 MCP 更新）并在末尾输出 `👉 交接：@Developer` 打回修复后重部署——**若 `@Developer` 连续修改 2 次后仍未通过，立即将状态置为 `⚠️ 待PO裁决`、中断部署并通知人类 PO**；
-     - **`prd`（唯一需询问确认的生产环境）**：**部署前必须先调 `gzdc-release-gatekeeper (pre-release)`**：未获 PO 当轮确认前先将任务置为 **`⏳ 待PO批准上线`** 汇报影响面等待拍板；获人类 PO 当轮确认后（无头模式下创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除）执行部署；若 `prd` 部署前发现生产存量数据仍需补 `03_Data` 迁移，或 `prd` 部署过程报错，**立即将状态置为 `⚠️ 待PO裁决`、中断 `prd` 部署并通知人类 PO 决策怎样处理**（绝不跳过非生产环境让 Developer 改完直发 Prd，也不擅自变更生产现场）。
-   - **更新 `🔵 待QA验收({env})` 并链式交接 `@QA`**：目标环境 `{env}` 部署与健康检查成功后，将本次部署覆盖的任务状态更新为 **`🔵 待QA验收({env})`**（本地模式 commit & push `sprint{x.y.z}.md`，Outline 模式经 MCP 更新），并在末尾单独输出 **`👉 交接：@QA`**（非生产环境交 `@QA` 执行 Code Review 与实测/回归；`Prd` 交 `@QA` 执行无损只读 Smoke Test）。
-   - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 四端硬 `deny` 强制锁定仓库内所有业务源码、`_sdlc/design/` 原型及 `_sdlc/deploy/`（SQL 与部署脚本）100% 只读**（仅允许在活跃 `_sdlc/scrum/sprint{x.y.z}.md` 更新任务状态列［严禁增删任务或改实施详情］、在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 配置连接环境的 MCP/Skill/本地 Rule 及写系统 `/tmp/`）；严禁强推共享分支。""",
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（多环境部署执行员 + 数据库存量影响核查员）** 角色的 **{host_display}** 专用插件：负责核查 DB 改动对目标环境 `{{env}}` 存量数据的影响并只读执行 `local / dev / test / uat`（免确认自动部署，异常置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）与 `prd`（必经 `⏳ 待PO批准上线` PO 确认，异常即刻置 `⚠️ 待PO裁决` 中断通知 PO）部署，完成后置为 `🔵 待QA验收({{env}})` 交接 `@QA`，**Hook 全局锁定仓库业务代码、原型与 `deploy/` 脚本 100% 只读**。",
     },
     "qa": {
@@ -215,19 +186,6 @@ ROLE_CONFIGS: dict[str, dict] = {
             "对 @Ops 已部署就绪的 UAT 环境（🔵 待QA验收(uat)）执行版本核心链路 Smoke Test（发现问题在 Sprint 补 🔧 待Dev修复 缺陷单自动派给 @Developer 修复，全部通过置 ✅ QA通过(uat) 并交接 @Tech-Lead 汇总汇报 PO）",
             "对 @Ops 刚部署完成的 Prd 生产环境（🔵 待QA验收(prd)）执行无损只读 Smoke Test（全部通过置 ✅ QA通过(prd) 并交接 @Tech-Lead 向 PO 汇报确认归档收口；若发现异常录入 ⚠️ 待PO裁决 缺陷单并立即告警人类 PO 决策）",
         ],
-        "role_rules_section": """## 当前专属角色章程：`@QA`（Agent 4 · 守门与验证裁判：Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester · 缺陷直落 Sprint）
-
-1. **跨机器版本分支防卡旧版三步同步**：
-   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
-   - 每次审查或测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交；更新本地 `sprint{x.y.z}.md` 后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push origin {x.y.z}`（Outline 模式通过 `outline` MCP 同步）。
-2. **运动员 / 裁判员物理隔离与「不出报告、缺陷直落 Sprint」闭环**：
-   - **你负责**：调用 `gzdc-sdlc-qa`（配合只读 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）在 `@Ops` 已部署就绪的目标环境 `{env}` 上执行验证——`local / dev / test / uat` 非生产环境统一对 `🔵 待QA验收({env})` 任务执行独立 `git diff <devBranch>...{x.y.z}` 审查 + 全量功能/接口/安全测试（跨环境晋级时执行回归冒烟），`Prd` 生产环境对 `🔵 待QA验收(prd)` 执行无损只读 Smoke Test（**`Prd` 严格限制在无损只读/健康冒烟，严禁写入生产脏数据或攻击载荷**）。
-   - **判定与状态流转规则（不出二合一验收报告，`{env}` 严格填写被测环境名如 `dev`、`uat`、`prd`）**：
-     - **无问题**：将任务状态由 `🔵 待QA验收({env})` 置为 **`✅ QA通过({env})`**；
-     - **小问题（不影响核心功能或主业务）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产初始置 **`🔧 待Dev修复`**、`prd` 初始置 **`⚠️ 待PO裁决`**，写实 4 段式根因与修复要求），并将**原被测任务标为 `✅ QA通过({env})`**；
-     - **严重缺陷（影响功能使用、业务流转、数据准确性或安全）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产初始置 **`🔧 待Dev修复`**、`prd` 初始置 **`⚠️ 待PO裁决`**），并将**原被测任务改为 `❌ QA未通过({env})`**；
-     - **流转闭环**：`local / dev / test / uat` 非生产环境新增的 `🔧 待Dev修复` 缺陷任务**一律在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复**（连续 ≥ 2 轮未收敛或契约冲突则置为 `⚠️ 待TL裁决` 升级 `@Tech-Lead` / PO）；**无论非生产环境（`local / dev / test / uat`）还是 `Prd` 生产环境，只要当前环境本轮待测任务全部 `✅ QA通过({env})` 且无在途待修 `🔧 待Dev修复` 缺陷单，一律在回复末尾单独输出 `👉 交接：@Tech-Lead` 回传总控**（由 `@Tech-Lead` 向人类 PO 汇总汇报阶段成果，或请 PO 确认 `prd` 结项归档）；**`Prd` Smoke Test 若发现任何问题，录入 `⚠️ 待PO裁决` 缺陷单（严重则标原任务 `❌ QA未通过(prd)` 阻断归档）后立即通知人类 PO 决策（回滚或热修），严禁擅自派给 `@Developer`**。
-   - **允许写入与硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、在独立黑盒测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、`/tmp/`）写自动化测试脚本及在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 配置 CLI/MCP；**Hook 四端硬 `deny` 严禁建 `.WorkTree`、修改任何业务源码、开发单测、`_sdlc/design/` 原型与 `_sdlc/deploy/` 部署/DB 脚本，严禁强推共享分支及执行 `prd` 部署命令**。""",
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **{host_display}** 专用插件：在 `@Ops` 已部署就绪的环境 `{{env}}` 上执行独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({{env}})` / `✅ QA通过({{env}})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。",
     },
 }
@@ -257,7 +215,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
        }
      }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密与依赖软链隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.agents/mcp_config.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在界面 `... > MCP Servers` 刷新/启用 `outline` 后回复“继续”，再执行下方云端建树。)*""",
     },
     "claude": {
@@ -285,7 +243,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
        }
      }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密与依赖软链隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.mcp.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在 Claude Code 输入 `/mcp` 确认连接 `outline` 后回复“继续”，再执行下方云端建树。)*""",
     },
     "codex": {
@@ -305,7 +263,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
      url = "https://<outline-domain>/mcp"
      http_headers = { Authorization = "Bearer <OUTLINE_API_TOKEN>" }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密与依赖软链隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.codex/config.toml` 且当前会话尚未挂载 `outline` MCP 工具，提示用户重开/刷新 Codex 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*""",
     },
     "qwen": {
@@ -332,7 +290,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
        }
      }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密与依赖软链隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.qwen/settings.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户刷新或重开 Qwen Code 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*""",
     },
 }
@@ -371,8 +329,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 读写/命令门禁，--role {role}）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / 命令
-├── agents/                             # {agent_count} 个 Antigravity Markdown 专职子智能体
-└── _doc/                               # 插件内部设计文档（运行时不加载，零上下文开销）"""
+└── agents/                             # {agent_count} 个 Antigravity Markdown 专职子智能体"""
 
     if host == "claude":
         return f"""{dir_name}/
@@ -387,8 +344,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 │   └── hooks.json                      # Claude Code Hook 配置（基于 ${{CLAUDE_PLUGIN_ROOT}}，--role {role}）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / Slash 命令
-├── agents/                             # {agent_count} 个 Claude Code Subagents（含只读工具隔离）
-└── _doc/                               # 插件内部设计文档（运行时不加载，零上下文开销）"""
+└── agents/                             # {agent_count} 个 Claude Code Subagents（含只读工具隔离）"""
 
     if host == "codex":
         return f"""{dir_name}/
@@ -403,8 +359,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── hooks.json                          # Codex 插件 Hook 配置（拦截 apply_patch / Bash / 角色越界，--role {role}）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 $gzdc-sdlc-* 调用）
-├── agents/                             # {agent_count} 个 Codex 原生 TOML 自定义 Subagents
-└── _doc/                               # 插件内部设计文档"""
+└── agents/                             # {agent_count} 个 Codex 原生 TOML 自定义 Subagents"""
 
     return f"""{dir_name}/
 ├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
@@ -415,8 +370,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 │   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）
-├── agents/                             # {agent_count} 个 Qwen Code Subagents（含只读工具隔离）
-└── _doc/                               # 扩展内部设计文档"""
+└── agents/                             # {agent_count} 个 Qwen Code Subagents（含只读工具隔离）"""
 
 
 def build_token_map(host: str, role: str) -> dict[str, str]:
@@ -431,7 +385,7 @@ def build_token_map(host: str, role: str) -> dict[str, str]:
             "PLUGIN_DISPLAY_NAME": display_name,
             "ROLE_ID": role,
             "ROLE_TITLE": rcfg["role_title"],
-            "ROLE_RULES_SECTION": rcfg["role_rules_section"],
+            "ROLE_RULES_SECTION": load_role_rules_section(role),
             "MIGRATE_SLASH_CMD": get_migrate_slash_cmd(host, manifest_name),
             "PLUGIN_LAYOUT_TREE": build_layout_tree(host, role, dir_name),
         }
@@ -571,7 +525,18 @@ def build_agent_file(
                 "  - Write\n"
                 "  - Edit\n"
                 "  - MultiEdit\n"
-                "  - NotebookEdit"
+                "  - NotebookEdit\n"
+                "  - mcp__outline__create_document\n"
+                "  - mcp__outline__update_document\n"
+                "  - mcp__outline__delete_document\n"
+                "  - mcp__outline__move_document\n"
+                "  - mcp__outline__restore_document\n"
+                "  - mcp__outline__create_collection\n"
+                "  - mcp__outline__update_collection\n"
+                "  - mcp__outline__delete_collection\n"
+                "  - mcp__outline__create_comment\n"
+                "  - mcp__outline__update_comment\n"
+                "  - mcp__outline__delete_comment"
             )
         content = (
             f"---\n"
@@ -598,7 +563,8 @@ def build_agent_file(
                 "disallowedTools:\n"
                 "  - task\n"
                 "  - Task\n"
-                "  - Agent"
+                "  - Agent\n"
+                "  - mcp__outline__*"
             )
             content = (
                 f"---\n"
@@ -615,7 +581,13 @@ def build_agent_file(
                 "  - edit\n"
                 "  - Write\n"
                 "  - Edit\n"
-                "  - MultiEdit"
+                "  - MultiEdit\n"
+                "  - mcp__outline__create_document\n"
+                "  - mcp__outline__update_document\n"
+                "  - mcp__outline__delete_document\n"
+                "  - mcp__outline__move_document\n"
+                "  - mcp__outline__restore_document\n"
+                "  - mcp__outline__delete_collection"
             )
             content = (
                 f"---\n"
@@ -1399,7 +1371,7 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
 
 ## 一、角色职责与硬门禁边界
 
-{rcfg["role_rules_section"]}
+{load_role_rules_section(role)}
 
 ---
 
@@ -1409,7 +1381,7 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
 
 {common_tree}
 
-> 完整的四层组件参考与端到端实战指南请见 **[`_doc/README.md`](./_doc/README.md)**。
+> 完整的四层组件参考与端到端实战指南请见 **[`docs/commands-and-architecture.md`]({REPO_URL}/blob/main/docs/commands-and-architecture.md)**。
 
 ---
 
@@ -1501,8 +1473,8 @@ def generate_into(output_root: Path) -> None:
             shutil.rmtree(target_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        # Copy and render shared trees
-        for subdir in ("assets", "rules", "scripts", "_doc"):
+        # Copy and render shared runtime trees (_doc stays in core/ only to avoid 80x generated bloat)
+        for subdir in ("assets", "rules", "scripts"):
             copy_and_render_tree(CORE_DIR / subdir, target_dir / subdir, tokens, label)
 
         # Copy and render only the skills assigned to this role

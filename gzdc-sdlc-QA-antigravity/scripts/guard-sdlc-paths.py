@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: Guard frozen subprojects (read & write), _ref.md split-brain writes, role write isolation, and DB/Infra full/ baselines."""
+"""PreToolUse hook: Guard frozen subprojects (read & write), _ref.md split-brain writes, role write isolation, global hook anti-tamper, and DB/Infra full/ baselines."""
 
 import json
 import os
@@ -8,6 +8,7 @@ import sys
 from typing import Optional
 
 from _sdlc_utils import (
+    check_global_or_anchor_tamper,
     check_role_write_restriction,
     emit_pre_tool_decision,
     extract_tool_invocation,
@@ -52,6 +53,8 @@ READ_PATH_KEYS = (
 )
 GREP_TOOL_NAMES = frozenset({"Grep", "grep_search", "grep"})
 GLOB_TOOL_NAMES = frozenset({"Glob", "glob", "find_by_name"})
+DIR_LIST_TOOL_NAMES = frozenset({"list_dir", "list_directory", "LS"})
+ROOT_SCAN_SENSITIVE_TOOLS = GREP_TOOL_NAMES | GLOB_TOOL_NAMES
 
 SUBSTANTIVE_STMT_RE = re.compile(
     r"^\s*(?:CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|TRUNCATE|GRANT|REVOKE|BEGIN|COMMIT|apiVersion:|kind:)\b",
@@ -149,15 +152,8 @@ def extract_target_entries(
             break
 
     entries: list[tuple[str, Optional[str], bool]] = []
-    if target_path:
-        is_create = (
-            tool_name in ("write_file", "write_to_file", "Write", "")
-            and args.get("Append") is not True
-        )
-        content = args.get("Content") or args.get("CodeContent") or args.get("content")
-        entries.append((target_path, content if isinstance(content, str) else None, is_create))
+    has_narrowing_glob = False
 
-    # For Glob / find_by_name tools (NOT Grep regex queries), inspect literal directory prefix in pattern
     if mode == "read" and tool_name not in GREP_TOOL_NAMES:
         raw_pat = (
             args.get("glob")
@@ -167,15 +163,32 @@ def extract_target_entries(
         if isinstance(raw_pat, str) and raw_pat.strip():
             prefix = extract_glob_literal_prefix(raw_pat)
             if prefix:
+                has_narrowing_glob = True
                 combined = os.path.join(target_path, prefix) if target_path else prefix
                 entries.append((combined, None, False))
     elif mode == "read" and tool_name in GREP_TOOL_NAMES:
-        raw_glob = args.get("glob") or args.get("include") or ""
-        if isinstance(raw_glob, str) and raw_glob.strip():
-            prefix = extract_glob_literal_prefix(raw_glob)
+        raw_globs: list[str] = []
+        for gkey in ("glob", "include"):
+            gv = args.get(gkey)
+            if isinstance(gv, str) and gv.strip():
+                raw_globs.append(gv.strip())
+        inc_list = args.get("Includes")
+        if isinstance(inc_list, list):
+            raw_globs.extend(g.strip() for g in inc_list if isinstance(g, str) and g.strip())
+        for gpat in raw_globs:
+            prefix = extract_glob_literal_prefix(gpat)
             if prefix:
+                has_narrowing_glob = True
                 combined = os.path.join(target_path, prefix) if target_path else prefix
                 entries.append((combined, None, False))
+
+    if target_path and not (mode == "read" and has_narrowing_glob and target_path in (".", "./")):
+        is_create = (
+            tool_name in ("write_file", "write_to_file", "Write", "")
+            and args.get("Append") is not True
+        )
+        content = args.get("Content") or args.get("CodeContent") or args.get("content")
+        entries.insert(0, (target_path, content if isinstance(content, str) else None, is_create))
 
     return entries
 
@@ -214,6 +227,18 @@ def check_ref_split_brain(root: str, rel_posix: str) -> str:
     return ""
 
 
+def _emit_frozen_root_scan_block(host: str, role: str, frozen: list[str]) -> None:
+    emit_pre_tool_decision(
+        host,
+        allow=False,
+        reason=(
+            f"[gzdc-sdlc] 当前仓库包含已冻结（`inactive`）子项目 `{', '.join(frozen)}`。"
+            "调用搜索或文件枚举工具时请显式指定活跃子项目子目录（如 `path` / `SearchPath`），避免全仓扫描触碰冻结子项目。"
+        ),
+        hard_deny=(role in ("developer", "ops", "qa")),
+    )
+
+
 def main() -> None:
     mode = "read" if ("--mode" in sys.argv and "read" in sys.argv) else "write"
 
@@ -222,37 +247,38 @@ def main() -> None:
     except Exception:
         payload = {}
 
-    host = resolve_host(sys.argv, payload if isinstance(payload, dict) else {})
-    role = resolve_role(sys.argv)
     if not isinstance(payload, dict) or not payload:
-        emit_pre_tool_decision(host, allow=True)
+        emit_pre_tool_decision(resolve_host(sys.argv, {}), allow=True)
         return
+
+    host = resolve_host(sys.argv, payload)
+    base_dir = get_base_dir(payload)
+    role = resolve_role(sys.argv, base_dir)
 
     tool_name, args = extract_tool_invocation(payload)
     entries = extract_target_entries(tool_name, args, mode)
     if not entries:
-        if mode == "read" and tool_name in GREP_TOOL_NAMES:
+        if mode == "read" and tool_name in ROOT_SCAN_SENSITIVE_TOOLS:
             for r in find_all_sdlc_roots(payload):
                 frozen = get_frozen_patterns(load_manifest(r))
                 if frozen:
-                    emit_pre_tool_decision(
-                        host,
-                        allow=False,
-                        reason=(
-                            f"[gzdc-sdlc] 当前仓库包含已冻结（`inactive`）子项目 `{', '.join(frozen)}`。"
-                            "调用全文搜索工具时请显式传入活跃子项目的搜索目录参数（如 `path` / `SearchPath`），避免检索冻结子项目。"
-                        ),
-                        hard_deny=(role in ("developer", "ops", "qa")),
-                    )
+                    _emit_frozen_root_scan_block(host, role, frozen)
                     return
         emit_pre_tool_decision(host, allow=True)
         return
 
     for target_path, content, is_create in entries:
+        # 0. Global & external anti-tamper protection ALWAYS runs before `_sdlc/` root filtering
+        if mode == "write":
+            tamper_err = check_global_or_anchor_tamper(role, target_path, base_dir)
+            if tamper_err:
+                emit_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
+                return
+
         root, rel_posix, abs_target = resolve_target_root_and_rel(payload, target_path)
         if not root:
             if mode == "write" and role in ("developer", "ops", "qa"):
-                anchor_root, anchor_file = find_hub_anchor_root(abs_target or get_base_dir(payload))
+                anchor_root, anchor_file = find_hub_anchor_root(abs_target or base_dir)
                 if anchor_root:
                     norm_anchor = anchor_root.replace("\\", "/").rstrip("/")
                     norm_abs = (abs_target or "").replace("\\", "/")
@@ -271,9 +297,20 @@ def main() -> None:
             continue
 
         manifest = load_manifest(root)
+        frozen_list = get_frozen_patterns(manifest)
 
-        # 1. Frozen / inactive subproject protection (both read & write modes!)
-        for fp in get_frozen_patterns(manifest):
+        # 1. Block root-wide Grep/Glob searches (`path="."` or `<repo_root>`) when frozen subprojects exist
+        if (
+            mode == "read"
+            and frozen_list
+            and tool_name in ROOT_SCAN_SENSITIVE_TOOLS
+            and rel_posix in ("", ".")
+        ):
+            _emit_frozen_root_scan_block(host, role, frozen_list)
+            return
+
+        # 2. Frozen / inactive subproject protection (both read & write modes)
+        for fp in frozen_list:
             if matches_sdlc_pattern(rel_posix, fp):
                 action_word = "读取或检索" if mode == "read" else "修改"
                 emit_pre_tool_decision(
@@ -290,7 +327,7 @@ def main() -> None:
         if mode == "read":
             continue
 
-        # 2. Prevent split-brain writes inside _ref.md external-reference directories
+        # 3. Prevent split-brain writes inside _ref.md external-reference directories
         ref_hit = check_ref_split_brain(root, rel_posix)
         if ref_hit:
             emit_pre_tool_decision(
@@ -304,13 +341,13 @@ def main() -> None:
             )
             return
 
-        # 3. Role-based write isolation (TechLead / Developer / Ops / QA separation of duties -> unconditional hard deny)
+        # 4. Role-based write isolation (TechLead / Developer / Ops / QA separation of duties -> unconditional hard deny)
         role_reason = check_role_write_restriction(role, rel_posix, root=root)
         if role_reason:
             emit_pre_tool_decision(host, allow=False, reason=role_reason, hard_deny=True)
             return
 
-        # 4. Protect DB / Infra full/ baseline directories (exempting initial creation of non-existent files for solo/tech-lead, comment stubs, active init lock, & active archive lock)
+        # 5. Protect DB / Infra full/ baseline directories
         protected_patterns = get_protected_full_patterns(manifest)
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):

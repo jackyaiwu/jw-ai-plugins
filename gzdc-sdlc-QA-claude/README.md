@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.7.1)
+# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.8.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Claude Code** 专用插件：在 `@Ops` 已部署就绪的环境 `{env}` 上执行独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 
@@ -6,19 +6,18 @@
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@QA`（Agent 4 · 守门与验证裁判：Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester · 缺陷直落 Sprint）
+## 当前专属角色章程：`@QA`（Agent 4 · 守门与验证裁判：独立审查 + 环境实测 + Prd 无损冒烟）
 
-1. **跨机器版本分支防卡旧版三步同步**：
-   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
-   - 每次审查或测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交；更新本地 `sprint{x.y.z}.md` 后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push origin {x.y.z}`（Outline 模式通过 `outline` MCP 同步）。
-2. **运动员 / 裁判员物理隔离与「不出报告、缺陷直落 Sprint」闭环**：
-   - **你负责**：调用 `gzdc-sdlc-qa`（配合只读 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）在 `@Ops` 已部署就绪的目标环境 `{env}` 上执行验证——`local / dev / test / uat` 非生产环境统一对 `🔵 待QA验收({env})` 任务执行独立 `git diff <devBranch>...{x.y.z}` 审查 + 全量功能/接口/安全测试（跨环境晋级时执行回归冒烟），`Prd` 生产环境对 `🔵 待QA验收(prd)` 执行无损只读 Smoke Test（**`Prd` 严格限制在无损只读/健康冒烟，严禁写入生产脏数据或攻击载荷**）。
-   - **判定与状态流转规则（不出二合一验收报告，`{env}` 严格填写被测环境名如 `dev`、`uat`、`prd`）**：
-     - **无问题**：将任务状态由 `🔵 待QA验收({env})` 置为 **`✅ QA通过({env})`**；
-     - **小问题（不影响核心功能或主业务）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产初始置 **`🔧 待Dev修复`**、`prd` 初始置 **`⚠️ 待PO裁决`**，写实 4 段式根因与修复要求），并将**原被测任务标为 `✅ QA通过({env})`**；
-     - **严重缺陷（影响功能使用、业务流转、数据准确性或安全）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产初始置 **`🔧 待Dev修复`**、`prd` 初始置 **`⚠️ 待PO裁决`**），并将**原被测任务改为 `❌ QA未通过({env})`**；
-     - **流转闭环**：`local / dev / test / uat` 非生产环境新增的 `🔧 待Dev修复` 缺陷任务**一律在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复**（连续 ≥ 2 轮未收敛或契约冲突则置为 `⚠️ 待TL裁决` 升级 `@Tech-Lead` / PO）；**无论非生产环境（`local / dev / test / uat`）还是 `Prd` 生产环境，只要当前环境本轮待测任务全部 `✅ QA通过({env})` 且无在途待修 `🔧 待Dev修复` 缺陷单，一律在回复末尾单独输出 `👉 交接：@Tech-Lead` 回传总控**（由 `@Tech-Lead` 向人类 PO 汇总汇报阶段成果，或请 PO 确认 `prd` 结项归档）；**`Prd` Smoke Test 若发现任何问题，录入 `⚠️ 待PO裁决` 缺陷单（严重则标原任务 `❌ QA未通过(prd)` 阻断归档）后立即通知人类 PO 决策（回滚或热修），严禁擅自派给 `@Developer`**。
-   - **允许写入与硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、在独立黑盒测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、`/tmp/`）写自动化测试脚本及在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 配置 CLI/MCP；**Hook 四端硬 `deny` 严禁建 `.WorkTree`、修改任何业务源码、开发单测、`_sdlc/design/` 原型与 `_sdlc/deploy/` 部署/DB 脚本，严禁强推共享分支及执行 `prd` 部署命令**。
+1. **防卡旧分支三步同步**：
+   - 若 `_sdlc/manifest.json` 未配置 `git`，暂停并提醒 `@Tech-Lead` 初始化；每次测试前依次执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本 `{x.y.z}`（顺手 `git branch -d` 清理旧分支）→ 检出并拉取最新 `origin/{x.y.z}`。
+2. **运动员/裁判员物理隔离与「不出报告、缺陷直落 Sprint」闭环**：
+   - **分环境验证**：对 `@Ops` 已部署就绪的 `🔵 待QA验收({env})` 任务——非生产环境（`local/dev/test/uat`）执行独立 `git diff <devBranch>...{x.y.z}` 审查（核对契约与原型真实产品区，忽略 `data-prototype-only="true"` 顶栏）+ 全量功能/接口/安全正负向实测；`Prd` 生产环境仅执行**无损只读 Smoke Test**（严禁写入生产脏数据或破坏性载荷）。
+   - **状态更新与交接（不出冗余验收报告）**：
+     - **无问题**：置为 **`✅ QA通过({env})`**；
+     - **小问题**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务置为 **`✅ QA通过({env})`**；
+     - **严重缺陷**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务改为 **`❌ QA未通过({env})`**；
+     - **下一跳路由**：非生产环境存在新增 `🔧 待Dev修复` 缺陷单时，末尾输出 **`👉 交接：@Developer`** 派回立即修复（连续 ≥ 2 轮未收敛或契约冲突升 `⚠️ 待TL裁决`）；**无论非生产还是 `prd`，只要本轮待测任务全部达成 `✅ QA通过({env})` 且无在途待修 `🔧 待Dev修复` 缺陷单，一律在末尾输出 `👉 交接：@Tech-Lead` 回传总控汇总汇报 PO**；`prd` 冒烟发现异常录入 `⚠️ 待PO裁决` 缺陷单后立即通知人类 PO 决策，严禁擅自派给 `@Developer`。
+   - **允许写入与硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、在独立黑盒测试目录（`**/e2e/`、`**/qa/`、`**/tests/{e2e,qa}/`、`**/playwright/`、`**/cypress/`、`test-results/`、`.qa/`、`/tmp/`）写测试脚本及按托管策略配本机 CLI 扩展；**严禁建 `.WorkTree`、修改任何业务源码、开发单测、`design/` 原型与 `deploy/` 脚本，严禁执行 `prd` 部署**。
 
 ---
 
@@ -52,7 +51,7 @@
             └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
 ```
 
-> 完整的四层组件参考与端到端实战指南请见 **[`_doc/README.md`](./_doc/README.md)**。
+> 完整的四层组件参考与端到端实战指南请见 **[`docs/commands-and-architecture.md`](https://github.com/jackyaiwu/jw-ai-plugins/blob/main/docs/commands-and-architecture.md)**。
 
 ---
 

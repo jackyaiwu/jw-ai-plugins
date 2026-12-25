@@ -23,7 +23,8 @@ _sdlc/deploy/db/
 └── main/                                   # 数据库实例名（多库时并列 analytics/ 等）
     ├── full/                               # 已上线生产全量基线（研发测试期严禁修改，受 Hook 保护！）
     │   ├── full_01_DDL.sql                 # 唯一全量 DDL 脚本
-    │   └── full_02_Seed_{env}.sql          # 各环境最小初始化 Seed（如 local / dev / prd）
+    │   ├── full_02_Seed.sql                # （可选）跨环境通用初始化 Seed
+    │   └── full_02_Seed_{env}.sql          # 各环境差异或全量初始化 Seed（如 local / uat / prd）
     └── delta/
         └── {x.y.z}/                        # 迭代增量目录（纯数字版本号，如 delta/1.2.3/）
             ├── {x.y.z}_01_DDL.sql          # （按需）本迭代所有表结构/索引/约束/函数变更合并于此
@@ -39,7 +40,7 @@ _sdlc/deploy/db/
 1. **严禁触碰 `full/`**：版本未正式上线前，严禁修改内部或外部引用路径下的 `full/` 文件。
 2. **三类脚本职责分明**：
    - `01_DDL.sql`：表结构、索引、约束、函数定义变更（上线后合流至 `full_01_DDL.sql`）。
-   - `02_Seed[.sql | _{env}.sql]`：全新建库所需的最小初始化数据。跨环境完全一致的条目直接写一份 `{x.y.z}_02_Seed.sql`（上线时同步合流进所有环境的 `full_02_Seed_{env}.sql`）；环境差异项写 `{x.y.z}_02_Seed_{env}.sql`（上线时合入对应环境）。
+   - `02_Seed[.sql | _{env}.sql]`：全新建库所需的最小初始化数据。跨环境完全一致的条目写一份 `{x.y.z}_02_Seed.sql`（上线时可合流进通用 `full/full_02_Seed.sql`，或同步合流进已有的 `full_02_Seed_{env}.sql`）；环境差异项写 `{x.y.z}_02_Seed_{env}.sql`（上线时合入对应环境）。
    - `03_Data[.sql | _{env}.sql]`：存量环境升级的数据迁移/修补（Migration / Patch）脚本，统一由 `solo` 或 `@Developer` 编写维护；`@Ops` 部署目标环境前若核查发现 DB 改动影响目标环境存量数据或现有 `03_Data` 脚本有问题，会通知 `@Developer` 更新本脚本（`local/dev/uat` 最多修改 2 次，未过中断通知 PO；`prd` 发现缺失或报错立即中断通知 PO）。上线后保留在 `delta/{x.y.z}/` 留档，**严禁合流**进 `full_02_Seed`。
 3. **无变更不建空 `.sql` 文件**：无 DB 变更的迭代仅保留空目录 `delta/{x.y.z}/`。
 4. **幂等、本地同步与脱敏**：脚本尽量幂等（`IF NOT EXISTS` / `ON CONFLICT`）；本地开发库可达时立即执行校验；严禁写入明文生产密码或 API Key。

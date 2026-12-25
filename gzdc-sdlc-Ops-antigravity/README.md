@@ -1,4 +1,4 @@
-# GZDC SDLC (Ops) — Antigravity 版 (`gzdc-sdlc-Ops-antigravity` · `gzdc-sdlc-ops-antigravity` v2.7.1)
+# GZDC SDLC (Ops) — Antigravity 版 (`gzdc-sdlc-Ops-antigravity` · `gzdc-sdlc-ops-antigravity` v2.8.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（多环境部署执行员 + 数据库存量影响核查员）** 角色的 **Antigravity** 专用插件：负责核查 DB 改动对目标环境 `{env}` 存量数据的影响并只读执行 `local / dev / test / uat`（免确认自动部署，异常置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）与 `prd`（必经 `⏳ 待PO批准上线` PO 确认，异常即刻置 `⚠️ 待PO裁决` 中断通知 PO）部署，完成后置为 `🔵 待QA验收({env})` 交接 `@QA`，**Hook 全局锁定仓库业务代码、原型与 `deploy/` 脚本 100% 只读**。
 
@@ -6,17 +6,16 @@
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@Ops`（Agent 3 · 部署与存量把关：多环境部署执行员 + 数据库存量影响核查员 · Dev / UAT / Prd 部署）
+## 当前专属角色章程：`@Ops`（Agent 3 · 部署与存量把关：数据库存量影响核查 + 多环境只读部署）
 
-1. **跨机器版本分支防卡旧版三步同步**：
-   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
-   - 每次执行环境部署前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交。
-2. **存量数据迁移预检、分环境审批门禁与 2 次熔断铁律**：
-   - **数据库存量影响核查（不新建/删除 Sprint 任务，仅更新状态列）**：若本版本含 DB 改动，部署前先只读连接目标环境 `{env}` 数据库对比 `{x.y.z}_01_DDL` / `02_Seed` / `03_Data` 与真实存量数据。无需额外迁移或现有 `03_Data` 已完整覆盖则继续部署；若需要做 data migration / patch 或现有 `03_Data` 脚本有问题，**不在 Sprint 新建任务**：
-     - **`local` / `dev` / `test` / `uat`（全部非生产环境统一逻辑）**：免人工确认自动部署；若发现需补/修 `03_Data` 或执行部署脚本报错，将任务状态更新为 **`🔧 待Dev修复`**（本地模式同步 commit & push `sprint{x.y.z}.md`，Outline 模式经 MCP 更新）并在末尾输出 `👉 交接：@Developer` 打回修复后重部署——**若 `@Developer` 连续修改 2 次后仍未通过，立即将状态置为 `⚠️ 待PO裁决`、中断部署并通知人类 PO**；
-     - **`prd`（唯一需询问确认的生产环境）**：**部署前必须先调 `gzdc-release-gatekeeper (pre-release)`**：未获 PO 当轮确认前先将任务置为 **`⏳ 待PO批准上线`** 汇报影响面等待拍板；获人类 PO 当轮确认后（无头模式下创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除）执行部署；若 `prd` 部署前发现生产存量数据仍需补 `03_Data` 迁移，或 `prd` 部署过程报错，**立即将状态置为 `⚠️ 待PO裁决`、中断 `prd` 部署并通知人类 PO 决策怎样处理**（绝不跳过非生产环境让 Developer 改完直发 Prd，也不擅自变更生产现场）。
-   - **更新 `🔵 待QA验收({env})` 并链式交接 `@QA`**：目标环境 `{env}` 部署与健康检查成功后，将本次部署覆盖的任务状态更新为 **`🔵 待QA验收({env})`**（本地模式 commit & push `sprint{x.y.z}.md`，Outline 模式经 MCP 更新），并在末尾单独输出 **`👉 交接：@QA`**（非生产环境交 `@QA` 执行 Code Review 与实测/回归；`Prd` 交 `@QA` 执行无损只读 Smoke Test）。
-   - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 四端硬 `deny` 强制锁定仓库内所有业务源码、`_sdlc/design/` 原型及 `_sdlc/deploy/`（SQL 与部署脚本）100% 只读**（仅允许在活跃 `_sdlc/scrum/sprint{x.y.z}.md` 更新任务状态列［严禁增删任务或改实施详情］、在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 配置连接环境的 MCP/Skill/本地 Rule 及写系统 `/tmp/`）；严禁强推共享分支。
+1. **防卡旧分支三步同步**：
+   - 若 `_sdlc/manifest.json` 未配置 `git`，暂停并提醒 `@Tech-Lead` 初始化；每次部署前依次执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支）→ 检出并拉取最新 `origin/{x.y.z}`。
+2. **存量数据迁移预检、分环境审批与 2 次熔断**：
+   - **存量核查（不增删任务、不改第 9 列「实施详情」，仅更新状态列）**：含 DB 改动时先只读连接目标环境 `{env}` 数据库核对 `delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）对真实存量数据的影响：
+     - **`local` / `dev` / `test` / `uat`（免确认自动部署）**：若需补/修 `03_Data` 或部署脚本报错，将任务置为 **`🔧 待Dev修复`** 并在末尾输出 `👉 交接：@Developer` 打回修复；若同一问题 `@Developer` 连续修改 2 次仍未通过，置为 **`⚠️ 待PO裁决`** 中断部署并通知人类 PO；
+     - **`prd`（唯一需 PO 显式批准的生产环境）**：先调 `gzdc-release-gatekeeper (pre-release)`，未获 PO 当轮确认前将任务置为 **`⏳ 待PO批准上线`** 汇报影响面等待拍板；获 PO 当轮确认后（无头模式可写单次短效锁 `_sdlc/.prd-deploy-lock` 或 `.agents/.prd-deploy-lock` 并在部署完立即删除）执行部署；若 `prd` 发现需补 `03_Data` 或部署报错，**立即置为 `⚠️ 待PO裁决` 中断并通知人类 PO 决策**。
+   - **就绪交接**：目标环境 `{env}` 部署与健康检查通过后，将任务状态置为 **`🔵 待QA验收({env})`** 并在末尾输出 **`👉 交接：@QA`**。
+   - **硬门禁禁止**：严禁建 `.WorkTree` 或执行归档合并；仓库内所有业务源码、`_sdlc/design/` 原型及 `_sdlc/deploy/`（SQL 与部署脚本）100% 强制只读（仅允许更新活跃 `sprint{x.y.z}` 状态列、写 `/tmp/`，以及在非平台托管工作区配本机 CLI 目录或托管工作区写单次部署锁与本地规则/技能）。
 
 ---
 
@@ -50,7 +49,7 @@
             └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
 ```
 
-> 完整的四层组件参考与端到端实战指南请见 **[`_doc/README.md`](./_doc/README.md)**。
+> 完整的四层组件参考与端到端实战指南请见 **[`docs/commands-and-architecture.md`](https://github.com/jackyaiwu/jw-ai-plugins/blob/main/docs/commands-and-architecture.md)**。
 
 ---
 

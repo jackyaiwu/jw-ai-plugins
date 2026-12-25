@@ -5,6 +5,20 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-25
+
+### Fixed
+- **加固全局防自篡改、高危豁免边界、冻结检索与生产 URL 门禁**：
+  - `guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 在 `_sdlc/` 根目录判定前统一执行 `realpath` 全局防篡改检查，封堵非 `solo` 角色篡改 `~/.codex/hooks.json`、`~/.qwen/extensions/gzdc-sdlc-*` 等全局门禁或 `.role.*.md` 锚点；`resolve_role()` 自动识别工作区及关联主仓 `.role.<role>.md`。
+  - 拆分毁灭性操作（`catastrophic=True`：`rm -rf /|.git|_sdlc`、`DROP DATABASE/SCHEMA`、云资源销毁、主干强推），确保 `GZDC_SDLC_ALLOW_PROTECTED=1` 仅预授权受保护基线/上线操作而绝不静默放行删库删根。
+  - 修复 `frozenPaths` 在 `Grep(path=".")` / 无路径 `Glob` 下的全仓扫描绕过，同时豁免 `rg`/`grep` 搜索词参数与 `@QA` `curl` 负向 SQLi 测试载荷误报；修复 `environments.prd` 登记为 `https://...` URL 时的主机名提取、`perl -pi` / BSD `sed -i ''` 写目标解析及外部绝对路径误映射。
+  - 为 `_sdlc/.archive-lock` 增加 30 分钟 TTL 防归档中断永久失锁；支持 `_sdlc/.prd-deploy-lock` 跨四端免 `.agents/` 目录依赖；链接 `.WorkTree` 自动回溯主仓读取 git-ignored 锚点与锁文件；补齐 Qwen `gzdc-task-coder` 与 Claude/Qwen 只读审计子智能体的 `outline` MCP 写权限禁用，并防止 `.venv`/`node_modules` 依赖软链被 `git add -A` 误提交。
+
+### Changed
+- **Prompt 大幅瘦身解耦与构建产物去重**：
+  - 将 `scripts/build_targets.py` 中硬编码的角色章程抽离为 `core/gzdc-sdlc/roles/*.md` 声明式文件；彻底剥离个人 `solo` 模式中的多机器人飞书群 `/collect` / `👉 交接` 平台耦合噪音，精简 `AGENTS.md` 与 `session-context.py` 重复文本约 60%，并停止向 20 个运行时插件包重复复制 `_doc/`（减少 80 个冗余生成文件）。
+  - 支持通用 `full/full_02_Seed.sql`、单任务（`== 1`）版本分支直通开发，修正文档中的 9 列索引与 4 Subagents 说明。
+
 ## [2.7.1] - 2026-12-25
 
 ### Changed

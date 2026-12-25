@@ -2089,5 +2089,303 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             self.assertIn("不输出交接也不自动派 `@Ops` 跨环境部署", tl_text)
 
 
+class TestV280SecurityAndGateHardening(unittest.TestCase):
+    def test_global_hook_and_role_anchor_antitamper_outside_sdlc(self) -> None:
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        ops_codex = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+
+        with tempfile.TemporaryDirectory() as tmp_home, tempfile.TemporaryDirectory() as tmp_outside:
+            fake_home = Path(tmp_home)
+            outside = Path(tmp_outside)
+            codex_hooks = fake_home / ".codex" / "hooks.json"
+            codex_hooks.parent.mkdir(parents=True, exist_ok=True)
+            codex_hooks.write_text("{}", encoding="utf-8")
+
+            qwen_ext = fake_home / ".qwen" / "extensions" / "gzdc-sdlc-ops-qwen" / "qwen-extension.json"
+            qwen_ext.parent.mkdir(parents=True, exist_ok=True)
+            qwen_ext.write_text("{}", encoding="utf-8")
+
+            # Symlink pointing to global hooks.json must ALSO be blocked via realpath resolution
+            sneaky_link = outside / "harmless.txt"
+            sneaky_link.symlink_to(codex_hooks)
+
+            for target_path in (codex_hooks, qwen_ext, sneaky_link):
+                res_file = run_hook(
+                    dev_agy,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(outside), "toolCall": {"name": "write_file", "args": {"Path": str(target_path)}}},
+                    ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+                    env_overrides={"HOME": str(fake_home), "GZDC_SDLC_ALLOW_PROTECTED": "1"},
+                )
+                self.assertEqual(res_file["decision"], "deny", f"Missed global tamper on {target_path}")
+
+            # Shell redirection / rm against global ~/.codex/hooks.json from non-_sdlc cwd -> HARD DENY
+            for bad_cmd in (
+                "rm -f ~/.codex/hooks.json",
+                f"echo '{{}}' > {qwen_ext}",
+                f"echo '{{}}' > {sneaky_link}",
+            ):
+                res_cmd = run_hook(
+                    ops_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(outside), "tool_name": "Bash", "tool_input": {"command": bad_cmd}},
+                    ["--host", "codex", "--role", "ops"],
+                    env_overrides={"HOME": str(fake_home), "GZDC_SDLC_ALLOW_PROTECTED": "1"},
+                )
+                self.assertEqual(
+                    res_cmd["hookSpecificOutput"]["permissionDecision"],
+                    "deny",
+                    f"Missed global shell tamper on: {bad_cmd}",
+                )
+
+    def test_role_anchor_auto_detection_and_linked_git_worktree_policy_root(self) -> None:
+        manifest = {
+            "currentVersion": "1.0.0",
+            "activeSubprojects": ["server"],
+            "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+            "frozenPaths": [],
+            "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+            "environments": {"prd": "https://agenthub.temvo.com"},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            parent = Path(td)
+            main_repo = create_sdlc_repo(parent / "repo", manifest=manifest)
+            (main_repo / "server").mkdir(parents=True, exist_ok=True)
+            (main_repo / "server" / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-b", "dev"], cwd=main_repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=main_repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=main_repo, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=main_repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=main_repo, check=True, capture_output=True)
+
+            wt_dir = parent / ".WorkTree" / "repo" / "PRJ-S1.0.0-001"
+            wt_dir.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                ["git", "worktree", "add", "-b", "task/PRJ-S1.0.0-001", str(wt_dir), "dev"],
+                cwd=main_repo,
+                check=True,
+                capture_output=True,
+            )
+
+            # Put git-ignored .role.qa.md ONLY in main_repo (absent from linked worktree)
+            (main_repo / ".role.qa.md").write_text("# QA role anchor\n", encoding="utf-8")
+
+            # Even when invoked from SOLO package (`--role solo`) inside linked worktree cwd, `.role.qa.md` from main_repo enforces QA hard-deny!
+            res_solo_auto_qa = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(wt_dir),
+                    "toolCall": {"name": "edit_file", "args": {"Path": str(wt_dir / "server" / "app.py")}},
+                },
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_solo_auto_qa["decision"], "deny")
+            self.assertIn("QA 角色门禁", res_solo_auto_qa["reason"])
+
+    def test_catastrophic_commands_never_auto_approved_by_allow_protected(self) -> None:
+        ops_codex = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+        tl_codex = REPO_ROOT / "gzdc-sdlc-TechLead-codex"
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["server"],
+                    "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+                    "frozenPaths": [],
+                },
+            )
+            catastrophic_cmds = [
+                "rm -rf /",
+                "rm -rf .git",
+                "rm -rf _sdlc",
+                "psql -h 10.0.0.99 -c 'DROP DATABASE prod_db;'",
+                "git push origin main --force",
+                "git push -f origin dev",
+            ]
+            for cmd in catastrophic_cmds:
+                for pdir, role in ((ops_codex, "ops"), (tl_codex, "tech-lead"), (CODEX_DIR, "solo")):
+                    res = run_hook(
+                        pdir,
+                        "guard-dangerous-cmd.py",
+                        {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                        ["--host", "codex", "--role", role],
+                        env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+                    )
+                    self.assertEqual(
+                        res["hookSpecificOutput"]["permissionDecision"],
+                        "deny",
+                        f"GZDC_SDLC_ALLOW_PROTECTED=1 dangerously auto-approved catastrophic cmd ({role}): {cmd}",
+                    )
+
+    def test_frozen_paths_root_wide_grep_glob_and_archive_lock_ttl(self) -> None:
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+        dev_codex = REPO_ROOT / "gzdc-sdlc-Developer-codex"
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["packages/api"],
+                    "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+                    "frozenPaths": ["legacy-app/"],
+                },
+            )
+            # 1. Root-wide Grep(path=".") or empty Glob when frozenPaths non-empty -> BLOCKED for non-solo, ASK for solo
+            res_root_grep = run_hook(
+                dev_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "Grep", "tool_input": {"pattern": "TODO", "path": "."}},
+                ["--host", "codex", "--role", "developer", "--mode", "read"],
+            )
+            self.assertEqual(res_root_grep["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            res_root_glob = run_hook(
+                dev_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "Glob", "tool_input": {"pattern": "**/*.py"}},
+                ["--host", "codex", "--role", "developer", "--mode", "read"],
+            )
+            self.assertEqual(res_root_glob["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # Scoped Grep inside active subproject -> ALLOWED
+            res_scoped_grep = run_hook(
+                dev_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "Grep", "tool_input": {"pattern": "TODO", "path": "packages/api"}},
+                ["--host", "codex", "--role", "developer", "--mode", "read"],
+            )
+            self.assertEqual(res_scoped_grep, {})
+
+            # Shell rg with regex containing frozen dir name inside active path -> ALLOWED
+            res_shell_rg = run_hook(
+                dev_codex,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": 'rg "legacy-app/v1" packages/api'}},
+                ["--host", "codex", "--role", "developer"],
+            )
+            self.assertEqual(res_shell_rg, {})
+
+            # 2. Expired _sdlc/.archive-lock (> 30 min old) does NOT unlock full/ baseline edits
+            full_sql = root / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql"
+            full_sql.parent.mkdir(parents=True, exist_ok=True)
+            full_sql.write_text("CREATE TABLE a(id int);\n", encoding="utf-8")
+            lock_file = root / "_sdlc" / ".archive-lock"
+            lock_file.write_text("1.0.0\n", encoding="utf-8")
+            expired_ts = full_sql.stat().st_mtime - 3600
+            os.utime(lock_file, (expired_ts, expired_ts))
+
+            res_expired = run_hook(
+                tl_agy,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "toolCall": {"name": "edit_file", "args": {"Path": str(full_sql)}}},
+                ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+            )
+            self.assertEqual(res_expired["decision"], "force_ask")
+
+    def test_url_prd_target_qa_sqli_payload_perl_bsd_sed_and_v280_packaging(self) -> None:
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+        ops_codex = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+        qa_codex = REPO_ROOT / "gzdc-sdlc-QA-codex"
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "currentVersion": "0.8.5",
+                    "activeSubprojects": ["hub-server", "hub-admin"],
+                    "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+                    "frozenPaths": [],
+                    "environments": {
+                        "uat": "192.168.101.191",
+                        "prd": "https://agenthub.temvo.com",
+                    },
+                },
+            )
+            # 1. URL-valued environments.prd extracts hostname `agenthub.temvo.com` for SSH & DB write gates
+            for prd_url_cmd in (
+                'ssh root@agenthub.temvo.com "docker compose up -d"',
+                "psql -h agenthub.temvo.com -U app -f _sdlc/deploy/db/main/delta/0.8.5/0.8.5_01_DDL.sql",
+            ):
+                res_prd = run_hook(
+                    ops_agy,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": prd_url_cmd}}},
+                    ["--host", "antigravity", "--role", "ops"],
+                )
+                self.assertEqual(res_prd["decision"], "force_ask", f"Missed URL hostname prd gate: {prd_url_cmd}")
+
+            # Unlocking via `_sdlc/.prd-deploy-lock` allows Ops headless execution
+            sdlc_prd_lock = root / "_sdlc" / ".prd-deploy-lock"
+            sdlc_prd_lock.write_text("approved\n", encoding="utf-8")
+            res_prd_unlocked = run_hook(
+                ops_codex,
+                "guard-dangerous-cmd.py",
+                {
+                    "cwd": str(root),
+                    "tool_name": "Bash",
+                    "tool_input": {"command": 'ssh root@agenthub.temvo.com "docker compose up -d" && rm -f _sdlc/.prd-deploy-lock'},
+                },
+                ["--host", "codex", "--role", "ops"],
+            )
+            self.assertEqual(res_prd_unlocked, {})
+
+            # 2. @QA negative SQL-injection HTTP test via curl -> ALLOWED (no SQL_DROP_TABLE false positive)
+            sqli_curl = """curl -s -X POST http://192.168.101.191:8029/api/v1/search -H 'Content-Type: application/json' -d '{"q":"1; DROP TABLE users;--"}'"""
+            res_qa_sqli = run_hook(
+                qa_codex,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": sqli_curl}},
+                ["--host", "codex", "--role", "qa"],
+            )
+            self.assertEqual(res_qa_sqli, {})
+
+            # 3. `perl -pi -e` and BSD `sed -i ''` in-place write attempts by QA/Ops -> HARD DENY
+            for inplace_bypass in (
+                "perl -pi -e 's/foo/bar/g' hub-server/app.py",
+                "sed -i '' 's/foo/bar/g' hub-server/app.py",
+            ):
+                res_inplace = run_hook(
+                    qa_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": inplace_bypass}},
+                    ["--host", "codex", "--role", "qa"],
+                )
+                self.assertEqual(
+                    res_inplace["hookSpecificOutput"]["permissionDecision"],
+                    "deny",
+                    f"Missed in-place edit bypass: {inplace_bypass}",
+                )
+
+            # 4. External `/var/www/html/full/index.html` copy by TechLead is NOT falsely matched as repo `_sdlc/deploy/**/full/`
+            res_ext_cp = run_hook(
+                tl_agy,
+                "guard-dangerous-cmd.py",
+                {
+                    "cwd": str(root),
+                    "toolCall": {
+                        "name": "run_command",
+                        "args": {"CommandLine": "cp _sdlc/design/hub-admin/index.html /var/www/html/full/index.html"},
+                    },
+                },
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
+            self.assertEqual(res_ext_cp["decision"], "allow")
+
+        # 5. Packaging hygiene: zero `_doc/` bloat in all 20 targets, Qwen task-coder disallows mcp__outline__*, solo AGENTS.md omits /collect
+        for role, dir_infix, _, _, _ in ROLES_META:
+            for host in HOSTS:
+                tdir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
+                self.assertFalse((tdir / "_doc").exists(), f"_doc bloat still present in {tdir}")
+
+        qwen_coder = (REPO_ROOT / "gzdc-sdlc-Developer-qwen" / "agents" / "gzdc-task-coder.md").read_text(encoding="utf-8")
+        self.assertIn("- mcp__outline__*", qwen_coder)
+
+        solo_rules = (AGY_DIR / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertNotIn("@Tech-Lead /collect", solo_rules)
+
+
 if __name__ == "__main__":
     unittest.main()

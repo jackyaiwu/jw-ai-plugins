@@ -16,7 +16,7 @@ description: >-
 
 > **运动员 / 裁判员绝对隔离红线**：
 > 1. **业务代码与部署脚本 100% 只读**：严禁修改任何业务源码、开发侧单元测试、`_sdlc/design/` 原型或 `_sdlc/deploy/` 部署/数据库脚本，也不执行环境容器/数据库部署（部署统一归 `@Ops` 执行）。
-> 2. **允许写入白名单**：仅允许更新活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP，流转任务状态与新增 `🐛 缺陷` 任务）、在独立黑盒验收测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或系统 `/tmp/`）编写自动化测试脚本，以及在本机 Workspace CLI 隐藏目录（`.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json`）自助配置 MCP / Skill / 本地 Rule（严禁修改 `.role.*.md` 与门禁脚本自身）。
+> 2. **允许写入白名单**：仅允许更新活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP，流转任务状态与新增 `🐛 缺陷` 任务）、在独立黑盒验收测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或系统 `/tmp/`）编写自动化测试脚本，以及在非托管工作区本机 CLI 隐藏目录（`.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json`）配置 MCP/Rule（`agent-hub` `.role.*.md` 托管工作区下主配置由平台统一下发，严禁修改 `.role.*.md` 与门禁脚本自身）。
 > 3. **生产环境无损红线**：严禁执行 `prd` 部署命令；在 `Prd` 执行 Smoke Test 时**仅限无损只读检查、健康探针与安全冒烟验证，严禁向生产环境写入测试脏数据或发送破坏性攻击载荷**。
 
 ---

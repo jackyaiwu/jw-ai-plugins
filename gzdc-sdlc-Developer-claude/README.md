@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Claude Code 版 (`gzdc-sdlc-Developer-claude` · `gzdc-sdlc-developer-claude` v2.7.1)
+# GZDC SDLC (Developer) — Claude Code 版 (`gzdc-sdlc-Developer-claude` · `gzdc-sdlc-developer-claude` v2.8.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单测与部署脚本开发者）** 角色的 **Claude Code** 专用插件：在 `{x.y.z}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在多个项目同级 `../.WorkTree` 中并行隔离开发（优先处理 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`，含 `01_DDL/02_Seed/03_Data` 增量 SQL、部署脚本及缺陷修复），串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
 
@@ -6,17 +6,18 @@
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试与部署脚本开发者 · 全自动流水线执行）
+## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈编码 + 单测 + DB/Infra 增量脚本）
 
-1. **跨机器防卡旧分支同步与本机 `.WorkTree` 任务隔离铁律**：
-   - 多角色跨电脑/服务器协作必须启用 Git 与远端 `origin`（若 `_sdlc/manifest.json` 尚未配置 `git` 字段，先暂停并通知 `@Tech-Lead` 初始化；仅单机调试显式设 `git.enabled: false` 时才跳过 Git 命令）。
-   - **开工防卡旧版三步同步**：每次领单、修复 `@QA` 新增的 `🔧 待Dev修复` 缺陷单或处理 `@Ops` 打回的 `🔧 待Dev修复`（`03_Data` / 部署问题）前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约与缺陷单。
-   - **极速严格零重叠分波与本机 `.WorkTree` 并行开发合流**：主会话始终驻留主仓，按 **`🔧 待Dev修复` 优先于 `⚪ 待Dev开发`** 顺序处理：
-     - **单任务（`== 1`）0s 直通**：直接在本机 `../.WorkTree/<项目目录名>/<TaskID>` 建单 worktree（置 `🟡 Dev开发中`）完成编码自测与合流；
-     - **多任务（`≥ 2`）严格零重叠分波并行**：开工前禁止慢速全仓重扫，在**同 1 个推理轮次**内根据 `依赖/波次` 前置声明与 `实施详情` 改动文件（含 `db.py`、路由入口、同一 `delta/*.sql` 等隐式公共入口）按「任意 1 个文件重叠或有依赖即拆入先后 Wave」算出 `Wave 1..K`（单波宽度按机器规格限流：`≤2C/4Gi` 最多 `2~3` 路、`≥4C/8Gi` 最多 `3~4` 路）；在**同 1 次看板更新**中回填全表 `依赖/波次` 列并将当前波置为 `🟡 Dev开发中`，由主控串行建好本波全部 Worktrees（按需软链复用主仓 `.venv`/`node_modules`）后，**在同一轮并发唤起多个 `gzdc-task-coder` 子智能体**（传入 `SiblingReservedFiles` 同波禁改文件围栏与定向单测命令）并行编码提交；本波全部返回后，主控在 `{x.y.z}` 先 `git pull origin {x.y.z}` 再**串行 `git merge` 各任务分支并即刻删除对应 worktree 与临时分支**；全部波次合流后在 `{x.y.z}` **统一跑 1 次全量单测与构建门禁**，调用 `gzdc-deliverable-auditor` 核验无漏合 worktree 且交付物 `PASS`（**Codex 端调用 `spawn_agent` 后必须调用 `wait_agent` 等待返回，且严禁将只读审计 `PASS` 结论作为主会话最终回复提前结束退出**），必须在同一轮继续批量将任务置为 `🚀 待Ops部署`、执行 `git push origin {x.y.z}` 并在回复末尾单独输出 **`👉 交接：@Ops`**。
-2. **职责边界与提测红线**：
-   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的「类型」列、「依赖/波次」列、「实施详情」列与 `_sdlc/design/` HTML 原型中的**真实产品界面区**（**读取原型时必须自动忽略真实产品页正上方的 `data-prototype-only="true"` / `[PROTOTYPE-ONLY]` 原型演示辅助顶栏及任何历史遗留的情景切换/重置/预设填充/演示提示语，严禁把原型辅助控件或“演示任意输入”等非产品文案写进真实前端代码；若本次改动视图在真实产品区内混入了未隔离的原型辅助控件触发 `gzdc-deliverable-auditor` Blocker，须置为 `⚠️ 待TL裁决` 暂停通知 `@Tech-Lead` 修正原型**；同时负责优先处理所有 `🔧 待Dev修复` 任务），统筹并行的 `gzdc-task-coder`（或单树直写）完成业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`_sdlc/deploy/infra/` 部署脚本**（不含 `full/` 基线）；全波次合流全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务置为不带具体环境名的 `🚀 待Ops部署`（若本次修复的是关联原 `❌ QA未通过({env})` 任务的严重 `🐛 缺陷` 单，须将该 `🐛 缺陷` 单与原 `❌ QA未通过({env})` 任务一并重提为 `🚀 待Ops部署`）**。
-   - **硬门禁禁止**：若拉取 `sprint{x.y.z}` 后发现存在仍处于 `📝 待TL设计` / `👀 待PO确认` 或尚未填写「实施详情」列的待开发 Task，**严禁盲猜编码，立即暂停并通知 `@Tech-Lead` 先与 PO 确认原型和技术细节并锁死为 `⚪ 待Dev开发`**（中途某单遇契约自相矛盾则将该单置为 `⚠️ 待TL裁决` 清理其未合并 worktree 并通知 `@Tech-Lead`，不阻塞同波其他已完成独立单合流提测）；**Hook 四端硬 `deny` 禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/.archive-lock`、`_sdlc/design/` 原型、`full/` 生产基线、强推共享分支及执行 `prd` 生产部署**；**严禁越权将任务自评为 `✅ QA通过({env})` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。
+1. **防卡旧分支三步同步与分波 `.WorkTree` 隔离开发**：
+   - 若 `_sdlc/manifest.json` 未配置 `git`，先暂停并通知 `@Tech-Lead` 初始化；若发现待做任务仍处 `📝 待TL设计` / `👀 待PO确认` 或缺失锁定「实施详情」，严禁盲猜开写，立即暂停并通知 `@Tech-Lead` 先与 PO 确认原型和技术细节并锁死为 `⚪ 待Dev开发`。
+   - **三步同步**：每次开工前依次执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取真实活跃版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支）→ 检出并拉取 `origin/{x.y.z}`。
+   - **执行策略（`🔧 待Dev修复` 优先于 `⚪ 待Dev开发`）**：
+     - **单任务（`== 1`）直通**：可直接在 `../.WorkTree/<项目目录名>/<TaskID>` 单树（或 `{x.y.z}` 分支）快速完成编码、单测与提交；
+     - **多任务（`≥ 2`）严格零重叠分波并行**：在同 1 轮内按改动文件零交集与前置依赖算出 `Wave 1..K`（按机器 CPU/RAM 限流 `2~4` 路），同 1 次写表回填 `依赖/波次` 列并将当前波置为 `🟡 Dev开发中`；主控串行建好本波 Worktrees（软链复用 `.venv`/`node_modules` 时确保 `.gitignore` 不带尾斜杠、严禁将软链提交入库）后并发唤起 `gzdc-task-coder` 子智能体并行编码；本波返回后在 `{x.y.z}` 串行 `git merge` 并即刻删除对应 worktree 与临时分支（遇契约冲突仅将局部单置 `⚠️ 待TL裁决` 并清理其 worktree）。
+   - **全量门禁与同轮提测**：全波次合流后统一跑 1 次全量测试构建并调 `gzdc-deliverable-auditor` 自检 `PASS`（Codex 端 `spawn_agent` 后必调 `wait_agent` 等待，且**严禁将只读审计 `PASS` 结论作为最终回复提前退出**），必须同轮将任务（修复严重缺陷时含原 `❌ QA未通过({env})` 任务）批量置为 `🚀 待Ops部署`、`git push origin {x.y.z}` 并在末尾输出 **`👉 交接：@Ops`**。
+2. **职责边界与硬门禁红线**：
+   - 读取 `_sdlc/design/` 原型时自动忽略正上方 `data-prototype-only="true"` / `[PROTOTYPE-ONLY]` 演示辅助顶栏，严禁把任何原型辅助控件或演示文案写进真实业务代码。
+   - **硬门禁禁止**：严禁篡改 `_sdlc/README.md`、`manifest.json`、`_sdlc/design/` 原型、`deploy/**/full/` 生产基线、强推共享分支、执行 `prd` 部署或越权自评 `✅ QA通过({env})` / `🟢 已上线`。
 
 ---
 
@@ -50,7 +51,7 @@
             └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
 ```
 
-> 完整的四层组件参考与端到端实战指南请见 **[`_doc/README.md`](./_doc/README.md)**。
+> 完整的四层组件参考与端到端实战指南请见 **[`docs/commands-and-architecture.md`](https://github.com/jackyaiwu/jw-ai-plugins/blob/main/docs/commands-and-architecture.md)**。
 
 ---
 

@@ -2,7 +2,7 @@
 
 [← 返回项目主页 (`README.md`)](../README.md) · [`_sdlc/` 三域规范与工作流详解 →](./sdlc-directory-and-workflow.md) · [多 AI 角色组团指南 →](../README_TEAM.md)
 
-本文档提供 `GZDC SDLC` 插件在 **Google Antigravity、Claude Code、OpenAI Codex、Qwen Code** 四大平台的命令语法对照、**9 个核心 Skills 与 3 个专职 Subagents** 完整参考，以及底层 **Python Hook 安全硬门禁** 的架构与防护机制说明。
+本文档提供 `GZDC SDLC` 插件在 **Google Antigravity、Claude Code、OpenAI Codex、Qwen Code** 四大平台的命令语法对照、**9 个核心 Skills 与 4 个专职 Subagents** 完整参考，以及底层 **Python Hook 安全硬门禁** 的架构与防护机制说明。
 
 ---
 
@@ -21,7 +21,7 @@
 
 ---
 
-## 二、9 个核心 Skills 与 3 个专职 Subagents 全景速查
+## 二、9 个核心 Skills 与 4 个专职 Subagents 全景速查
 
 ### 1. 9 个标准作业程序（Skills）
 
@@ -71,7 +71,7 @@ flowchart TD
     end
 
     subgraph L3["第 3 层：读写权限物理隔离的子智能体 (agents/)"]
-        A["project-onboarder (盘点迁入) · deliverable-auditor (只读审计) · release-gatekeeper (只读守门)"]
+        A["project-onboarder (盘点迁入) · task-coder (Worktree并行编码) · deliverable-auditor (只读审计) · release-gatekeeper (只读守门)"]
     end
 
     H1 --> R --> L2 --> L3

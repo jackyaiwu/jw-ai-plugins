@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-qwen",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "description": "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: scrum/ (9-column Wave-aware Sprint & 8-column Backlog 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, strict zero-overlap parallel gzdc-task-coder .WorkTree execution, plus /gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, graded confirmation, and default-exempt flow-*.html), and deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references).",
   "hooks": {
     "SessionStart": [

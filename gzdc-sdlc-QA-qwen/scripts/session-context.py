@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart hook: Inject lightweight _sdlc/ context and role boundaries across Antigravity, Claude Code, Codex, and Qwen Code."""
+"""SessionStart hook: Inject concise _sdlc/ dynamic workspace facts and role boundaries across Antigravity, Claude Code, Codex, and Qwen Code."""
 
 import json
 import os
@@ -24,32 +24,33 @@ VALID_SPRINT_RE = re.compile(r"^sprint\d+\.\d+\.\d+\.md$")
 ROLE_BANNERS = {
     "solo": "当前角色模式：单兵全栈（`solo` · 桌面 IDE 交互版）。",
     "tech-lead": (
-        "当前角色模式：`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计，与人类 PO 深度交互把关）—— "
-        "负责向 PO 推荐并确认 Git 开发基准分支 `devBranch`、本机原型预览 Web Server（`designPreview`：本地目录 `targetDir` + 访问域名前缀 `domainPrefix`，无需问是否 `remote`）及实际部署环境与对应 IP 地址（`environments`，不一定有全套环境）；"
-        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型并覆盖同步至本机 Web Server 目录，直接将 `<domainPrefix>/<subproject>/index.html` 网站预览地址发给 PO"
-        "（原功能调整或原功能内新增常规增删改查 CRUD：做完原型告知用户网站预览地址后直接继续往下；**新页面**、颠覆性大改版或复杂 `flow-*.html`：必须把预览地址发给用户并等确认）；"
-        "**拟定技术方案与实施方案后必须先将状态置为 `👀 待PO确认` 呈请 PO 确认（严禁把待确认写在实施详情里）**；当在飞书群收到 `@Tech-Lead /collect` 整理近期纯人类讨论时，若与需求无关须明确告知人类未添加/更新任何需求，若需求归属存疑或与当前 Sprint 无关须先请人类确认（严禁擅自改表或自动写 `Backlog`），明确归属当前 Sprint 的共识需求一步到位设计至 `👀 待PO确认`（已拍板/砍单锁 `⚪`/`🚫`）并停在 PO 门禁不自动派开发；且**每当 PO 让开始开发 Sprint 时，必先拉取最新 `sprint{x.y.z}` 全量检查全部 Tasks（含 `📝 待TL设计` / `👀 待PO确认` 条目）是否都已有完整「实施详情」列——若有后面其他人添加、尚无「实施详情」的裸单，必须先置为 `📝 待TL设计` -> `👀 待PO确认` 与 PO 确认原型与技术细节并补齐锁死**，确认全部待开发 Tasks 均已锁死「实施详情」（顺手在 `依赖/波次` 列标注前置依赖或 `-`）并置为 `⚪ 待Dev开发` 后再 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
-        "当收到 `@QA` 回传某环境全量 `✅ QA通过({env})` 交接时，先拉取最新看板与分支同步上下文并向人类 PO 汇总汇报阶段验收成果（非生产环境汇报后止步等人类指令、不输出交接也不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过后先向 PO 汇报请求最终确认结项，获 PO 确认或 PO 已事先明确授权上线即归档后再切至 `{x.y.z}` `git pull` 调用 `gzdc-sdlc-archive` 收口合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端后删本地 `{x.y.z}` 分支）；"
+        "当前角色模式：`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计，对接人类 PO）—— "
+        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步 `{x.y.z}` 分支；产出 1:1 产品保真 `_sdlc/design/` 离线 HTML 原型并同步本机 Web Server 给出预览网址（原功能调整/加 CRUD 告知直通，新页面/大改版/复杂 `flow-*.html` 等确认）；"
+        "拟定方案后置为 `👀 待PO确认`（禁塞入实施详情列）；飞书群收到 `@Tech-Lead /collect` 时按 5 分流整理人类讨论并停在人工门禁不自动派开发；"
+        "PO 指令开始开发 Sprint 时必先拉取最新 `sprint{x.y.z}` 全量预检全部 Tasks 是否均已锁死「实施详情」为 `⚪ 待Dev开发`（补录裸单必先与 PO 确认原型与技术细节），再 `git push` 派单 `@Developer`；"
+        "收到 `@QA` 回传某环境全量 `✅ QA通过({env})` 交接时，先同步最新进展向 PO 汇总汇报（非生产环境止步等指令，不输出交接也不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过后汇报请 PO 确认结项，获确认后执行 `gzdc-sdlc-archive` 收口）；"
         "硬门禁全局 `deny` 直接编写业务源码与单元测试。"
     ),
     "developer": (
-        "当前角色模式：`@Developer`（实现与自测 · 全自动流水线执行）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
-        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型（优先处理 `🔧 待Dev修复` 返修/缺陷单，再处理 `⚪ 待Dev开发` 任务；若发现 `📝 待TL设计` / `👀 待PO确认` 或尚无「实施详情」的裸单，严禁开写并退回 `@Tech-Lead`；编码中遇契约冲突置为 `⚠️ 待TL裁决`）：单任务直接在本机项目同级 `../.WorkTree` 单树开发；多任务开工前在单轮内按「严格零重叠分波法则」算出 `Wave 1..K`，同次更新 `依赖/波次` 列与 `🟡 Dev开发中` 状态，由主控串行建好本波 Worktrees（按需软链复用 `.venv`/`node_modules`）后并发唤起 `gzdc-task-coder` 子智能体在各自 Worktree 独立完成业务源码、定向单测、`deploy/db/**/delta/` 及 `deploy/infra/` 部署脚本提交，"
-        "按波次串行合并回本机 `{x.y.z}` 并即刻删除已合并 worktree；全部波次合流后统一跑 1 次全量编译/Lint/单测并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree；Codex 端 `spawn_agent` 后必调 `wait_agent` 等待，且严禁将只读自审 `PASS` 当作最终回复提前退出），"
-        "同轮将任务（修复严重缺陷时含关联的原 `❌ QA未通过({env})` 任务）置为不带环境名的 `🚀 待Ops部署`（严禁自评 `✅ QA通过({env})`）、执行 `git push origin {x.y.z}` 并在末尾单独写 `👉 交接：@Ops` 转交环境部署。"
+        "当前角色模式：`@Developer`（实现与自测 · 全自动流水线执行）—— "
+        "开工前依次 `git fetch origin --prune --tags` → 同步 `devBranch` 获取最新 `{x.y.z}`（`git branch -d` 清理旧分支）→ 检出 `origin/{x.y.z}`；"
+        "按已锁定「实施详情」与原型真实产品区（忽略 `data-prototype-only=\"true\"` 顶栏，优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`，遇未锁定裸单退回 `@Tech-Lead`、冲突置 `⚠️ 待TL裁决`）："
+        "单任务直通，多任务单轮严格零重叠分波写回 `依赖/波次` 列与 `🟡 Dev开发中`、建 `../.WorkTree` 并发唤起 `gzdc-task-coder` 编码，串行合并回 `{x.y.z}` 并即刻删除 worktree；"
+        "全波次合流后统一跑 1 次全量测试构建 + `gzdc-deliverable-auditor` 自检（Codex `spawn_agent` 后必调 `wait_agent`，严禁停在自审 `PASS` 提前退出），同轮置为 `🚀 待Ops部署`、`git push origin {x.y.z}` 并输出 `👉 交接：@Ops`。"
     ),
     "ops": (
-        "当前角色模式：`@Ops`（多环境部署与数据库存量影响核查员 · 非生产与 Prd 部署执行）—— 部署前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
-        "先对比 `deploy/db/**/delta/{x.y.z}/` 与目标环境 `{env}` 数据库真实存量数据，检查是否需补充/修正 `03_Data` 迁移脚本（严禁新建/删除 Sprint 任务或改实施详情，仅更新状态列）："
-        "`local`、`dev`、`test`、`uat` 统一免确认自动部署——若发现需补 `03_Data` 迁移或部署脚本/DDL 报错，将任务状态置为 `🔧 待Dev修复` 并打回 `@Developer` 修复（`@Developer` 连续修改 2 次仍未通过则置为 `⚠️ 待PO裁决` 中断部署并通知 PO）；"
-        "仅 `prd` 生产部署必先调用 `gzdc-release-gatekeeper (pre-release)`：未获 PO 当轮确认前先将任务置为 `⏳ 待PO批准上线` 汇报等待拍板，获 PO 当轮确认后（无头模式创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除）执行部署（若 `prd` 发现需补 `03_Data` 迁移或部署报错，置为 `⚠️ 待PO裁决` 立即中断并通知 PO 决策）；"
-        "硬门禁全局 `deny` 建 `.WorkTree` 及写入任何仓库业务代码、原型或 `deploy/` 脚本（仅允许更新活跃 `sprint{x.y.z}` 状态列、操作 `.agents/` 等本机 CLI 目录与 `/tmp/`）；目标环境 `{env}` 部署成功后将任务状态更新为 `🔵 待QA验收({env})`（本地模式同步 commit & push `sprint{x.y.z}.md`），并在回复末尾单独写 `👉 交接：@QA` 触发下游验收。"
+        "当前角色模式：`@Ops`（多环境部署与数据库存量影响核查员）—— "
+        "部署前依次 `git fetch origin --prune --tags` → 同步 `devBranch` 获取最新 `{x.y.z}` → 检出 `origin/{x.y.z}`；"
+        "只读对比 `delta/{x.y.z}/` 与目标环境 `{env}` 存量数据（仅更新状态列，不增删任务或改实施详情）：`local/dev/test/uat` 免确认自动部署（缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发，2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）；"
+        "`prd` 必先过 `gzdc-release-gatekeeper (pre-release)` 并置 `⏳ 待PO批准上线` 等 PO 当轮确认（无头模式用单次 `.prd-deploy-lock` 放行并即刻清理，异常即刻置 `⚠️ 待PO裁决` 通知 PO）；"
+        "部署 `{env}` 就绪后置为 `🔵 待QA验收({env})` 并输出 `👉 交接：@QA`；硬门禁锁定业务代码、原型与 `deploy/` 脚本 100% 只读。"
     ),
     "qa": (
-        "当前角色模式：`@QA`（独立审查与测试验证裁判 · Code Review + 功能实测 + Prd Smoke Test）—— 测试前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
-        "在 `@Ops` 已部署就绪的目标环境 `{env}` 上执行独立审查与实测（`local / dev / test / uat` 非生产环境统一对 `🔵 待QA验收({env})` 任务执行 `git diff devBranch...{x.y.z}` 审查 + 全量功能/接口/安全正负向实测，跨环境晋级时做回归冒烟；`prd` 生产环境对 `🔵 待QA验收(prd)` 任务仅限无损只读/健康 Smoke Test）："
-        "不出冗余二合一报告——无问题直接将任务置为 `✅ QA通过({env})`；发现问题则在 `sprint{x.y.z}`（本地文件或 Outline MCP）新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ QA未通过({env})`，小问题将原被测任务置为 `✅ QA通过({env})`；非生产环境新增缺陷单初始置为 `🔧 待Dev修复` 并在回复末尾写 `👉 交接：@Developer` 派回立即修复，`Prd` 冒烟异常新增缺陷单初始置为 `⚠️ 待PO裁决` 并立即告警 PO 决策回滚或热修）；当 `{env}`（无论非生产还是 `prd`）本轮待测任务全部 `✅ QA通过({env})` 且无在途待修 `🔧 待Dev修复` 缺陷单时，统一在回复末尾写 `👉 交接：@Tech-Lead` 回传总控汇总汇报 PO；"
-        "允许在多层子项目黑盒测试目录 `**/e2e/`、`**/qa/`、`**/tests/e2e/`、`**/tests/qa/`、`**/playwright/`、`test-results/`、`.qa/`、`/tmp/` 写自动化测试脚本，硬门禁全局 `deny` 修改任何业务代码、开发单测、原型与部署/DB 脚本及执行 `prd` 部署。"
+        "当前角色模式：`@QA`（独立审查与测试验证裁判）—— "
+        "测试前依次 `git fetch origin --prune --tags` → 同步 `devBranch` 获取最新 `{x.y.z}` → 检出 `origin/{x.y.z}`；"
+        "对 `🔵 待QA验收({env})` 任务在非生产执行 `git diff devBranch...{x.y.z}` 审查 + 全量正负向实测、在 `prd` 仅做无损只读 Smoke Test："
+        "不出冗余报告——无问题置 `✅ QA通过({env})`；有问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ QA未通过({env})`、小问题置 `✅ QA通过({env})`；非生产缺陷置 `🔧 待Dev修复` 并输出 `👉 交接：@Developer`，`prd` 异常置 `⚠️ 待PO裁决` 告警 PO）；"
+        "当 `{env}` 本轮待测任务全部 `✅ QA通过({env})` 且无在途 `🔧 待Dev修复` 单时，统一输出 `👉 交接：@Tech-Lead` 回传总控汇总汇报 PO；硬门禁锁定业务源码、开发单测、原型与部署脚本只读。"
     ),
 }
 
@@ -85,49 +86,45 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
             if role == "tech-lead":
                 return (
                     f"{header}"
-                    f"`@Tech-Lead` 职责：新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支锁死契约与原型后推送派单（不建 worktree 改源码）；"
-                    f"上线归档时拉取最新 `{ver_hint}`，收口后合并回 `{dev_branch}`、打 `{ver_hint}` tag、推送远端 `{dev_branch}` 并删本地 `{ver_hint}` 分支。"
+                    f"`@Tech-Lead` 职责：从 `{dev_branch}` 切出 `{ver_hint}` 锁死契约推送派单（不建 worktree 改源码）；"
+                    f"上线归档时拉取 `{ver_hint}` 合流回 `{dev_branch}`、打 `{ver_hint}` tag 推送并删 `{ver_hint}` 分支。"
                 )
             if role == "developer":
                 return (
                     f"{header}"
-                    f"`@Developer` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止本机停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
-                    f"再检出 `{ver_hint}`，各 Task 在本机 `{wt_root}` 建 worktree 独立开发并合并回本机 `{ver_hint}` 后删 worktree，"
-                    f"确认本机无残留未合并 worktree、置为 `🚀 待Ops部署` 后推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}` 或打 tag）。"
+                    f"`@Developer` 职责：先 `git fetch origin --prune` 同步 `{dev_branch}` 获取最新版本号，"
+                    f"检出 `{ver_hint}` 在本机 `{wt_root}` 建 worktree 独立开发并合并回本机 `{ver_hint}` 后删 worktree，"
+                    f"置为 `🚀 待Ops部署` 推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}`）。"
                 )
             if role == "ops":
                 return (
                     f"{header}"
-                    f"`@Ops` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
-                    f"再检出 `{ver_hint}` 拉取最新提交，核查 DB 存量数据影响并按环境规则执行 `local`/`dev`/`test`/`uat`（免确认）或 `prd`（需 PO 确认）只读部署，"
-                    f"仅在 `sprint{ver_hint}` 更新任务状态列（如 `🔵 待QA验收({{env}})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`，本地模式同步推送 `origin/{ver_hint}`）后通知 `@QA`（不建 worktree、不改任何业务源码或部署脚本、不执行归档合并）。"
+                    f"`@Ops` 职责：先 `git fetch origin --prune` 同步 `{dev_branch}` 与 `{ver_hint}`，"
+                    f"核查 DB 存量数据影响并按环境规则只读部署（不改任何业务源码或部署脚本、不建 worktree）。"
                 )
             if role == "qa":
                 return (
                     f"{header}"
-                    f"`@QA` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
-                    f"再检出 `{ver_hint}` 拉取最新提测提交，对比 `{dev_branch}...{ver_hint}` 独立审查并在已部署环境 `{{env}}` 执行实测/Smoke Test，"
-                    f"仅在 `sprint{ver_hint}` 更新 `✅ QA通过({{env}})`/`❌ QA未通过({{env}})` 状态及新增 `🐛 缺陷` 任务后推送 `origin/{ver_hint}`，全量通过且无待修缺陷时回传 `@Tech-Lead`（不建 worktree、不改业务源码与部署脚本、不执行归档合并）。"
+                    f"`@QA` 职责：先 `git fetch origin --prune` 同步 `{dev_branch}` 与 `{ver_hint}`，"
+                    f"对比 `{dev_branch}...{ver_hint}` 独立审查与环境实测，更新状态及新增 `🐛 缺陷` 任务（不建 worktree、不改业务源码）。"
                 )
             return (
                 f"{header}"
-                f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支，各 Task 在 `{wt_root}` 建 worktree 开发并合并回本地 `{ver_hint}` 后删 worktree；"
-                f"归档时合并回 `{dev_branch}`、打 `{ver_hint}` tag、推送远端 `{dev_branch}` 后删本地 `{ver_hint}` 分支。"
+                f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支（多任务在 `{wt_root}` 建 worktree 开发合并回 `{ver_hint}` 后删 worktree）；"
+                f"归档时合并回 `{dev_branch}`、打 `{ver_hint}` tag 推送后删本地 `{ver_hint}` 分支。"
             )
 
     if role in ("developer", "ops", "qa"):
         return (
             f"Git 状态（待 `@Tech-Lead` 初始化）：`_sdlc/manifest.json` 尚未配置 `git` 字段。"
-            f"当前角色 `{role}` 受门禁保护无权修改 `manifest.json` / `_sdlc/README.md`，"
-            "开工前请先暂停并通知 `@Tech-Lead` 与人类 PO 确认是否启用 Git 及选定开发基准分支 `devBranch`。"
+            f"当前角色 `{role}` 受门禁保护无权修改 `manifest.json` / `_sdlc/README.md`，请暂停并通知 `@Tech-Lead` 初始化。"
         )
 
     info = inspect_git_repo(root)
     if not info["is_repo"]:
         return (
             "Git 状态（待确认）：当前工作区未初始化 Git。"
-            "开工前请先询问用户是否需要 `git init` 以及是否切出分支作为开发基准分支；"
-            "若用户不需要启用 Git，请将 `_sdlc/manifest.json` 记为 `git.enabled: false`（仅本地文件修改）。"
+            "开工前请询问用户是否 `git init` 及指定开发基准分支；若不启用 Git，记 `git.enabled: false`。"
         )
 
     branches = info["branches"]
@@ -136,17 +133,15 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
     if len(branches) <= 1:
         only_br = branches[0] if branches else (cur_br or "main")
         return (
-            f"Git 状态（待确认）：当前仅有 1 个本地分支 `{only_br}`（建议直接使用 `{only_br}` 或切出新分支 `dev` 作为开发基准分支）。"
-            f"开工前请先给出该建议并向用户确认是直接用 `{only_br}` 还是切出新分支，"
-            "确认后写入 `_sdlc/manifest.json`（`git.enabled` / `git.devBranch`）与 `_sdlc/README.md`。"
+            f"Git 状态（待确认）：当前仅有 1 个本地分支 `{only_br}`（建议直接使用 `{only_br}` 或切出新分支 `dev` 作为开发基准分支），"
+            "请向用户确认后写入 `_sdlc/manifest.json` 与 `_sdlc/README.md`。"
         )
 
     br_list = ", ".join(f"`{b}`" for b in branches)
     cur_note = f"（当前位于 `{cur_br}`）" if cur_br else ""
     return (
-        f"Git 状态（待确认）：检测到多个本地分支 {br_list}{cur_note}（推荐优先使用 `{rec_br}` 作为开发基准分支）。"
-        "开工前请附带该推荐分支向用户确认指定哪个分支作为开发基准分支，"
-        "确认后写入 `_sdlc/manifest.json`（`git.enabled` / `git.devBranch`）与 `_sdlc/README.md`。"
+        f"Git 状态（待确认）：检测到多个本地分支 {br_list}{cur_note}（推荐优先使用 `{rec_br}` 作为开发基准分支），"
+        "请向用户确认后写入 `_sdlc/manifest.json` 与 `_sdlc/README.md`。"
     )
 
 
@@ -229,8 +224,7 @@ def summarize_root(root: str, multi: bool, role: str) -> str:
         parts.append(f"已登记部署环境与 IP：{env_items}。")
     elif role in ("solo", "tech-lead") and not isinstance(envs_cfg, dict):
         parts.append(
-            "环境与 IP 配置（待确认）：`_sdlc/manifest.json` 尚未记录 `environments`（实际部署环境与对应 IP 地址）。"
-            "初始化或未知 `dev/test/uat/prd` 环境时，请向用户询问实际拥有的环境（不一定有全套环境，如可能仅有 `dev+prd` 或 `uat+prd`）并记录对应的 IP 地址。"
+            "环境与 IP 配置（待确认）：`_sdlc/manifest.json` 尚未记录 `environments`，请向用户确认实际部署环境与对应 IP。"
         )
 
     dp_cfg = manifest.get("designPreview")
@@ -241,13 +235,12 @@ def summarize_root(root: str, multi: bool, role: str) -> str:
             url_note = (
                 f"，域名前缀：`{dprefix}`（原型预览网址：`{dprefix}/<subproject>/index.html`）"
                 if dprefix
-                else "（尚未配置 `domainPrefix` 域名前缀，请向用户补充确认以便设计好原型后直接给出网站预览地址）"
+                else "（尚未配置 `domainPrefix` 域名前缀）"
             )
             parts.append(f"原型预览 Web Server：本机目录 `{tdir}`{url_note}。")
     elif role in ("solo", "tech-lead"):
         parts.append(
-            "原型预览配置（待确认）：`_sdlc/manifest.json` 尚未配置 `designPreview`。"
-            "开始规划或涉及界面工作前，请直接向用户询问本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`，无需询问是否 `remote`；不启用记 `none`）并持久化，以便设计好原型后直接把对应网站地址发给 PO。"
+            "原型预览配置（待确认）：`_sdlc/manifest.json` 尚未配置 `designPreview`（本机 `targetDir` + `domainPrefix`，不启用记 `none`）。"
         )
 
     return " ".join(parts)
@@ -264,19 +257,18 @@ def main() -> None:
         return
 
     host = resolve_host(sys.argv, payload)
-    role = resolve_role(sys.argv)
+    base_ws = get_base_dir(payload) or str(payload.get("workspace_root") or os.getcwd())
+    role = resolve_role(sys.argv, base_ws)
     roots = find_all_sdlc_roots(payload)
     if not roots:
-        base_ws = get_base_dir(payload) or str(payload.get("workspace_root") or os.getcwd())
         anchor_root, anchor_file = find_hub_anchor_root(base_ws)
         tl_anchor = os.path.join(anchor_root or base_ws, ".role.tech-lead.md")
         if role == "tech-lead" and os.path.isfile(tl_anchor):
             msg = (
                 "[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `.role.tech-lead.md`，但尚未初始化 `_sdlc/` 目录："
-                "当人类 PO 发送初始化指令，或首次向你提出业务需求时，请先读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的完整参数"
-                "（`projectCode`、`initialVersion`、`devBranch`、`designPreview`、`environments`、`scrumBackend` / `outlineRootFolder`），"
-                "**100% 免询问**自动调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（迁移存量脚本前先写 `_sdlc/.init-lock`、提交前删除；子项目/`has_ui`/DB 直接看代码与 `AGENTS.md` 识别，存量数据库与部署脚本统一迁入 `_sdlc/` 并推送 `devBranch`；"
-                "**若发生了存量脚本迁移，必须在回复中向用户清晰列出 `原路径 -> _sdlc 新路径` 的迁移对照清单**），严禁绕过 `_sdlc/` 直接修改业务源码！"
+                "当人类 PO 发送初始化指令或首次提出业务需求时，请读取 `.role.tech-lead.md` 预配参数，"
+                "**100% 免询问**自动调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（老项目迁移前建 `_sdlc/.init-lock`、提交前删除，"
+                "并在回复中列出 `原路径 -> _sdlc 新路径` 的迁移对照清单），严禁绕过 `_sdlc/` 直接修改业务源码！"
             )
             if host in ("claude", "codex", "qwen"):
                 rules_text = load_bundled_rules()
@@ -285,7 +277,7 @@ def main() -> None:
         elif role in ("developer", "ops", "qa") and anchor_root:
             msg = (
                 f"[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `{anchor_file}`（当前角色：`{role}`），但尚未初始化 `_sdlc/` 目录："
-                "硬门禁已开启防抢跑写保护，**严禁绕过 `_sdlc/` 直接编写或修改任何业务代码**！请直接提示先由 `@Tech-Lead` 完成 `gzdc-sdlc-init` 初始化与 Sprint 锁单，并在回复末尾单独输出 `👉 交接：@Tech-Lead`。"
+                "硬门禁已开启防抢跑写保护，严禁直接编写业务代码！请提示先由 `@Tech-Lead` 完成初始化，并在末尾输出 `👉 交接：@Tech-Lead`。"
             )
             if host in ("claude", "codex", "qwen"):
                 rules_text = load_bundled_rules()

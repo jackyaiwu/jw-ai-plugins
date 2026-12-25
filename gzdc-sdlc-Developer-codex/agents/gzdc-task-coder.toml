@@ -34,13 +34,14 @@ developer_instructions = '''
    - 在 `WorktreePath` 内优先复用主控已软链的 `.venv` / `node_modules`（除非本任务明确要求新增/升级 `pyproject.toml` / `package.json` 依赖，否则**严禁重复执行全量 `npm ci` / `npm install`**，也严禁把软链提交入 Git）；
    - 仅运行父级指定的**轻量定向校验**（如 `ruff check <touched_files>`、`pytest <targeted_test_file> -q`、`npx tsc --noEmit`），将耗内存的全量 `vite build` / 全量回归留给父级主控在波次合流后统一执行 1 次；
    - **严禁启动常驻后台开发服务器或绑定固定本机端口**（避免多个并行 Worktree 抢同一端口报错）。
-6. **干净本地提交收口**：
-   - 编码与定向单测通过后，仅在自身 `WorktreePath` 的 `task/<TaskID>` 分支执行本地提交：
+   - **干净本地提交收口（严防 `.venv` / `node_modules` 软链误入库）**：
+   - 编码与定向单测通过后，仅在自身 `WorktreePath` 的 `task/<TaskID>` 分支执行本地提交（若仓库 `.gitignore` 误写了带尾斜杠的 `.venv/` 或 `node_modules/`，Git 会将软链视为普通文件，必须排除软链）：
      ```bash
      git -C "<WorktreePath>" add -A
+     git -C "<WorktreePath>" reset -q HEAD -- .venv node_modules "*/.venv" "*/node_modules" 2>/dev/null || true
      git -C "<WorktreePath>" commit -m "feat(<TaskID>): <concise summary>"
      ```
-   - 确认 `git -C "<WorktreePath>" status --porcelain` 输出为空（无遗留未提交改动或临时脏文件）。
+   - 确认 `git -C "<WorktreePath>" status --porcelain` 无遗留业务改动（允许未跟踪的依赖软链留在盘上供后续复用或由父级 `git worktree remove` 清理）。
 
 ---
 
