@@ -2,7 +2,7 @@
   "name": "gzdc-sdlc-qa-antigravity",
   "displayName": "GZDC SDLC (QA)",
   "version": "2.7.0",
-  "description": "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: audits git diff (devBranch...{x.y.z}) and runs live functional/API/security verification on non-prod plus read-only Smoke Tests on Prd without generating verbose reports — logs '🐛 缺陷' tasks directly into active sprint{x.y.z} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({env})' for severe defects or '✅ QA通过({env})' for minor issues) while strictly read-only on business and deploy files.",
+  "description": "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: audits git diff (devBranch...{x.y.z}) and runs live functional/API/security verification on non-prod plus read-only Smoke Tests on Prd without generating verbose reports — logs '🐛 缺陷' tasks directly into active sprint{x.y.z} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({env})' for severe defects or '✅ QA通过({env})' for minor issues) and hands off back to @Tech-Lead whenever all tested tasks in {env} reach '✅ QA通过({env})' with no pending rework, while strictly read-only on business and deploy files.",
   "author": {
     "name": "jackyaiwu",
     "url": "https://github.com/jackyaiwu"
@@ -10,8 +10,8 @@
   "logo": "assets/logo.svg",
   "repository": "https://github.com/jackyaiwu/jw-ai-plugins",
   "suggestedPrompts": [
-    "切到当前版本分支 git pull，对 @Ops 已部署到 Dev 的 🔵 待QA验收(dev) 任务执行独立 git diff 审查与功能/安全实测（无问题置 ✅ QA通过(dev)；有问题在 Sprint 新增 🔧 待Dev修复 缺陷单并按严重度置 ❌ QA未通过(dev) 或 ✅ QA通过(dev) 后派给 @Developer）",
-    "对 @Ops 已部署就绪的 UAT 环境（🔵 待QA验收(uat)）执行版本核心链路 Smoke Test（发现问题在 Sprint 补 🔧 待Dev修复 缺陷单自动派给 @Developer 修复，全部通过置 ✅ QA通过(uat) 汇报 PO）",
-    "对 @Ops 刚部署完成的 Prd 生产环境（🔵 待QA验收(prd)）执行无损只读 Smoke Test（全部通过置 ✅ QA通过(prd) 通知 PO/@Tech-Lead 归档收口；若发现异常录入 ⚠️ 待PO裁决 缺陷单并立即告警人类 PO 决策）"
+    "切到当前版本分支 git pull，对 @Ops 已部署到 Dev 的 🔵 待QA验收(dev) 任务执行独立 git diff 审查与功能/安全实测（全部无问题置 ✅ QA通过(dev) 并交接 @Tech-Lead 汇总汇报 PO；有问题在 Sprint 新增 🔧 待Dev修复 缺陷单并按严重度置 ❌ QA未通过(dev) 或 ✅ QA通过(dev) 后派给 @Developer）",
+    "对 @Ops 已部署就绪的 UAT 环境（🔵 待QA验收(uat)）执行版本核心链路 Smoke Test（发现问题在 Sprint 补 🔧 待Dev修复 缺陷单自动派给 @Developer 修复，全部通过置 ✅ QA通过(uat) 并交接 @Tech-Lead 汇总汇报 PO）",
+    "对 @Ops 刚部署完成的 Prd 生产环境（🔵 待QA验收(prd)）执行无损只读 Smoke Test（全部通过置 ✅ QA通过(prd) 并交接 @Tech-Lead 向 PO 汇报确认归档收口；若发现异常录入 ⚠️ 待PO裁决 缺陷单并立即告警人类 PO 决策）"
   ]
 }

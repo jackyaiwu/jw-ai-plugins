@@ -6,7 +6,8 @@ description: >-
   '🐛 缺陷' task(s) directly in active sprint{x.y.z} (local markdown or Outline MCP, initialized as
   '🔧 待Dev修复' on non-prod or '⚠️ 待PO裁决' on prd): marks the tested task '❌ QA未通过({env})' for
   severe defects or '✅ QA通过({env})' for minor issues, auto-dispatching fixes to @Developer on non-prod
-  (and immediately alerting PO on Prd Smoke Test failures) while remaining strictly read-only on business and deploy files.
+  (alerting PO immediately on Prd Smoke Test failures), and handing off back to @Tech-Lead once all tested tasks
+  in {env} reach '✅ QA通过({env})' with no pending rework while remaining strictly read-only on business and deploy files.
 ---
 
 # 独立代码审查、环境实测与 Smoke Test 缺陷闭环 (`gzdc-sdlc-qa`)
@@ -71,7 +72,7 @@ description: >-
    - Outline 云端模式：通过 `outline` MCP `update_document(editMode="patch")` 同步更新原任务状态并新增 `🐛 缺陷` 行（**防炸表铁律：严禁使用 `editMode="append"` 追加缺陷行［会插入空行导致脱表变纯文本］**；必须先 `fetch` 复制表格最后一行原文作为 `findText`，用 `patch` 替换为 `最后一行原文 + 单换行\n + 新缺陷行`，保持行间零空行、整行单一物理行并用 `<br>` 分隔 `1.~4.`［禁 `\n`］、单元格及代码反引号内禁裸 `|`［改用 `/` 或 `｜`，确保 9 列行恒为 10 个 `|`］，写后核验返回 Markdown 已归表无空行）。
 3. **输出简明交接消息并触发下一跳**（需要其他机器人接力时，在回复末尾独立成行写出 `👉 交接：@目标角色` 或真实 `@机器人名称`）：
    - **非生产环境（`local` / `dev` / `test` / `uat`）发现问题（无论严重缺陷还是小问题）**：**新增的 `🔧 待Dev修复` 缺陷任务一律在回复末尾单独写 `👉 交接：@Developer` 自动派回在本迭代立即修复**（`solo` 模式自行切回 `../.WorkTree` 修复；严重缺陷修复完提测时，`@Developer` 须将新增 `🐛 缺陷` 单与原 `❌ QA未通过({env})` 任务一并置为 `🚀 待Ops部署`，经 `@Ops` 部署置为 `🔵 待QA验收({env})` 后由 `@QA` 复测双双改为 `✅ QA通过({env})`；若同一问题连续 ≥ 2 轮仍未收敛或属上游契约设计冲突，则将状态置为 `⚠️ 待TL裁决` 升级转交 `@Tech-Lead` 或人类 PO 裁决）；
-   - **非生产环境（`local` / `dev` / `test` / `uat`）全部 `✅ QA通过({env})` 且无待修 `🔧 待Dev修复` 缺陷单**：直接向人类 PO 汇报 `{env}` 环境验收通过结论（**不擅自自动触发跨环境部署或 `prd`**：由人类按需 `@Ops` 决定继续部署更高非生产环境如 `uat`，或批准 `@Ops` 发起 `Prd` 生产部署）；
+   - **非生产环境（`local` / `dev` / `test` / `uat`）全部 `✅ QA通过({env})` 且无在途待修 `🔧 待Dev修复` / `❌ QA未通过({env})` 缺陷单**：多角色协作模式下统一在回复末尾单独写 **`👉 交接：@Tech-Lead`** 自动交接回 `@Tech-Lead`，由 `@Tech-Lead` 同步最新进展并向人类 PO 汇总汇报 `{env}` 环境验收通过结论（**不擅自自动触发跨环境部署或 `prd`**：由人类按需下令推进更高非生产环境如 `uat` 或发起 `Prd` 生产部署；`solo` 单兵模式直接向用户汇报）；
    - **`Prd` Smoke Test**：
-     - 全部通过（`✅ QA通过(prd)`） → 向人类 PO 汇报生产冒烟通过（若 PO 已授权上线即归档，可在末尾写 `👉 交接：@Tech-Lead` 执行 `gzdc-sdlc-archive` 收口归档为 `🟢 已上线`）；
+     - 全部通过（`✅ QA通过(prd)`） → 多角色协作模式下统一在回复末尾单独写 **`👉 交接：@Tech-Lead`** 回传 `@Tech-Lead`，由 `@Tech-Lead` 向人类 PO 汇报生产冒烟通过并请 PO 确认结项（获 PO 确认结项或 PO 已事先授权上线即归档后，由 `@Tech-Lead` 执行 `gzdc-sdlc-archive` 收口归档为 `🟢 已上线`；`solo` 模式直接汇报并按用户确认归档）；
      - **发现任何异常或缺陷 → 在 `sprint{x.y.z}` 录入初始状态为 `⚠️ 待PO裁决` 的 `🐛 缺陷` 单（严重则将关联原任务标为 `❌ QA未通过(prd)` 阻断归档）后，立即通知人类 PO 决策（回滚或热修），严禁擅自派给 `@Developer` 或触发生产变更**。

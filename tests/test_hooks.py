@@ -2035,6 +2035,59 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 )
                 self.assertEqual(res_bad["decision"], "deny", f"Expected hard deny for {wt / rel_bad}")
 
+    def test_qa_all_pass_handoff_to_tech_lead_and_codex_wait_agent_rules(self) -> None:
+        for host, qa_dir in (
+            ("antigravity", REPO_ROOT / "gzdc-sdlc-QA-antigravity"),
+            ("claude", REPO_ROOT / "gzdc-sdlc-QA-claude"),
+            ("codex", REPO_ROOT / "gzdc-sdlc-QA-codex"),
+            ("qwen", REPO_ROOT / "gzdc-sdlc-QA-qwen"),
+        ):
+            qa_skill = (qa_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("👉 交接：@Tech-Lead", qa_skill, f"Missing @Tech-Lead handoff in {host} QA SKILL.md")
+            rules_path = (
+                qa_dir / "rules" / "AGENTS.md"
+                if (qa_dir / "rules" / "AGENTS.md").exists()
+                else qa_dir / "_doc" / "AGENTS.md"
+            )
+            if rules_path.exists():
+                self.assertIn("👉 交接：@Tech-Lead", rules_path.read_text(encoding="utf-8"))
+
+        codex_dev_scrum = (
+            REPO_ROOT / "gzdc-sdlc-Developer-codex" / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("wait_agent", codex_dev_scrum)
+        self.assertIn('fork_turns="none"', codex_dev_scrum)
+        self.assertIn("严禁将审计 `PASS` 文本当作主会话最终回复提前结束退出", codex_dev_scrum)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["app"],
+                    "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+                    "frozenPaths": [],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                },
+            )
+            qa_ctx = run_hook(
+                REPO_ROOT / "gzdc-sdlc-QA-antigravity",
+                "session-context.py",
+                {"cwd": str(root)},
+                ["--host", "antigravity", "--role", "qa"],
+            )
+            self.assertIn("👉 交接：@Tech-Lead", json.dumps(qa_ctx, ensure_ascii=False))
+
+            tl_ctx = run_hook(
+                REPO_ROOT / "gzdc-sdlc-TechLead-antigravity",
+                "session-context.py",
+                {"cwd": str(root)},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
+            tl_text = json.dumps(tl_ctx, ensure_ascii=False)
+            self.assertIn("收到 `@QA` 回传某环境全量 `✅ QA通过({env})` 交接时", tl_text)
+            self.assertIn("不输出交接也不自动派 `@Ops` 跨环境部署", tl_text)
+
 
 if __name__ == "__main__":
     unittest.main()
