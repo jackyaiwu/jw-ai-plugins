@@ -1,9 +1,9 @@
-# `gzdc-sdlc-TechLead-claude` 插件全景总览 (v2.6 · Claude Code · @Tech-Lead 技术 Leader 版 · tech-lead)
+# `gzdc-sdlc-TechLead-claude` 插件全景总览 (v2.7 · Claude Code · @Tech-Lead 技术 Leader 版 · tech-lead)
 
 **显示名称**：GZDC SDLC (TechLead) (Claude Code)  
 **插件标识**：`gzdc-sdlc-TechLead-claude`（清单名：`gzdc-sdlc-techlead-claude`）  
 **角色模式**：`tech-lead`（@Tech-Lead 技术 Leader 版 · tech-lead）  
-**当前版本**：`2.6.1`
+**当前版本**：`2.7.1`
 
 ---
 
@@ -69,7 +69,7 @@ flowchart TD
 ```text
 gzdc-sdlc-TechLead-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.7.0 · @Tech-Lead 技术 Leader 版 · tech-lead）
+│   └── plugin.json                     # Claude Code 插件清单（v2.7.1 · @Tech-Lead 技术 Leader 版 · tech-lead）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

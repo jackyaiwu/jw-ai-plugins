@@ -1,4 +1,4 @@
-# GZDC SDLC — OpenAI Codex 版 (`gzdc-sdlc-codex` · `gzdc-sdlc-codex` v2.7.0)
+# GZDC SDLC — OpenAI Codex 版 (`gzdc-sdlc-codex` · `gzdc-sdlc-codex` v2.7.1)
 
 面向 **OpenAI Codex** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 

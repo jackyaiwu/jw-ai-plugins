@@ -1,9 +1,9 @@
-# `gzdc-sdlc-antigravity` 插件全景总览 (v2.6 · Antigravity · 单兵全栈版 · solo)
+# `gzdc-sdlc-antigravity` 插件全景总览 (v2.7 · Antigravity · 单兵全栈版 · solo)
 
 **显示名称**：GZDC SDLC (Antigravity)  
 **插件标识**：`gzdc-sdlc-antigravity`（清单名：`gzdc-sdlc-antigravity`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.6.1`
+**当前版本**：`2.7.1`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.7.0 · 单兵全栈版 · solo）
+├── plugin.json                         # Antigravity 插件清单（v2.7.1 · 单兵全栈版 · solo）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

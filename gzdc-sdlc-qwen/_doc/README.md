@@ -1,9 +1,9 @@
-# `gzdc-sdlc-qwen` 插件全景总览 (v2.6 · Qwen Code · 单兵全栈版 · solo)
+# `gzdc-sdlc-qwen` 插件全景总览 (v2.7 · Qwen Code · 单兵全栈版 · solo)
 
 **显示名称**：GZDC SDLC (Qwen Code)  
 **插件标识**：`gzdc-sdlc-qwen`（清单名：`gzdc-sdlc-qwen`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.6.1`
+**当前版本**：`2.7.1`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.7.0 · 单兵全栈版 · solo）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.7.1 · 单兵全栈版 · solo）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标

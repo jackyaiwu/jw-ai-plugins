@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.7.0](https://img.shields.io/badge/Version-2.7.0-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.7.1](https://img.shields.io/badge/Version-2.7.1-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 **让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**

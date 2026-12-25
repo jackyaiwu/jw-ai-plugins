@@ -1,9 +1,9 @@
-# `gzdc-sdlc-Ops-antigravity` 插件全景总览 (v2.6 · Antigravity · @Ops 部署与存量核查版 · ops)
+# `gzdc-sdlc-Ops-antigravity` 插件全景总览 (v2.7 · Antigravity · @Ops 部署与存量核查版 · ops)
 
 **显示名称**：GZDC SDLC (Ops) (Antigravity)  
 **插件标识**：`gzdc-sdlc-Ops-antigravity`（清单名：`gzdc-sdlc-ops-antigravity`）  
 **角色模式**：`ops`（@Ops 部署与存量核查版 · ops）  
-**当前版本**：`2.6.1`
+**当前版本**：`2.7.1`
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-Ops-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.7.0 · @Ops 部署与存量核查版 · ops）
+├── plugin.json                         # Antigravity 插件清单（v2.7.1 · @Ops 部署与存量核查版 · ops）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

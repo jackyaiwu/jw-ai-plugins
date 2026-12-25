@@ -5,6 +5,14 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.1] - 2026-12-25
+
+### Changed
+- **补全 `@QA` 全量验收通过统一回传 `@Tech-Lead` 汇总闭环与防 Codex 子智能体后提前退出护栏**：
+  - `@QA` 在任意环境（非生产如 `dev`/`uat` 或生产 `prd`）完成本轮待测任务全量 `✅ QA通过({env})` 且无在途 `🔧 待Dev修复` 缺陷单时，统一输出 `👉 交接：@Tech-Lead` 回传总控；`@Tech-Lead` 先同步看板/分支并向人类 PO 汇总汇报验收成果（非生产环境止步等待指令，生产冒烟通过后请 PO 确认结项再执行 `gzdc-sdlc-archive` 归档）。
+  - 强化 `@Developer`（尤其 Codex 多 Worktree 子智能体并发模式）在 `gzdc-deliverable-auditor` 自审 `PASS` 后禁止当作最终回复提前退出的强约束，确保同轮完成看板置 `🚀 待Ops部署`、`git push` 与 `👉 交接：@Ops`。
+  - 清理 `gzdc-sdlc-init/SKILL.md` 中已下线的 `.sdlc.db-readonly.json` 历史描述。
+
 ## [2.7.0] - 2026-12-24
 
 ### Changed
