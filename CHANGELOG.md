@@ -5,6 +5,13 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.1] - 2026-12-27
+
+### Added
+- **新增 `cs`（Cyber Security 安全测试环境）非生产环境支持（全 20 目标同步）**：
+  - 将 `cs` 纳入与 `dev / test / uat` 同级的非生产环境免确认自动部署、验收与安全门禁放行白名单（`guard-dangerous-cmd.py` 同步支持 `_sdlc/deploy/infra/cs/` 编排卷重建、`compose[._-]cs.yml` 及 `*-cs / cs-*` K8s 测试命名空间常规工作负载删除；仅 `prd` 保留 `pre-release` 与人类 PO 显式审批门禁）。
+  - 同步更新 `_sdlc_utils.py`、`session-context.py`、`roles/{ops,qa,solo}.md`、`gzdc-release-gatekeeper` 及 `gzdc-sdlc-{init,infra,ops,qa,scrum}` 技能说明与多端 Hook 单测。
+
 ## [2.8.0] - 2026-12-25
 
 ### Fixed

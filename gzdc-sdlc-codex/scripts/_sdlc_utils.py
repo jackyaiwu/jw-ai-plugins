@@ -434,7 +434,7 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
         return (
             f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（多环境部署与数据库存量影响核查员），对仓库内所有业务源码、原型及部署/数据库脚本强制只读（严禁写入 `{clean}`；"
             "可写范围仅限活跃 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态列流转［`🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`，严禁增删任务或改第 9 列实施详情］、单次生产部署锁、本机 CLI 配置目录及系统 `/tmp/`）。"
-            "若 `local`/`dev`/`test`/`uat` 部署发现需补充/修正 `03_Data` 迁移脚本或部署脚本报错，请将任务状态置为 `🔧 待Dev修复` 并通知 @Developer 修复（连续 2 次未通过则置为 `⚠️ 待PO裁决` 中断部署并通知 PO）；"
+            "若 `local`/`dev`/`test`/`uat`/`cs` 部署发现需补充/修正 `03_Data` 迁移脚本或部署脚本报错，请将任务状态置为 `🔧 待Dev修复` 并通知 @Developer 修复（连续 2 次未通过则置为 `⚠️ 待PO裁决` 中断部署并通知 PO）；"
             "若 `prd` 部署前发现需补 `03_Data` 迁移或部署报错，请将状态置为 `⚠️ 待PO裁决` 立即中断并通知 PO 决策。"
         )
 

@@ -28,7 +28,7 @@ description: >-
    - 若仓库已存在既有数据库脚本（`db/`、`sql/`、`migrations/`）、基础设施部署配置（`Dockerfile`、`docker-compose*`、`k8s/`、`deploy/`）或静态 HTML 原型：调用专职 Subagent **`gzdc-project-onboarder`** 的 **`discover`（只读盘点）模式**，定位所有待迁入 `_sdlc/` 的存量文件路径及引用这些旧路径的脚本/CI/文档清单。
    - **统一迁入策略（免问 `migrate vs external_ref`）**：所有存量数据库脚本、部署脚本与静态原型**一律按标准物理迁入 `_sdlc/` 对应目录**并同步更新全仓引用，不再询问用户选择迁移还是原位引用；**但凡实际发生了存量数据库部署脚本、部署脚本或原型的迁移，必须在初始化完成回复中向用户清晰列出迁移对照清单（`原路径 -> _sdlc 新路径` 及已同步更新引用的文件）**。
 3. **检查是否存在 `.role.*.md`（区分 `agent-hub` 团队托管模式 vs 个人 `solo` 模式）**：
-   - **存在 `.role.*.md`（如 `.role.tech-lead.md`）**：直接从 `.role.*.md` 读取由 `agent-hub` 预先配置并下发的全部元数据：`projectName`、`projectCode`（3 字母短码）、`initialVersion`（纯数字 `{x.y.z}`）、`devBranch`（`git.enabled: true`）、`designPreview`（`targetDir` + `domainPrefix` 或 `none`）、`environments`（实际启用的 `dev/test/uat/prd` 环境及对应 VM IP 或 K8s Context 标识）、`scrumBackend`（`outline` + `outlineRootFolder` 或 `local`）。
+   - **存在 `.role.*.md`（如 `.role.tech-lead.md`）**：直接从 `.role.*.md` 读取由 `agent-hub` 预先配置并下发的全部元数据：`projectName`、`projectCode`（3 字母短码）、`initialVersion`（纯数字 `{x.y.z}`）、`devBranch`（`git.enabled: true`）、`designPreview`（`targetDir` + `domainPrefix` 或 `none`）、`environments`（实际启用的 `dev/test/uat/cs/prd` 环境及对应 VM IP 或 K8s Context 标识）、`scrumBackend`（`outline` + `outlineRootFolder` 或 `local`）。
 
 ---
 

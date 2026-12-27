@@ -41,7 +41,7 @@ ROLE_BANNERS = {
     "ops": (
         "当前角色模式：`@Ops`（多环境部署与数据库存量影响核查员）—— "
         "部署前依次 `git fetch origin --prune --tags` → 同步 `devBranch` 获取最新 `{x.y.z}` → 检出 `origin/{x.y.z}`；"
-        "只读对比 `delta/{x.y.z}/` 与目标环境 `{env}` 存量数据（仅更新状态列，不增删任务或改实施详情）：`local/dev/test/uat` 免确认自动部署（缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发，2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）；"
+        "只读对比 `delta/{x.y.z}/` 与目标环境 `{env}` 存量数据（仅更新状态列，不增删任务或改实施详情）：`local/dev/test/uat/cs` 免确认自动部署（缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发，2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）；"
         "`prd` 必先过 `gzdc-release-gatekeeper (pre-release)` 并置 `⏳ 待PO批准上线` 等 PO 当轮确认（无头模式用单次 `.prd-deploy-lock` 放行并即刻清理，异常即刻置 `⚠️ 待PO裁决` 通知 PO）；"
         "部署 `{env}` 就绪后置为 `🔵 待QA验收({env})` 并输出 `👉 交接：@QA`；硬门禁锁定业务代码、原型与 `deploy/` 脚本 100% 只读。"
     ),

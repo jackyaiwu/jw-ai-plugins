@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Qwen Code 版 (`gzdc-sdlc-QA-qwen` · `gzdc-sdlc-qa-qwen` v2.8.0)
+# GZDC SDLC (QA) — Qwen Code 版 (`gzdc-sdlc-QA-qwen` · `gzdc-sdlc-qa-qwen` v2.8.1)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Qwen Code** 专用插件：在 `@Ops` 已部署就绪的环境 `{env}` 上执行独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 
@@ -11,7 +11,7 @@
 1. **防卡旧分支三步同步**：
    - 若 `_sdlc/manifest.json` 未配置 `git`，暂停并提醒 `@Tech-Lead` 初始化；每次测试前依次执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本 `{x.y.z}`（顺手 `git branch -d` 清理旧分支）→ 检出并拉取最新 `origin/{x.y.z}`。
 2. **运动员/裁判员物理隔离与「不出报告、缺陷直落 Sprint」闭环**：
-   - **分环境验证**：对 `@Ops` 已部署就绪的 `🔵 待QA验收({env})` 任务——非生产环境（`local/dev/test/uat`）执行独立 `git diff <devBranch>...{x.y.z}` 审查（核对契约与原型真实产品区，忽略 `data-prototype-only="true"` 顶栏）+ 全量功能/接口/安全正负向实测；`Prd` 生产环境仅执行**无损只读 Smoke Test**（严禁写入生产脏数据或破坏性载荷）。
+   - **分环境验证**：对 `@Ops` 已部署就绪的 `🔵 待QA验收({env})` 任务——非生产环境（`local/dev/test/uat/cs`）执行独立 `git diff <devBranch>...{x.y.z}` 审查（核对契约与原型真实产品区，忽略 `data-prototype-only="true"` 顶栏）+ 全量功能/接口/安全正负向实测；`Prd` 生产环境仅执行**无损只读 Smoke Test**（严禁写入生产脏数据或破坏性载荷）。
    - **状态更新与交接（不出冗余验收报告）**：
      - **无问题**：置为 **`✅ QA通过({env})`**；
      - **小问题**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务置为 **`✅ QA通过({env})`**；
