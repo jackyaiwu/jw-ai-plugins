@@ -164,7 +164,7 @@ LOCAL_DB_URI_RE = re.compile(
 PROD_TOKEN_RE = re.compile(r"(?:^|[^a-zA-Z0-9])pr(?:o)?d(?:uction)?(?:$|[^a-zA-Z0-9])", re.IGNORECASE)
 
 SAFE_K8S_TEST_NAMESPACE_RE = re.compile(
-    r"(?:^|[-_])(?:dev|develop|test|testing|uat|local|qa|staging|sandbox)(?:$|[-_0-9])",
+    r"(?:^|[-_])(?:dev|develop|test|testing|uat|cs|local|qa|staging|sandbox)(?:$|[-_0-9])",
     re.IGNORECASE,
 )
 SAFE_K8S_TEST_RESOURCES = frozenset(
@@ -235,10 +235,10 @@ DOCKER_COMPOSE_DOWN_VOL_RE = re.compile(
     re.IGNORECASE,
 )
 LOCAL_DEV_COMPOSE_FILE_RE = re.compile(
-    r"(?:^|/)(?:docker-)?compose[._-](?:local|dev|develop|test|testing|qa|uat|staging)\.ya?ml$",
+    r"(?:^|/)(?:docker-)?compose[._-](?:local|dev|develop|test|testing|qa|uat|cs|staging)\.ya?ml$",
     re.IGNORECASE,
 )
-LOCAL_DEV_DIR_SEGMENTS = frozenset({"local", "dev", "develop", "test", "testing", "qa", "uat", "staging"})
+LOCAL_DEV_DIR_SEGMENTS = frozenset({"local", "dev", "develop", "test", "testing", "qa", "uat", "cs", "staging"})
 
 MSG_FLAG_SINGLE_QUOTE_RE = re.compile(r"((?:^|\s)(?:-m\s*|--message(?:=|\s+)))'[^']*'")
 MSG_FLAG_SAFE_DOUBLE_QUOTE_RE = re.compile(
@@ -1284,6 +1284,7 @@ def is_local_or_dev_compose_path(path_str: str) -> bool:
         or "_sdlc/deploy/infra/dev/" in lower
         or "_sdlc/deploy/infra/test/" in lower
         or "_sdlc/deploy/infra/uat/" in lower
+        or "_sdlc/deploy/infra/cs/" in lower
     ):
         return True
     if LOCAL_DEV_COMPOSE_FILE_RE.search(lower):
@@ -1325,6 +1326,7 @@ def is_local_or_dev_compose_invocation(compose_tokens: list[str], effective_cwd:
         or "/_sdlc/deploy/infra/dev/" in cwd_lower
         or "/_sdlc/deploy/infra/test/" in cwd_lower
         or "/_sdlc/deploy/infra/uat/" in cwd_lower
+        or "/_sdlc/deploy/infra/cs/" in cwd_lower
     )
 
 
@@ -1651,10 +1653,12 @@ def check_dangerous_kubectl_delete(sanitized_cmd: str) -> bool:
                             or mf_norm.startswith("_sdlc/deploy/infra/dev/")
                             or mf_norm.startswith("_sdlc/deploy/infra/test/")
                             or mf_norm.startswith("_sdlc/deploy/infra/uat/")
+                            or mf_norm.startswith("_sdlc/deploy/infra/cs/")
                             or "/_sdlc/deploy/infra/local/" in mf_norm
                             or "/_sdlc/deploy/infra/dev/" in mf_norm
                             or "/_sdlc/deploy/infra/test/" in mf_norm
                             or "/_sdlc/deploy/infra/uat/" in mf_norm
+                            or "/_sdlc/deploy/infra/cs/" in mf_norm
                         )
                     ):
                         all_local_dev_files = False
