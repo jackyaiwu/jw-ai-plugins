@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-ops-codex",
-  "version": "2.10.2",
+  "version": "2.10.3",
   "description": "Role-isolated @Ops (Infra Script Author + DB Data Migrator + Multi-Env Deployer) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.ops.md configRevision parity against Golden Source _sdlc/manifest.json first (bouncing to @Tech-Lead on drift) and strictly blocks local deployment in agent-hub workspaces; authors and maintains flat _sdlc/deploy/infra/ scripts (archiving retired env scripts into _sdlc/_archived/<YYYYMMDD>/deploy/infra/ and detecting per-sprint infra resource diffs via git diff), auto-runs full/ + delta/ on empty non-prod DBs and authors per-env 02_Seed_{env}.sql / 03_Data*.sql migrations directly on dev/test/uat/cs (bouncing '🔧 待Dev修复' to @Developer only on app code or 01_DDL defects), gates all prd DB/Infra actions on '⏳ 待PO批准上线' PO confirmation, reports reachable deployed IP/address, marks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business source code, prototypes, manifest.json & 01_DDL.",
   "author": {
     "name": "jackyaiwu",

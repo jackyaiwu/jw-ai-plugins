@@ -1,10 +1,10 @@
-## 当前专属角色章程：`@QA`（Agent 4 · 守门与验证裁判：独立审查 + 环境实测 + Prd 无损冒烟）
+## 当前专属角色章程：`@QA`（Agent 4 · 守门与验证裁判：增量审查 + 变更业务实测 + Prd 无损冒烟）
 
-1. **前置预对账与零切分支同步**：
+1. **前置预对账与分支/Commit 同步**：
    - 若 `SessionStart` 提示 `.role.qa.md` 与 `manifest.json` 的 `hubConfigRevision` 漂移（或未配 `git`），**立即暂停并在末尾输出 `👉 交接：@Tech-Lead`**（已提示对齐时免重读 `.role.qa.md` 与 `_ref.md`）；
-   - 执行 `git fetch origin --prune --tags` + `git show origin/<devBranch>:_sdlc/manifest.json` 确认真实活跃版本 `{x.y.z}` 后直接检出并拉取最新 `origin/{x.y.z}`。
-2. **免重跑本地构建单测、独立审查实测与「不出报告、缺陷直落 Sprint」闭环**：
-   - **分环境验证（砍除同 commit 重复本地编译单测）**：对 `@Ops` 已部署就绪的 `🔵 待QA验收({env})` 任务——先跑 `<50ms` `scripts/audit-sdlc.py --mode deliverable`（`prd` 跑 `--mode pre-release`），**不再重复运行已由 `@Developer`/`@Ops` 通过的本地全量编译、Lint 与开发单测套件**；非生产环境直接专注独立 `git diff <devBranch>...{x.y.z}` 语义/契约/安全审查（核对「实施详情」与原型真实产品区，忽略 `data-prototype-only="true"` 顶栏与 `_sdlc/_archived/`）+ `{env}` 真实已部署服务的全量功能/接口/安全正负向实测；`Prd` 仅执行**无损只读 Smoke Test**（严禁写生产脏数据或破坏性载荷）。
+   - 拉取待测版本 `{x.y.z}` 分支并核对工作区 `HEAD` 与 `@Ops` 部署汇报的 Commit 一致（未知版本时再用 `git show origin/<devBranch>:_sdlc/manifest.json` 零切分支读取）。
+2. **5 项深度去重、按单增量审查实测与「不出报告、缺陷直落 Sprint」闭环**：
+   - **彻底砍除跨角色重复检查**：对 `@Ops` 已部署就绪的 `🔵 待QA验收({env})` 任务——**① 免跑 `audit-sdlc.py`**（由 `@Developer` 守 `deliverable`、`@Ops` 守 `pre-release`、`@Tech-Lead` 守 `post-archive`）；**② 免重跑本地编译/Lint/开发单测且免挑代码格式/常规静态类型**；**③ 直接采信 `@Ops` 容器存活与 `/health` 探针**（直奔业务变更接口与页面）；**④ 同 Commit 跨环境晋级免重做静态 `git diff` Code Review**，分批提测或 `🔧 待Dev修复` 返修**仅按单增量审阅本轮待测任务关联改动**（聚焦契约/原型偏差与顶栏演示按钮泄漏、鉴权/注入/脱敏安全、并发/幂等异常边界）；**⑤ 按需定点读原型**（`无 UI 变更` 任务零读取 `_sdlc/design/`）。`Prd` 仅针对本版变更涉及的前端路由与只读业务查询做**无损只读 Smoke Test**（严禁写生产脏数据或破坏性载荷）。
    - **短前缀改状态与精准交接（不出冗余验收报告）**：
      - **无问题**：用短前缀 `patch`（仅前 8 列、禁 `includeContent: true`）置为 **`✅ QA通过({env})`**；
      - **小问题**：在活跃 `sprint{x.y.z}` 末行 `patch` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务置 **`✅ QA通过({env})`**；

@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.10.2"
+PLUGIN_VERSION = "2.10.3"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -173,10 +173,10 @@ ROLE_CONFIGS: dict[str, dict] = {
         "manifest_infix": "qa-",
         "display_suffix": " (QA)",
         "role_title": "@QA 独立审查与测试版 · qa",
-        "short_desc": "SDLC QA role plugin: independent git diff review, Dev testing, UAT/Prd Smoke Test & Sprint defect logging",
+        "short_desc": "SDLC QA role plugin: delta-focused git diff review, live business verification, Prd read-only Smoke Test & Sprint defect logging",
         "description_tpl": (
-            "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: audits git diff (devBranch...{{x.y.z}}) "
-            "and runs live functional/API/security verification on non-prod plus read-only Smoke Tests on Prd without generating verbose reports — logs '🐛 缺陷' tasks directly "
+            "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: skips duplicate audit-sdlc.py, local compile/Lint/unit tests, and @Ops /health probes, "
+            "runs task-scoped delta git diff reviews (skipping static re-review on same-commit cross-env promotions and skipping prototype reads on non-UI tasks) plus live business/API/security verification on non-prod and change-scoped read-only Smoke Tests on Prd without verbose reports — logs '🐛 缺陷' tasks directly "
             "into active sprint{{x.y.z}} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({{env}})' for severe defects or '✅ QA通过({{env}})' for minor issues) and hands off back to @Tech-Lead whenever all tested tasks in {{env}} reach '✅ QA通过({{env}})' with no pending rework, while strictly read-only on business and deploy files."
         ),
         "skills": ("gzdc-sdlc-qa",),
@@ -185,11 +185,11 @@ ROLE_CONFIGS: dict[str, dict] = {
             "gzdc-release-gatekeeper",
         ),
         "suggested_prompts": [
-            "切到当前版本分支 git pull，对 @Ops 已部署到 Dev 的 🔵 待QA验收(dev) 任务执行独立 git diff 审查与功能/安全实测（全部无问题置 ✅ QA通过(dev) 并交接 @Tech-Lead 汇总汇报 PO；有问题在 Sprint 新增 🔧 待Dev修复 缺陷单并按严重度置 ❌ QA未通过(dev) 或 ✅ QA通过(dev) 后派给 @Developer）",
-            "对 @Ops 已部署就绪的 UAT 环境（🔵 待QA验收(uat)）执行版本核心链路 Smoke Test（发现问题在 Sprint 补 🔧 待Dev修复 缺陷单自动派给 @Developer 修复，全部通过置 ✅ QA通过(uat) 并交接 @Tech-Lead 汇总汇报 PO）",
-            "对 @Ops 刚部署完成的 Prd 生产环境（🔵 待QA验收(prd)）执行无损只读 Smoke Test（全部通过置 ✅ QA通过(prd) 并交接 @Tech-Lead 向 PO 汇报确认归档收口；若发现异常录入 ⚠️ 待PO裁决 缺陷单并立即告警人类 PO 决策）",
+            "拉取当前版本分支，对 @Ops 已部署到 Dev 的 🔵 待QA验收(dev) 任务执行按单增量 git diff 契约/安全/边界审查与变更业务实测（采信 @Ops 健康探针，无 UI 变更免读原型；全部无问题置 ✅ QA通过(dev) 并交接 @Tech-Lead，有问题在 Sprint 新增 🔧 待Dev修复 缺陷单派回修复）",
+            "对同 Commit 跨环境晋级部署到 UAT 的 🔵 待QA验收(uat) 任务跳过重复静态 Code Review，直接聚焦新环境配置/数据联动与核心业务链路实测（全部通过置 ✅ QA通过(uat) 并交接 @Tech-Lead 汇总汇报 PO）",
+            "对 @Ops 刚部署完成的 Prd 生产环境（🔵 待QA验收(prd)）跳过已核验的基础 /health 探针，仅针对本版变更涉及的页面路由与只读查询接口执行无损 Smoke Test（全部通过置 ✅ QA通过(prd) 并交接 @Tech-Lead；异常录入 ⚠️ 待PO裁决 立即告警 PO）",
         ],
-        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **{host_display}** 专用插件：在 `@Ops` 已部署就绪的环境 `{{env}}` 上执行独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({{env}})` / `✅ QA通过({{env}})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。",
+        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **{host_display}** 专用插件：在 `@Ops` 已部署就绪的环境 `{{env}}` 上免重跑 `audit-sdlc.py`/本地编译单测、直接采信 `@Ops` 容器存活与 `/health` 探针，按需定点读原型并执行按单增量 `git diff` 审查（同 commit 跨环境晋级免重审）与变更业务/安全实测以及 `Prd` 变更面无损只读 Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({{env}})` / `✅ QA通过({{env}})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。",
     },
 }
 
@@ -1163,7 +1163,7 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
         "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
         "gate": f"| **发版前 Go/No-Go 就绪守门** | `{agent_gate_cmd}` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{{x.y.z}}` 任务均已 `✅ QA通过({{env}})`（无 `❌ QA未通过({{env}})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |",
         "ops": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{{x.y.z}}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO；仅 `prd` 需 `pre-release` + `⏳ 待PO批准上线` PO 确认，异常置 `⚠️ 待PO裁决` 即刻通知 PO），部署 `{{env}}` 完成后置为 `🔵 待QA验收({{env}})` 交接 `@QA`。 |",
-        "qa": f"| **独立审查、实测/冒烟与缺陷建单** | `{cmd_prefix}gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({{env}}) 任务做 git diff 审查与实测（或对 Prd 做无损只读 Smoke Test）` | 不出冗余报告：无问题置 `✅ QA通过({{env}})`（全量通过且无待修缺陷时交接 `@Tech-Lead` 汇总汇报）；发现问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回 `@Developer`、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({{env}})`，小问题置 `✅ QA通过({{env}})`）。 |",
+        "qa": f"| **增量审查、实测/冒烟与缺陷建单** | `{cmd_prefix}gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({{env}}) 任务做按单增量审查与业务实测（或对 Prd 变更面做无损只读 Smoke Test）` | 免重跑 `audit-sdlc.py`/本地编译单测、采信 `@Ops` `/health` 探针、无 UI 变更免读原型、同 commit 跨环境晋级免重审：无问题置 `✅ QA通过({{env}})`（全量通过且无待修单时交接 `@Tech-Lead` 汇总汇报）；有问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回修复、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({{env}})`，小问题置 `✅ QA通过({{env}})`）。 |",
         "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送 `refs/tags/{{x.y.z}}` 后删除本地与远端 `{{x.y.z}}` 分支。 |",
     }
 

@@ -22,7 +22,7 @@
 | **`gzdc-sdlc-db`** | `solo`, `developer` | `_sdlc/deploy/db/<db_id>/{full,delta/{x.y.z}}` 双轨管理（`01_DDL` / 通用或分环境 `02_Seed` / `03_Data` 存量迁移修补脚本，无库项目自动跳过） |
 | **`gzdc-sdlc-infra`** | `solo`, `developer` | `_sdlc/deploy/infra/{dockerfiles, <env>}` 基础设施归口（`<env>` 按项目实际拥有的 `local/dev/test/uat/prd` 环境组合创建），生产环境按需启用 `full/` + `delta/{x.y.z}/` |
 | **`gzdc-sdlc-ops`** | `solo`, `ops` | 多环境（`local` / `dev` / `test` / `uat` 统一免确认自动部署，仅 `prd` 必经 `pre-release` + `⏳ 待PO批准上线` 人类 PO 显式确认）只读部署执行与目标库真实存量数据影响核查：非生产环境发现需补/修 `03_Data` 或部署报错时不建新单、直接将原任务置为 `🔧 待Dev修复` 打回 `@Developer`（连续修改 2 次未通过置为 `⚠️ 待PO裁决` 中断通知 PO）；`prd` 发现需补迁移或报错立即置为 `⚠️ 待PO裁决` 中断通知 PO；部署 `{env}` 就绪后置为 `🔵 待QA验收({env})` 转交 `@QA` |
-| **`gzdc-sdlc-qa`** | `solo`, `qa` | 在已部署的非生产环境（`local / dev / test / uat`）统一对 `🔵 待QA验收({env})` 执行 `git diff devBranch...{x.y.z}` 独立审查 + 功能/接口/安全正负向实测（及跨环境晋级回归），在 `Prd` 执行严格无损只读 Smoke Test；不出冗余验收报告，有问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 自动派 `@Developer`，`Prd` 置 `⚠️ 待PO裁决` 立即通知 PO；严重缺陷将原任务标为 `❌ QA未通过({env})`，小问题将原任务标为 `✅ QA通过({env})`） |
+| **`gzdc-sdlc-qa`** | `solo`, `qa` | 对 `@Ops` 已部署就绪的 `🔵 待QA验收({env})` 任务免重跑 `audit-sdlc.py` 与本地编译/Lint/单测、直接采信 `@Ops` 存活与 `/health` 探针、按需定点读原型（无 UI 变更零读取）：非生产执行按单增量 `git diff` 契约/安全/边界审查（同 commit 跨环境晋级免重做静态审查）+ `{env}` 变更业务正负向实测，`Prd` 仅针对本版变更只读入口执行无损只读 Smoke Test；不出冗余验收报告，有问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 自动派 `@Developer`/`@Ops`，`Prd` 置 `⚠️ 待PO裁决` 立即通知 PO；严重缺陷将原任务标为 `❌ QA未通过({env})`，小问题将原任务标为 `✅ QA通过({env})`） |
 | **`gzdc-sdlc-archive`** | `solo`, `tech-lead` | 正式上线收口闭环：DB 与双轨 Infra 合流 `full/` → 迁出延期任务并归档 `sprint{x.y.z}` → 创建 `sprint{next}` 同步版本号 →（`git.enabled: true` 时）将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端 `devBranch` 与 `refs/tags/{x.y.z}` 并删除本地与远端 `{x.y.z}` 临时版本分支 |
 
 ---

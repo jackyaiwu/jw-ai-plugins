@@ -1,46 +1,51 @@
 ---
 name: gzdc-sdlc-qa
 description: >-
-  Independent `git diff` Code Review, live `{env}` functional/API/security verification (skipping duplicate local compile/unit tests),
-  read-only Prd Smoke Tests, and direct `🐛 缺陷` task logging in `sprint{x.y.z}`.
+  Delta-focused `git diff` Code Review (skipping same-commit promotions, `audit-sdlc.py`, and Lint/compile/unit re-runs),
+  live `{env}` business/API/security verification (trusting `@Ops` health probes), and read-only Prd Smoke Tests.
 ---
 
-# 独立代码审查、免重跑本地单测环境实测与 Smoke Test 缺陷闭环 (`gzdc-sdlc-qa`)
+# 按单增量审查、采信部署探针环境实测与 Smoke Test 缺陷闭环 (`gzdc-sdlc-qa`)
 
-本技能用于在 `@Ops`（或 `solo` 部署阶段）已部署就绪的目标环境 `{env}`（`agent-hub` 托管模式下为远端 `dev / test / uat / cs / prd`，不含 `local`；个人 `solo` 可含 `local`）上，统一执行 **非生产环境「`<50ms` `audit-sdlc.py` 合规核验 + 独立 `git diff` 审查 + `{env}` 真实环境功能/接口/安全正负向实测」** 以及 **`Prd` 生产环境「无损只读 Smoke Test」**。**不出具冗长验收报告，所有发现的问题直接以 `🐛 缺陷` 任务落入活跃 `sprint{x.y.z}` 并流转 `✅ QA通过({env})` / `❌ QA未通过({env})`**。
+本技能用于在 `@Ops`（或 `solo` 部署阶段）已部署就绪的目标环境 `{env}`（`agent-hub` 托管模式下为远端 `dev / test / uat / cs / prd`，不含 `local`；个人 `solo` 可含 `local`）上，统一执行 **非生产环境「按单增量 `git diff` 审查 + `{env}` 业务功能/接口/安全正负向实测」** 以及 **`Prd` 生产环境「变更面无损只读 Smoke Test」**。**不出具冗长验收报告，所有发现的问题直接以 `🐛 缺陷` 任务落入活跃 `sprint{x.y.z}` 并流转 `✅ QA通过({env})` / `❌ QA未通过({env})`**。
 
-> **运动员 / 裁判员绝对隔离与去重红线**：
-> 1. **业务代码与部署脚本 100% 只读**：严禁修改任何业务源码、开发侧单元测试、`_sdlc/design/` 原型或 `_sdlc/deploy/` 部署/数据库脚本，也不执行环境部署。
-> 2. **砍除同 commit 重复本地编译与开发单测**：同一 commit 已经由 `@Developer`（全量测试构建门禁）与 `@Ops`（镜像构建发布）验证通过——`@QA`（及 `solo` 同 commit 验收时）**严禁在本机再次重复运行全量本地编译、Lint 与开发单元测试套件**，把全部算力与时间集中在独立语义 `git diff` 挑刺与已部署 `{env}` 真实服务的黑盒/接口/UI 实测上！
-> 3. **允许写入白名单**：仅允许更新活跃 `sprint{x.y.z}`（流转状态与新增 `🐛 缺陷` 任务）、在独立黑盒验收测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或 `/tmp/`）编写自动化验收脚本。
-> 4. **生产环境无损红线**：严禁执行 `prd` 部署命令；`Prd` Smoke Test **仅限无损只读检查、健康探针与安全冒烟验证，严禁写入生产测试脏数据或发送破坏性攻击载荷**。
+> **运动员 / 裁判员绝对隔离与 5 项深度去重红线**：
+> 1. **业务代码与部署脚本 100% 只读**：严禁修改任何业务源码、开发侧单元测试、`_sdlc/design/` 原型或 `_sdlc/deploy/` 部署/数据库脚本，也不执行环境部署；仅允许更新活跃 `sprint{x.y.z}`（流转状态与新增 `🐛 缺陷` 任务）及在独立黑盒验收目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或 `/tmp/`）编写自动化验收脚本。
+> 2. **免重跑 `audit-sdlc.py` 合规脚本**：三道确定性门禁按角色单点把关（`@Developer` 提测守 `deliverable` → `@Ops` 生产发版前守 `pre-release` → `@Tech-Lead` 归档守 `post-archive`），**`@QA` 免重复运行 `audit-sdlc.py`**。
+> 3. **免重跑本地编译单测 & 免审语法/风格/基础类型**：同一 commit 已由 `@Developer`（Lint/Typecheck/全量单测构建）与 `@Ops`（镜像构建）验证通过——`@QA` **严禁在本机重复跑编译、Lint 与开发单测套件**，且在审阅 `git diff` 时**跳过代码风格、import 顺序及编译器已覆盖的常规静态类型细节**。
+> 4. **直接采信 `@Ops` 基础设施与 `/health` 探针**：`@Ops` 部署完置 `🔵 待QA验收({env})` 前已完成容器/Pod 运行、DB 脚本执行与基础 `/health` 存活确认——`@QA` **直接采信，不再重复检查容器状态、端口连通或基础 `/health` 探针**，直接从本轮变更的业务 API 与交互页面切入。
+> 5. **同 Commit 跨环境晋级免重审 & 无 UI 任务免读原型**：同一 Commit SHA 从前序环境（如 `dev/test`）晋级部署到新环境（如 `uat`）时**跳过静态 `git diff` Code Review**；`实施详情` 标注 `无 UI 变更` 或无前端改动时**零读取 `_sdlc/design/`**。`Prd` Smoke Test **严格无损只读，严禁写入生产脏数据或发送破坏性载荷**。
 
 ---
 
-## 第 1 步：前置预对账、零切分支同步与锁定测试范围
+## 第 1 步：前置预对账、分支/Commit 同步与按需锁定待测增量
 
 0. **前置平台配置对账**：若 `SessionStart` 告警 `.role.*.md` 的 `configRevision` 与 `manifest.hubConfigRevision` 漂移，立即暂停并在末尾输出 **`👉 交接：@Tech-Lead`**（已提示对齐时免重复读取 `.role.*.md` 与 `_ref.md`）。
-1. **零切分支同步待测提交**（`git.enabled: true` 且有 `origin` 时）：
-   - 执行 `git fetch origin --prune --tags` + `git show origin/<devBranch>:_sdlc/manifest.json` 确认真实活跃版本 `{x.y.z}`（免切换 `<devBranch>`），直接检出并拉取最新 `origin/{x.y.z}`（`git checkout "{x.y.z}" && git pull origin "{x.y.z}"`；首次检出加 `-b "{x.y.z}" --track`）。
-2. 读取活跃 `sprint{x.y.z}`（本地文件或用 `SessionStart` 已注入 UUID 直接 `outline` MCP `fetch`），锁定 `🔵 待QA验收({env})` 待测任务集合、4 段式「实施详情」及 `_sdlc/design/<subproject>/` 原型。
+1. **同步待测分支与核对已部署 Commit**（`git.enabled: true` 且有 `origin` 时）：
+   - 若已知当前版本 `{x.y.z}`（`SessionStart` 或上游 `@Ops` 交接已给出），直接 `git fetch origin "{x.y.z}" --tags && git checkout "{x.y.z}" && git pull --ff-only origin "{x.y.z}"`（未知时再用 `git show origin/<devBranch>:_sdlc/manifest.json` 零切分支读取），确认工作区 `HEAD` 与 `@Ops` 汇报的已部署 Commit 一致。
+2. **锁定待测任务与按需定点读取原型**：
+   - 读取活跃 `sprint{x.y.z}`（本地文件或用 `SessionStart` 已注入 UUID 直接 `outline` MCP `fetch`），仅锁定当前处于 **`🔵 待QA验收({env})`** 的待测任务及其 4 段式「实施详情」（已 `✅ QA通过({env})` 且未被本轮改动触碰的任务免重审、免重测）；
+   - **原型按需定点读取**：若待测单「实施详情」第 1 段标注 `无 UI 变更`（或本单无前端文件改动），**跳过读取 `_sdlc/design/`**；仅当涉及界面变更时，定点读取该单引用的 `_sdlc/design/<subproject>/` 目标原型文件或视图区块。
 
 ---
 
-## 第 2 步：秒级门禁、独立 `git diff` 审查与 `{env}` 真实环境实测
+## 第 2 步：按单增量 `git diff` 审查与 `{env}` 变更业务实测
 
-### 场景 A：`local` / `dev` / `test` / `uat` / `cs` 非生产环境审查与实测
-1. **秒级确定性合规核验（`<50ms`）**：直接运行 `python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`（免默认冷启动 `gzdc-deliverable-auditor` 子智能体），秒级核查 `manifest.json`/`README.md` 同步、冻结端零触碰、`db/**/full/` 只读与原型相对链接完整性。
-2. **独立挑刺 Code Review**（直接对比 `git diff <devBranch>...{x.y.z}`）：
-   - **契约与原型 1:1 一致性**：表结构/增量 SQL、API 字段、状态机及 UI 交互是否与「实施详情」列和 HTML 原型中的**真实产品界面区** 100% 一致（**审阅原型时自动忽略页面正上方 `data-prototype-only="true"` / `PROTOTYPE-ONLY` 原型演示辅助栏；同时核查真实前端代码是否误把演示切换/重置/预设按钮写进了真实产品界面，若有按缺陷建单**）；
-   - **健壮性、安全性与单测质量审阅**：审查 diff 中的空值/越界/并发/幂等异常边界、鉴权越权、SQL 注入/XSS/敏感日志脱敏，以及开发在 diff 中新增的单测是否覆盖真实异常分支。
-3. **`{env}` 已部署真实服务功能 / 接口 / 安全实测（免重跑本地编译与开发单测）**：
-   - 直接针对 `@Ops` 已部署就绪并汇报可达地址的 `{env}` 环境执行真实 HTTP/RPC 接口调用、浏览器/E2E 页面交互及跨环境晋级回归冒烟：
-     - `🐛 缺陷` 条目：必测原复现路径确已修复且周边无回归副作用（若关联原 `❌ QA未通过({env})` 任务则同步复测原任务完整功能）；
-     - `🛡️ 安全` 条目：**必须同时执行正向验证（合法业务正常通行）与负向验证（模拟原越权/异常载荷/风控绕过路径确已被有效拦截，且响应与日志无敏感信息泄露）**。
+### 场景 A：`local` / `dev` / `test` / `uat` / `cs` 非生产环境增量审查与实测
+1. **按单 / 增量聚焦 Code Review（Delta Review）**：
+   - **跨环境同 Commit 晋级豁免**：若当前分支 Commit SHA 已在前序环境通过 `@QA` 审查（零代码改动晋级至 `{env}`），**直接跳过本步静态 Code Review**，进入下方第 2 点环境实测；
+   - **分批提测 / `🔧 待Dev修复` 返修增量聚焦**：仅审阅**本轮 `🔵 待QA验收({env})` 任务关联的改动文件**（或上次 QA 验收通过 Commit 之后的增量 `git diff <last_qa_sha>..HEAD`；仅整期首次提测才审 `git diff <devBranch>...{x.y.z}`），聚焦编译器抓不到的 3 类高价值问题：
+     1. **业务契约与原型 1:1 一致性**：增量 SQL、API 字段、状态机及 UI 交互是否与「实施详情」和原型**真实产品界面区** 100% 一致（忽略 `data-prototype-only="true"` / `PROTOTYPE-ONLY` 顶栏，重点排查**真实前端代码是否误把演示切换/重置/预设按钮写进了真实产品页面**）；
+     2. **鉴权安全与脱敏**：越权访问、SQL 注入 / XSS / 命令注入、密钥或敏感日志未脱敏；
+     3. **异常边界与单测真实性**：空值/越界/并发竞争/非幂等重试边界，以及新增单测是否覆盖了真实异常分支。
+2. **`{env}` 已部署业务功能 / 接口 / 安全实测（采信 `@Ops` 存活探针，直奔业务变更面）**：
+   - 跳过基础 `/health` 与基础设施探查，直接针对 `@Ops` 汇报的 `{env}` 可达地址执行本轮待测任务的 HTTP/RPC 业务接口调用、UI/E2E 交互或跨环境配置/数据联动冒烟：
+     - `🐛 缺陷` 条目：必测原复现路径确已修复且周边无回归副作用（若关联原 `❌ QA未通过({env})` 任务则同步复测原任务受影响功能）；
+     - `🛡️ 安全` 条目：**必须同时执行正向验证（合法业务正常通行）与负向验证（模拟原越权/异常载荷/绕过路径确已被有效拦截，且响应与日志无敏感信息泄露）**。
 
-### 场景 B：`prd` 生产环境无损只读 Smoke Test
-1. 运行 `python3 <plugin_root>/scripts/audit-sdlc.py --mode pre-release` 秒级复核版本基线无违规。
-2. **`Prd` Smoke Test（严格无损只读）**：在 `Prd` 生产环境执行健康探针、前端静态资源与路由加载、只读核心查询链路及生产配置可用性冒烟（**严禁在 `Prd` 创建/修改/删除真实业务数据或发送破坏性载荷**）。
+### 场景 B：`prd` 生产环境变更面无损只读 Smoke Test
+1. **免重跑 `audit-sdlc.py` 与基础 `/health`**（`@Ops` 发版前已过 `pre-release` 门禁并在部署后确认了容器/Pod 与健康探针）。
+2. **`Prd` 变更面只读冒烟（严格无损只读）**：仅针对本版本 `{x.y.z}` 变更涉及的前端页面路由/静态资源加载与**只读核心业务查询接口**做轻量可用性验证（若本版为纯内部重构/后台任务且无新增只读入口，仅核验关联只读查询无异常即刻收束；**严禁在 `Prd` 创建/修改/删除任何业务数据或发送破坏性载荷**）。
 
 ---
 
