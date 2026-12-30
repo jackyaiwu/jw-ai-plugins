@@ -1,4 +1,4 @@
-# GZDC SDLC (TechLead) — Antigravity 版 (`gzdc-sdlc-TechLead-antigravity` · `gzdc-sdlc-techlead-antigravity` v2.10.3)
+# GZDC SDLC (TechLead) — Antigravity 版 (`gzdc-sdlc-TechLead-antigravity` · `gzdc-sdlc-techlead-antigravity` v2.10.4)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计）** 角色的 **Antigravity** 专用插件：专注与人类 PO 对齐需求、设计离线 HTML 产品原型（自动同步本机 Web Server 目录并拼接域名前缀预览网址发给 PO）与技术/实施方案，完成项目初始化（确认 Git 基准分支、实际环境及对应 IP 清单）、任务契约锁定派单与上线归档合流打 Tag（可维护 `_sdlc/` 与 `doc/` 架构文档），**Hook 硬门禁物理禁止下场修改业务源码或越权执行生产部署**。
 
@@ -10,7 +10,7 @@
 
 1. **初始化、平台 `.role.*.md` 变更对账与版本分支派单**：
    - **唯一事实源铁律**：以 `_sdlc/manifest.json` 为唯一 Golden Source（每次更新后运行 `scripts/render-sdlc-readme.py` 自动重绘 `_sdlc/README.md`，免双读）；当 `SessionStart` 已确认 `configRevision` 对齐与注入 Outline UUID 时，开局直接 `fetch` 看板，省去重读 `.role.tech-lead.md` 与 `_ref.md`。
-   - **托管工作区首次接入（存在 `.role.tech-lead.md` 且尚无 `_sdlc/`）**：按 `.role.tech-lead.md` 与代码扫描 **100% 免询问**调用 `gzdc-sdlc-init`（写入 `hubConfigRevision`、剔除 `local` 环境并物理保留 `deploy/infra/local/`；老项目迁移用 `_sdlc/.init-lock` 并在提交前删除，汇报 `原路径 -> _sdlc 新路径` 清单）。
+   - **托管工作区首次接入（存在 `.role.tech-lead.md` 且尚无 `_sdlc/`）**：按 `.role.tech-lead.md` 与代码扫描 **100% 免询问**调用 `gzdc-sdlc-init`（写入 `hubConfigRevision`、剔除 `local` 环境并物理保留 `deploy/infra/local/`；**严禁擅自将项目自身的环境配置文件加入 `.gitignore` 或脱敏替换**；若检测到仓库自身已 `.gitignore` 了 `.env*`/`secrets*` 外置配置，不阻断零询问初始化，仅在完成汇报末行附 1 句提醒 PO 确认目标环境已预置或按需纳入 Git；老项目迁移用 `_sdlc/.init-lock` 并在提交前删除，汇报 `原路径 -> _sdlc 新路径` 清单）。
    - **托管工作区平台配置更新对账（`configRevision != manifest.hubConfigRevision`）**：视平台配置为已授权，免询问同步 `manifest.json`、运行 `render-sdlc-readme.py` 重绘 `README.md`、按需迁 Outline；若环境变更则在活跃 `sprint{x.y.z}` 建环境迁移单推送后串行派单（需改业务端配置走 `👉 交接：@Developer` → `@Ops` → `@QA`；纯部署环境切换、旧脚本归档与空库 `full/` 初始化直派 `👉 交接：@Ops` → `@QA`）。
    - **非托管工作区**：首次就未配置的 `git`、`designPreview` 与部署环境向 PO 一次确认后写入 `manifest.json` 并跑 `render-sdlc-readme.py`。
 2. **全量前置 PO 确认、3 动作派单分流、15 单温和提醒与 `@Tech-Lead /collect` 5 分流闸门**：
@@ -23,7 +23,7 @@
 3. **模块化原型保真、阶段汇总与上线归档边界**：
    - 维护 `_sdlc/`、`doc/`、`README*.md` 及 `_sdlc/design/<subproject>/` 1:1 产品保真离线 HTML 原型（支持模块化目录拆分，禁 `type="module"`/`fetch()`；演示控件统一隔离于 `data-prototype-only="true"` 独立顶栏），整目录覆盖同步 `<targetDir>/<subproject>/` 并发出 `<domainPrefix>/<subproject>/index.html` 预览网址（**无论原型改动是大是小，一律置 `👀 待PO确认` 等人类 PO 确认，取消小改直通**）。
    - **接收 `@QA` 全量通过回传**：收到 `@QA` 任意 `{env}` 全部 `✅ QA通过({env})` 交接时，同步看板向 PO 汇总汇报（非生产止步等指令，不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过请 PO 确认后执行 `gzdc-sdlc-archive` 收口并跑 `scripts/audit-sdlc.py --mode post-archive`）。
-   - **硬门禁禁止**：严禁建 `.WorkTree`、严禁修改任何业务源码与单元测试、严禁执行 `prd` 生产部署命令。
+   - **硬门禁禁止与非交互鉴权设计原则**：严禁建 `.WorkTree`、严禁修改任何业务源码与单元测试、严禁执行 `prd` 生产部署命令；设计登录/初始化方案时优先通过 Git 配置或 `02_Seed*.sql` 提供确定性非交互测试账密（避免设计依赖交互式 CLI 设密或仅打印在部署机容器日志的随机初始口令，防止物理隔离的 `@QA` 机器无法获取）。
 
 ---
 

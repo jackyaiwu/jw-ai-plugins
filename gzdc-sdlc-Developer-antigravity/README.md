@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Antigravity 版 (`gzdc-sdlc-Developer-antigravity` · `gzdc-sdlc-developer-antigravity` v2.10.3)
+# GZDC SDLC (Developer) — Antigravity 版 (`gzdc-sdlc-Developer-antigravity` · `gzdc-sdlc-developer-antigravity` v2.10.4)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **Antigravity** 专用插件：在 `{x.y.z}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在项目同级 `../.WorkTree` 中并行隔离开发，串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。
 
@@ -18,9 +18,10 @@
      - **当波仅 1 单（`len(wave_tasks) == 1`，含全迭代单任务或重叠拆波后的单单波次）**：直接在当前 `{x.y.z}` 分支热上下文直通完成业务源码、单测及代码绑定的 `delta/{x.y.z}/{x.y.z}_01_DDL.sql` / 通用 `{x.y.z}_02_Seed.sql` 并本地 commit，零 Worktree 与子智能体冷启动损耗；
      - **当波并发 `>= 2` 单（`len(wave_tasks) >= 2`）**：主控串行建好本波 `../.WorkTree/<项目目录名>/<TaskID>`（软链 `.venv`/`node_modules` 时确保 `.gitignore` 不带尾斜杠、严禁软链入库）后并发唤起 `gzdc-task-coder` 子智能体并行编码；本波返回后在 `{x.y.z}` 串行 `git merge` 并即刻删除对应 worktree 与临时分支（遇契约冲突仅将局部单置 `⚠️ 待TL裁决` 并清理其 worktree）。
    - **全量构建 + 秒级 `audit-sdlc.py` 门禁 + 同轮提测**：全波次完成后统一跑 1 次全量测试构建与 `python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable` 秒级合规门禁（**严禁停在自检 `PASS` 提前退出**），同轮短前缀将任务批量置为 `🚀 待Ops部署`、`git push origin {x.y.z}` 并在末尾输出 **`👉 交接：@Ops`**。
-2. **职责边界与硬门禁红线**：
+2. **职责边界、非交互配置纪律与硬门禁红线**：
    - 读取 `_sdlc/design/` 原型时自动忽略正上方 `data-prototype-only="true"` / `[PROTOTYPE-ONLY]` 演示辅助顶栏，严禁把任何原型辅助控件或演示文案写进真实业务代码。
-   - **硬门禁禁止**：严禁修改 `_sdlc/deploy/infra/`、`_sdlc/_archived/`、分环境 `02_Seed_{env}.sql` 或 `03_Data*.sql`（均归 `@Ops` 负责）；严禁篡改 `manifest.json`、`_sdlc/README.md`、`_sdlc/design/` 原型、`deploy/db/**/full/` 基线、在 `agent-hub` 宿主机启动常驻 `local` 服务、强推共享分支或执行 `prd` 部署。
+   - **配置入库中立与非交互初始化**：完全尊重项目对各环境配置/账密的入库安排（**严禁擅自将项目环境配置文件加入 `.gitignore` 或改成脱敏空壳**）；涉及登录鉴权初始化时优先通过配置文件或 `02_Seed.sql` 固化非交互默认测试账密，严禁设计必须靠部署机交互式 CLI 设密或仅打印在容器日志的随机初始口令。若因缺失外置配置/密钥且无法单测 Mock 而阻塞，0 重试即刻置 `⚠️ 待PO裁决` 直报人类 PO（严禁交互输密码、猜弱口令或跨角色机器探测）。
+   - **硬门禁禁止**：严禁修改 `_sdlc/deploy/infra/`、`_sdlc/_archived/`、分环境 `02_Seed_{env}.sql` 或 `03_Data*.sql`（均归 `@Ops` 负责；业务目录内的分环境配置文件双方均可按需维护）；严禁篡改 `manifest.json`、`_sdlc/README.md`、`_sdlc/design/` 原型、`deploy/db/**/full/` 基线、在 `agent-hub` 宿主机启动常驻 `local` 服务、强推共享分支或执行 `prd` 部署。
 
 ---
 

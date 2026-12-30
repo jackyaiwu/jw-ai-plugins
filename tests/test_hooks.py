@@ -2598,7 +2598,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.10.3")
+        self.assertEqual(m_claude["version"], "2.10.4")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2625,7 +2625,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.10.3")
+                self.assertEqual(pjson["version"], "2.10.4")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -3329,6 +3329,120 @@ class TestV2103QaDeduplicationAndPrdGate(unittest.TestCase):
             res_prd_smoke = audit_sdlc_mod.run_audit(str(root), "pre-release")
             self.assertTrue(res_prd_smoke["ok"], msg=res_prd_smoke)
             self.assertEqual(res_prd_smoke["verdict"], "GO")
+
+
+class TestV2104CredentialNeutralityOpsEnvConfigAndFailFast(unittest.TestCase):
+    def test_ops_allowed_per_env_config_files_and_strict_exclusions(self) -> None:
+        ops_codex = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "projectName": "demo",
+                    "projectCode": "DM",
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["api", "web"],
+                    "subprojects": [
+                        {"id": "api", "path": "api/", "type": "backend", "status": "active", "has_ui": False},
+                        {"id": "web", "path": "web/", "type": "web", "status": "active", "has_ui": True},
+                        {"id": "legacy", "path": "legacy/", "type": "legacy", "status": "inactive", "has_ui": False},
+                    ],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": ["legacy/"],
+                    "scrum": {"mode": "local", "target": "_sdlc/scrum/"},
+                    "git": {"enabled": False},
+                    "designPreview": {"mode": "none"},
+                    "environments": {
+                        "uat": {"kind": "docker", "host": "10.0.0.2"},
+                        "gray": {"kind": "docker", "host": "10.0.0.3"},
+                        "prd": {"kind": "k8s", "kube_context": "prod"},
+                    },
+                },
+            )
+            # Simulate agent-hub managed workspace (.role.ops.md present -> `local` env must be excluded)
+            (root / ".role.ops.md").write_text("# managed ops\n", encoding="utf-8")
+
+            allowed_env_configs = (
+                ".env.uat",
+                "web/.env.production",
+                "web/.env.uat.local",
+                "api/config/secrets_uat.env",
+                "api/config/secrets.prd.env.example",
+                "api/src/main/resources/application-uat.yml",
+                "api/src/main/resources/bootstrap-test.properties",
+                "api/config.uat.yaml",
+                "api/settings_cs.toml",
+                "api/appsettings.Uat.json",
+                "api/appsettings.Production.json",
+                "api/config/uat.yaml",
+                "api/configs/gray.json",
+                "web/environments/prd.json",
+            )
+            for rel_cfg in allowed_env_configs:
+                patch = f"*** Begin Patch\n*** Add File: {rel_cfg}\n+KEY=val\n*** End Patch\n"
+                res_ok = run_hook(
+                    ops_codex,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                    ["--host", "codex", "--role", "ops", "--mode", "write"],
+                )
+                self.assertEqual(res_ok, {}, f"Ops should allow per-env config {rel_cfg}")
+
+            # Shell mkdir + redirection into active subproject config dir must also pass for @Ops
+            res_shell_cfg = run_hook(
+                ops_codex,
+                "guard-dangerous-cmd.py",
+                {
+                    "cwd": str(root),
+                    "tool_name": "Bash",
+                    "tool_input": {"command": "mkdir -p api/config && echo 'DB_PASS=123' > api/config/uat.yaml"},
+                },
+                ["--host", "codex", "--role", "ops"],
+            )
+            self.assertEqual(res_shell_cfg, {}, "Ops shell write to api/config/uat.yaml should pass")
+
+            # Must HARD-DENY: `local` env in managed workspace, executable code, base configs/manifests, frozen paths, QA dirs
+            blocked_for_ops = (
+                ".env.local",
+                "api/application-local.yml",
+                "api/config/local.yaml",
+                "api/config/secrets_local.env",
+                "api/application.yml",
+                "api/config.yaml",
+                "web/package.json",
+                "api/pyproject.toml",
+                "api/uat.py",
+                "web/config.uat.ts",
+                "legacy/.env.uat",
+                "legacy/config/uat.yaml",
+                "e2e/config/uat.json",
+                "_sdlc/manifest.json",
+            )
+            for bad_rel in blocked_for_ops:
+                res_bad = run_hook(
+                    ops_agy,
+                    "guard-sdlc-paths.py",
+                    {
+                        "cwd": str(root),
+                        "toolCall": {"name": "write_file", "args": {"Path": str(root / bad_rel), "Content": "x=1\n"}},
+                    },
+                    ["--host", "antigravity", "--role", "ops", "--mode", "write"],
+                )
+                self.assertEqual(res_bad["decision"], "deny", f"Ops must still block {bad_rel}")
+
+    def test_credential_neutrality_fail_fast_and_qa_exemption_across_targets(self) -> None:
+        for host in HOSTS:
+            ops_rules = (REPO_ROOT / f"gzdc-sdlc-Ops-{host}" / "rules" if (REPO_ROOT / f"gzdc-sdlc-Ops-{host}" / "rules").is_dir() else REPO_ROOT / f"gzdc-sdlc-Ops-{host}")
+            qa_skill = (REPO_ROOT / f"gzdc-sdlc-QA-{host}" / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
+            init_skill = (REPO_ROOT / f"gzdc-sdlc-TechLead-{host}" / "skills" / "gzdc-sdlc-init" / "SKILL.md").read_text(encoding="utf-8")
+            ops_skill = (REPO_ROOT / f"gzdc-sdlc-Ops-{host}" / "skills" / "gzdc-sdlc-ops" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("⚠️ 待PO裁决", ops_skill)
+            self.assertIn("⚠️ 待PO裁决", qa_skill)
+            self.assertIn("严禁将项目主动纳入 Git 的环境配置文件", qa_skill)
+            self.assertIn("严禁擅自将项目自身的环境配置文件", init_skill)
+            self.assertTrue(ops_rules.exists())
 
 
 if __name__ == "__main__":

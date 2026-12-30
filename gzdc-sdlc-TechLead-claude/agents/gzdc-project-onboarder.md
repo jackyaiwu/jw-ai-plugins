@@ -52,7 +52,7 @@ tools:
    - `_sdlc/design/<subproject>/`：迁入对应活跃 UI 子项目静态 HTML 原型；
    - `_sdlc/deploy/db/<db_id>/`：存量建表/初始化/迁移 SQL 归口迁入 `full/`（`full_01_DDL.sql`、`full_02_Seed*.sql`）与 `delta/{x.y.z}/`；
    - `_sdlc/deploy/infra/`：`Dockerfile` 迁至 `infra/dockerfiles/<subproject>.Dockerfile`，Compose / 部署脚本 / K8s 清单平铺迁至 `infra/<env>/`（若存量有本地开发 Compose 迁至 `infra/local/`，在 `agent-hub` 模式下物理保留不归档供人类电脑本地调试，不写入 `manifest.json`；若存量老脚本与当前生效环境完全不符已淘汰，归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）。
-2. **全仓引用同步、`.gitignore` 加固与锁清理**：同步更新全仓构建/CI/文档中的旧路径引用；补齐根目录 `.gitignore`；执行 `rm -f _sdlc/.init-lock` 并运行 `render-sdlc-readme.py` 确认零漂移。
+2. **全仓引用同步、`.gitignore` 加固与锁清理**：同步更新全仓构建/CI/文档中的旧路径引用；补齐根目录 `.gitignore`（仅补齐本机 CLI/MCP 配置、`.role.*.md`、临时锁及 `.venv`/`node_modules`，**严禁擅自把项目自身的环境配置文件［`.env*`、`config.*`、`application-*`、`secrets*`］加入 `.gitignore` 或改成脱敏占位**；若项目原本已 `.gitignore` 了外置配置，仅在返回摘要末行附 1 句非阻断提示）；执行 `rm -f _sdlc/.init-lock` 并运行 `render-sdlc-readme.py` 确认零漂移。
 
 ---
 

@@ -28,6 +28,7 @@ from _sdlc_utils import (
     has_active_archive_lock,
     has_active_init_lock,
     has_active_prd_deploy_lock,
+    is_ops_allowed_env_config_dir,
     is_ops_initial_full_env_seed,
     load_manifest,
     matches_sdlc_pattern,
@@ -2343,7 +2344,10 @@ def check_workspace_path_bypasses(
             continue
 
         clean_rel_w = strip_leading_dot_slash(rel_w)
-        if role == "ops" and wverb == "mkdir" and OPS_ALLOWED_DB_FULL_DIR_RE.match(clean_rel_w):
+        if role == "ops" and wverb == "mkdir" and (
+            OPS_ALLOWED_DB_FULL_DIR_RE.match(clean_rel_w)
+            or is_ops_allowed_env_config_dir(matched_root, clean_rel_w)
+        ):
             continue
 
         manifest = get_cached_manifest(matched_root)

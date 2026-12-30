@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.10.3"
+PLUGIN_VERSION = "2.10.4"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -149,12 +149,12 @@ ROLE_CONFIGS: dict[str, dict] = {
         "manifest_infix": "ops-",
         "display_suffix": " (Ops)",
         "role_title": "@Ops 编排迁移与部署版 · ops",
-        "short_desc": "SDLC Ops role plugin: flat infra script authoring/archiving, DB full/03_Data migrations & remote Dev/UAT/Prd deployment",
+        "short_desc": "SDLC Ops role plugin: flat infra & per-env config authoring, DB full/03_Data migrations, Fail-Fast credential halt & multi-env deployment",
         "description_tpl": (
-            "Role-isolated @Ops (Infra Script Author + DB Data Migrator + Multi-Env Deployer) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.ops.md configRevision parity against Golden Source _sdlc/manifest.json first (bouncing to @Tech-Lead on drift) "
-            "and strictly blocks local deployment in agent-hub workspaces; authors and maintains flat _sdlc/deploy/infra/ scripts (archiving retired env scripts into _sdlc/_archived/<YYYYMMDD>/deploy/infra/ and detecting per-sprint infra resource diffs via git diff), "
-            "auto-runs full/ + delta/ on empty non-prod DBs and authors per-env 02_Seed_{{env}}.sql / 03_Data*.sql migrations directly on dev/test/uat/cs (bouncing '🔧 待Dev修复' to @Developer only on app code or 01_DDL defects), "
-            "gates all prd DB/Infra actions on '⏳ 待PO批准上线' PO confirmation, reports reachable deployed IP/address, marks '🔵 待QA验收({{env}})' and hands off to @QA — strictly read-only on business source code, prototypes, manifest.json & 01_DDL."
+            "Role-isolated @Ops (Infra & Per-Env Config Author + DB Data Migrator + Multi-Env Deployer) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.ops.md configRevision parity against Golden Source _sdlc/manifest.json first (bouncing to @Tech-Lead on drift) "
+            "and strictly blocks local deployment in agent-hub workspaces; authors and maintains flat _sdlc/deploy/infra/ scripts plus active-subproject per-env config files (.env.<env>, application-<env>.*, config.<env>.*, appsettings.<Env>.json, secrets_<env>.*), "
+            "auto-runs full/ + delta/ on empty non-prod DBs and authors per-env 02_Seed_{{env}}.sql / 03_Data*.sql migrations directly on dev/test/uat/cs (halting 0-retry on '⚠️ 待PO裁决' directly to PO when external configs/credentials are missing without AI-to-AI ping-pong, and bouncing '🔧 待Dev修复' to @Developer only on app code or 01_DDL defects), "
+            "gates all prd DB/Infra actions on '⏳ 待PO批准上线' PO confirmation, reports reachable deployed IP/address, marks '🔵 待QA验收({{env}})' and hands off to @QA — strictly read-only on business executable code, prototypes, manifest.json & 01_DDL."
         ),
         "skills": (
             "gzdc-sdlc-ops",
@@ -166,7 +166,7 @@ ROLE_CONFIGS: dict[str, dict] = {
             "切到当前版本分支 git pull 拉取提测代码，检查目标非生产环境（如 Dev/UAT）：新空库自动执行 full/ + delta/ 初始化，存量库按需编写 03_Data 数据迁移脚本并维护 deploy/infra/<env>/ 部署（换环境时将旧脚本归档至 _sdlc/_archived/），完成后汇报可达地址、置为 🔵 待QA验收({env}) 转交 @QA",
             "调用 gzdc-release-gatekeeper (pre-release) 只读核查 Prd 生产库数据与 infra/prd/ 变更清单并准备 03_Data_prd（如有），先置为 ⏳ 待PO批准上线 汇报完整方案，获人类 PO 当轮确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test",
         ],
-        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（基础设施编排、存量数据迁移与远端多环境部署负责人）** 角色的 **{host_display}** 专用插件：负责编写维护扁平化 `_sdlc/deploy/infra/` 部署脚本（旧环境淘汰脚本统一归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{{env}}.sql` 环境初始种子及 `delta/` 分环境 `02_Seed_{{env}}.sql`、`03_Data*.sql` 数据迁移脚本，执行 `dev / test / uat / cs` 免确认自动部署（新空库自动跑 `full/` + `delta/`，`agent-hub` 模式硬拦截 `local` 本机部署）与 `prd` 审批部署（必经 `⏳ 待PO批准上线` PO 确认），完成后汇报实际可达地址并置为 `🔵 待QA验收({{env}})` 交接 `@QA`，**Hook 全局锁定业务代码、原型、`manifest.json`、既有 `db/**/full/` 基线与 `01_DDL` 只读**。",
+        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（基础设施编排、分环境配置维护、存量数据迁移与远端多环境部署负责人）** 角色的 **{host_display}** 专用插件：负责编写维护扁平化 `_sdlc/deploy/infra/` 部署脚本（旧环境淘汰脚本统一归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）、活跃子项目下的分环境配置文件（`.env.<env>`、`application-<env>.yml`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env` 等）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{{env}}.sql` 环境初始种子及 `delta/` 分环境 `02_Seed_{{env}}.sql`、`03_Data*.sql` 数据迁移脚本，执行 `dev / test / uat / cs` 免确认自动部署（缺外置凭证或鉴权失败 0 盲试即置 `⚠️ 待PO裁决` 直报 PO，`agent-hub` 模式硬拦截 `local` 本机部署）与 `prd` 审批部署（必经 `⏳ 待PO批准上线` PO 确认），完成后汇报实际可达地址并置为 `🔵 待QA验收({{env}})` 交接 `@QA`，**Hook 全局锁定业务可执行代码、原型、`manifest.json`、既有 `db/**/full/` 基线与 `01_DDL` 只读**。",
     },
     "qa": {
         "dir_infix": "QA-",

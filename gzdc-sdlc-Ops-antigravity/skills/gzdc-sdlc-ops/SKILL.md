@@ -10,9 +10,10 @@ description: >-
 本技能用于按照唯一事实源 `_sdlc/manifest.json` 登记的目标环境（`agent-hub` 托管模式下为远端 `dev / test / uat / cs / prd`，**不含 `local`**；个人 `solo` 可含 `local`），维护扁平化 `_sdlc/deploy/infra/` 部署编排、处理数据库全新 `full/` 初始化或存量 `03_Data` 数据迁移，并将版本 `{x.y.z}` 部署至 `{env}`。
 
 > **运维角色（`@Ops`）权责边界与安全红线**：
-> 1. **拥有部署编排、首次环境初始种子新建与存量迁移编写权，业务代码与 `01_DDL` 严格只读**：`@Ops` 可读写并推送 `_sdlc/deploy/infra/**`、`_sdlc/_archived/<YYYYMMDD>/deploy/**`、首次新建在基准分支尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子，以及 `delta/{x.y.z}/` 下的分环境 `{x.y.z}_02_Seed_{env}.sql` 与 `{x.y.z}_03_Data*.sql`；对业务源码、单测、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、已在基准分支落盘的既有 `db/**/full/` 基线及 `{x.y.z}_01_DDL.sql` / 通用 `02_Seed.sql` **100% 只读**。
-> 2. **`agent-hub` 严禁部署 `local` 本机环境**：存在 `.role.*.md` 时 Hook 硬拦截执行 `infra/local/`。
-> 3. **环境审批分级**：非生产免确认自动执行（新空库自动跑 `full/` + `delta/`，存量库直接写 `03_Data` 执行；仅代码崩溃或 `01_DDL` 缺陷置 `🔧 待Dev修复` 打回 `@Developer`，同一问题修改 2 次未闭环置 `⚠️ 待PO裁决` 通知 PO）；`prd` 未获 PO 当轮批准前只做只读预检与脚本准备，置 `⏳ 待PO批准上线` 等拍板。
+> 1. **拥有部署编排、分环境配置文件、首次环境初始种子新建与存量迁移编写权，业务可执行代码与 `01_DDL` 严格只读**：`@Ops` 可读写并推送 `_sdlc/deploy/infra/**`、`_sdlc/_archived/<YYYYMMDD>/deploy/**`、活跃子项目下的分环境配置文件（如 `.env.<env>`、`application-<env>.yml`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env`、`config/<env>.yaml` 等，完全尊重项目配置入库安排，严禁擅自加 `.gitignore` 或脱敏）、首次新建在基准分支尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子，以及 `delta/{x.y.z}/` 下的分环境 `{x.y.z}_02_Seed_{env}.sql` 与 `{x.y.z}_03_Data*.sql`；对业务可执行源码、单测、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、已在基准分支落盘的既有 `db/**/full/` 基线及 `{x.y.z}_01_DDL.sql` / 通用 `02_Seed.sql` **100% 只读**。
+> 2. **`agent-hub` 严禁部署 `local` 本机环境**：存在 `.role.*.md` 时 Hook 硬拦截执行 `infra/local/` 及修改 `local` 环境配置。
+> 3. **缺凭证 / 鉴权失败零盲试即刻熔断（禁跨机互连与 AI 间踢皮球）**：各角色机器物理隔离互不相通——全程采用已注入的 MCP 或显式非交互参数（如 `ssh -o BatchMode=yes`、非交互 DB/镜像登录），**严禁交互式输密码/设密、严禁猜默认弱口令、严禁编造虚假密钥凑数启动、严禁尝试跨 AI 角色机器互连探测**。一旦确认 Git 与目标环境均缺少必需配置文件/密钥/SSH 免密凭证，或首次连接报 `Permission denied`/认证失败，**0 重试立即停止，将任务短前缀置为 `⚠️ 待PO裁决` 直报人类 PO 列出缺失项（严禁输出 `👉 交接` 打回其他 AI 角色空转）**。
+> 4. **环境审批分级**：非生产免确认自动执行（新空库自动跑 `full/` + `delta/`，存量库直接写 `03_Data` 执行；仅代码崩溃或 `01_DDL` 缺陷置 `🔧 待Dev修复` 打回 `@Developer`，同一问题修改 2 次未闭环置 `⚠️ 待PO裁决` 通知 PO）；`prd` 未获 PO 当轮批准前只做只读预检与脚本准备，置 `⏳ 待PO批准上线` 等拍板。
 
 ---
 
@@ -50,7 +51,7 @@ description: >-
 1. **`prd` 生产审批锁门禁**：未获 PO 当轮确认前短前缀置 `⏳ 待PO批准上线`，汇总 `audit-sdlc.py --mode pre-release` 结论、Commit SHA、DB 计划及 `git diff --name-only <devBranch>...{x.y.z} -- _sdlc/deploy/infra/prd/` 资源变更清单请示 PO；获批后建单次锁 `_sdlc/.prd-deploy-lock`（或 `.agents/.prd-deploy-lock`）执行并在完成后**立即 `rm -f` 删锁**。
 2. **按序执行 DB 脚本** *(有变更或新空库时)*：空库先跑 `full/`，增量按序跑 `01_DDL` → `02_Seed*` → `03_Data*`。
 3. **执行扁平化 `_sdlc/deploy/infra/<env>/` 部署**：首次落新环境跑全套基线资源；既有环境按 `git diff --name-only <devBranch>...{x.y.z} -- _sdlc/deploy/infra/<env>/` 自动识别变更资源一并 apply + 滚动更新镜像（无文件变更仅跑常规 `deploy`），核验容器/Pod 与健康探针正常。
-4. **提交同步与异常熔断**：有脚本变更时在 `{x.y.z}` commit & `git push origin {x.y.z}`；非生产因业务代码或 `01_DDL` 报错置 `🔧 待Dev修复` 交接 `@Developer`（修改 2 次未闭环置 `⚠️ 待PO裁决`）；`prd` 报错确保删锁、置 `⚠️ 待PO裁决` 立即通知 PO。
+4. **提交同步与异常熔断**：有部署脚本或分环境配置文件变更时在 `{x.y.z}` commit & `git push origin {x.y.z}`；若遇外置配置/密钥/SSH 免密缺失或鉴权失败，0 重试即刻置 `⚠️ 待PO裁决` 直报人类 PO（不输出 `👉 交接`）；非生产因业务代码或 `01_DDL` 报错置 `🔧 待Dev修复` 交接 `@Developer`（修改 2 次未闭环置 `⚠️ 待PO裁决`）；`prd` 报错确保删锁、置 `⚠️ 待PO裁决` 立即通知 PO。
 
 ---
 
