@@ -2,7 +2,7 @@
 name: gzdc-sdlc-design
 description: >-
   Manage 1:1 product-faithful offline `file://` HTML prototypes (single-file or classic modular CSS/JS)
-  under `_sdlc/design/<subproject>/` with top-isolated `data-prototype-only` helpers, graded confirmation, and full-dir Web Server sync.
+  under `_sdlc/design/<subproject>/` with top-isolated `data-prototype-only` helpers, mandatory pre-coding PO confirmation, and full-dir Web Server sync.
 ---
 
 # 纯 HTML 原型、模块化拆分与按需流程图规范 (`_sdlc/design/<subproject>/`)
@@ -89,19 +89,19 @@ _sdlc/design/
 
 ---
 
-## 4. 流程图顶栏联动、原位回跳与分级确认（小改动必先改原型防漏项，免等确认直通）
+## 4. 流程图顶栏联动、原位回跳与全量前置确认（无论改动大小一律先让 PO 确认原型，严禁直通写代码）
 
 1. **流程图入口「统一挂载顶部原型辅助栏（按激活视图联动）」与「真实产品区零污染」** *(仅命中第 3.(b) 产出 `flow-<topic>.html` 时适用)*：
    - `./flow-<topic>.html` 跳转入口一律放入正上方 `data-prototype-only="true"` 顶部原型辅助栏内按激活视图动态展示，**严禁侵入下方真实产品界面**。
 2. **状态保持的原位双向回跳**：
    - `flow-<topic>.html` 返回入口须携带目标视图锚点（如 `href="./index.html#<target-view>"`），确保点击后原位回到触发该流程的具体功能视图上下文。
-3. **分级确认机制与回填（「小改动仍必先改 HTML 原型防遗漏，免打断直通；新页面/大改版必等确认」）**：
-   - **铁律**：凡涉及界面或交互变更（**包括小改动**），在修改业务代码前**必须先更新 `_sdlc/design/<subproject>/` HTML 原型并整目录同步至 Web Server**（防止跳过原型导致小细节在后续迭代中遗漏腐化），并将原型路径（及 `免出 flow` 或 `flow-*.html`）回填至活跃 `sprint{x.y.z}`「实施详情」列。
-   - **两级确认分流**：
-     1. **免打断直通（先改完原型并整目录同步 Web Server、告知预览地址后直接往下写代码，无需停下等 PO 确认）**：
-        - 需求明确无歧义的：① **原功能/既有页面内的调整优化**（布局、样式、文案、UI `🐛 缺陷` 修复、增删改字段/筛选项/操作按钮）；② **在既有功能模块上增加常规增删改查（CRUD）能力**（配套新建/编辑弹窗或抽屉、详情、删除确认、批量操作等）。
-     2. **必须前置确认（完成原型并整目录同步 Web Server 后暂停，发预览地址给用户/PO，获确认拍板后再往下推进）**：
-        - 命中任一情形：① **新增独立页面**（新 Page / 新导航菜单视图）；② **大幅改版**（核心架构重排或主交互流重构）；③ **涉及必出复杂流程图**（`flow-<topic>.html`）；④ **需求存在留白**。
+3. **全量前置确认机制与回填（「取消大小改动分流：无论原型改动大小，一律先经 PO/用户确认后再开发」）**：
+   - **先改原型铁律**：凡涉及界面或交互变更（**无论改动大或小**——包含既有页面的局部文案/样式/布局微调、UI `🐛 缺陷` 修复、增删改字段/按钮、新增常规 CRUD、新增独立页面、大幅改版及复杂 `flow-*.html`），在修改任何业务代码前**必须先更新 `_sdlc/design/<subproject>/` HTML 原型并整目录同步至 Web Server**，同时将原型路径（及 `免出 flow` 或 `flow-*.html`）写入活跃 `sprint{x.y.z}`「实施详情」列。
+   - **100% 必须前置确认（严禁以“小改动”为由跳过确认直接写代码或自动派单）**：
+     1. 完成原型并整目录同步 Web Server 后，**必须将任务置为 `👀 待PO确认` 并暂停**，向人类 PO/用户发送可点击预览地址与 4 段式技术方案请求拍板；**严禁未经 PO/用户确认直接修改业务源码，也严禁擅自输出 `👉 交接：@Developer`**。
+     2. **确认后按模式与 PO 选择推进**：
+        - **`solo` 单兵模式**：获用户确认后将任务锁死为 `⚪ 待Dev开发`，再进入业务编码；
+        - **`@Tech-Lead` 多角色协同模式**：PO 确认原型与技术方案后，默认**仅将任务锁死为 `⚪ 待Dev开发` 登记到 Sprint 并推送版本分支原型（不自动派单开发）**；仅当 PO 明确选择**「开发当前任务」**（精准派单本任务及未开发前置依赖单）或**「执行整个 Sprint」**（整期全量预检通过后派单）时，才输出 `👉 交接：@Developer` 触发下游写代码。
 
 ---
 

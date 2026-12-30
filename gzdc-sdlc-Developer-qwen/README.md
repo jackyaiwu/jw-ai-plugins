@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.10.0)
+# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.10.1)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **Qwen Code** 专用插件：在 `{x.y.z}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在项目同级 `../.WorkTree` 中并行隔离开发，串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。
 
@@ -9,7 +9,9 @@
 ## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈业务编码 + 单测 + `01_DDL`/`02_Seed` 模型增量脚本）
 
 1. **前置预对账、零切分支同步与当波并发 `>= 2` `.WorkTree` 开发**：
-   - **前置门禁**：若 `SessionStart` 提示 `.role.developer.md` 与 `manifest.json` 的 `hubConfigRevision` 漂移（或未初始化 `git`），**立即暂停并在末尾输出 `👉 交接：@Tech-Lead`**（已提示对齐时免重读 `.role.developer.md` 与 `_ref.md`）；若待做任务仍处 `📝 待TL设计` / `👀 待PO确认` 或缺失锁定「实施详情」，同样暂停并通知 `@Tech-Lead` 先与 PO 确认原型和技术细节。
+   - **前置门禁与按派单范围领单**：若 `SessionStart` 提示 `.role.developer.md` 与 `manifest.json` 的 `hubConfigRevision` 漂移（或未初始化 `git`），**立即暂停并在末尾输出 `👉 交接：@Tech-Lead`**（已提示对齐时免重读 `.role.developer.md` 与 `_ref.md`）。**严格遵守上游派单范围**：
+     - **精准单任务/指定清单模式**（上游 `@Tech-Lead` 交接或人类指令指定了目标 `<TaskID>` 清单）：**仅领取并流转所指定的任务**（若目标单显式依赖了 Sprint 内其他尚未开发的 `⚪ 待Dev开发` 前置单，自动将该前置单一并纳入；若目标单或其前置依赖单仍处 `📝 待TL设计` / `👀 待PO确认` 或缺锁定「实施详情」，暂停并 `👉 交接：@Tech-Lead`），**Sprint 内其他已登记的无关 `⚪ 待Dev开发` / `👀 待PO确认` 任务保持原状不动，严禁擅自顺手全量开发**；
+     - **整 Sprint 模式**（指令为「执行整个 Sprint」或未限定具体任务）：先检查全 Sprint 活跃任务，若仍混有 `📝 待TL设计` / `👀 待PO确认` 或缺锁定「实施详情」的裸单，暂停并通知 `@Tech-Lead` 先与 PO 确认原型和技术细节；全部就绪时领取所有 `🔧 待Dev修复` 与 `⚪ 待Dev开发` 任务。
    - **零切分支同步**：执行 `git fetch origin --prune --tags` + `git show origin/<devBranch>:_sdlc/manifest.json` 读取真实活跃版本 `{x.y.z}` 后直接检出拉取 `origin/{x.y.z}`（免来回切换 `<devBranch>` 破坏增量编译缓存）。
    - **执行策略（`🔧 待Dev修复` 优先于 `⚪ 待Dev开发`）**：
      - **先做严格零重叠分波规划**：按改动文件零交集与前置依赖划分 `Wave 1..K`（`2~4` 路上限），在 Outline 用短前缀 `patch`（仅前 8 列，不碰第 9 列详情、禁 `includeContent: true`）回填 `依赖/波次` 与 `🟡 Dev开发中`；

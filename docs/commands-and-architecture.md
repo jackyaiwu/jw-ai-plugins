@@ -28,7 +28,7 @@
 | 命令标识 | 装配角色 | 自然语言对话示例 | 核心职责说明 |
 | :--- | :--- | :--- | :--- |
 | **`gzdc-sdlc-init`** | `solo`, `tech-lead` | `按 gzdc-sdlc 规范初始化或接入当前项目` | 自动扫描识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；老项目统一将存量 SQL/部署脚本/原型物理迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单（`agent-hub` `.role.*.md` 环境 100% 零询问直通；个人 `solo` 模式仅确认一次未指定配置）。 |
-| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 先逆向补齐所属模块完整存量基线，再叠加 1:1 产品保真增量 `file://` 离线 `index.html` 原型（情景切换/重置/预设及 `flow-*.html` 入口按需统一隔离于真实页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏），自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（原功能小改/加 CRUD 告知网址直通；新页面/大改版/复杂 `flow-*.html` 等确认后再编码）。 |
+| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 先逆向补齐所属模块完整存量基线，再叠加 1:1 产品保真增量 `file://` 离线 `index.html` 原型（情景切换/重置/预设及 `flow-*.html` 入口按需统一隔离于真实页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏），自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（无论原型改动大小一律先停在 `👀 待PO确认` 请 PO/用户确认，严禁未经确认直接写代码）。 |
 | **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端 9 列波次 · 4 类（需求/缺陷/优化/安全）· 15 态角色+环境显式任务表；支持 `@Tech-Lead /collect` 按需群聊纯人类讨论需求整理及启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在同级 `../.WorkTree` 按 Task 隔离开发、自测、合并与清理 worktree。 |
 | **`gzdc-sdlc-db`** | `solo`, `developer` | `给订单表加退款状态字段并生成增量 SQL` | 在 `_sdlc/deploy/db/<db_id>/delta/{x.y.z}/` 下按 `01_DDL`、`02_Seed`（通用或分环境）、`03_Data`（存量数据迁移）规范维护增量脚本，保护 `full/` 基线零误改。 |
 | **`gzdc-sdlc-infra`** | `solo`, `developer` | `更新本地 docker-compose 和测试环境部署脚本` | 在 `_sdlc/deploy/infra/` 下按共用 `dockerfiles/` 与项目实际拥有的 `local / dev / test / uat / prd` 环境目录维护编排与部署配置。 |

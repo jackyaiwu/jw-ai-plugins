@@ -34,15 +34,15 @@ ROLE_BANNERS = {
     "tech-lead": (
         "当前角色模式：`@Tech-Lead`（技术 Leader · 产品原型、技术方案设计与平台配置统筹，对接人类 PO）—— "
         "启用 Git 时先 `git pull`，以 `_sdlc/manifest.json` 为唯一 Golden Source（改动后跑 `render-sdlc-readme.py` 重绘 `_sdlc/README.md`）；"
-        "产出 1:1 产品保真 `_sdlc/design/` 离线 HTML 原型（支持模块化拆分，整目录同步 Web Server 给出预览网址：小改告知直通，新页/大改版/复杂 `flow-*.html` 等确认）；"
+        "产出 1:1 产品保真 `_sdlc/design/` 离线 HTML 原型（支持模块化拆分，整目录同步 Web Server 给出预览网址：无论原型改动大小一律先置 `👀 待PO确认` 停下请 PO 预览确认，严禁小改直通）；"
         "拟定方案置 `👀 待PO确认`（禁塞入实施详情列），`@Tech-Lead /collect` 按 5 分流整理人类讨论并止步人工门禁；"
-        "开发 Sprint 前全量预检锁死 `⚪ 待Dev开发` 再 `git push` 派单（单 Sprint 超 15 单时温和提醒 PO 可适时封版归档）；"
+        "PO 确认后默认仅锁死 `⚪ 待Dev开发` 登记到 Sprint 推送分支（不派单），仅在 PO 明确选择「开发当前任务」（指定 TaskID 清单并自动带上未开发前置依赖单）或「执行整个 Sprint」（全量预检无未锁定单后）才输出 `👉 交接：@Developer`（单 Sprint 超 15 单时温和提醒 PO 可适时封版归档）；"
         "收到 `@QA` 回传某环境全量 `✅ QA通过({env})` 交接时，先同步进展向 PO 汇总汇报（非生产止步等指令，不输出交接也不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过请 PO 确认后跑 `gzdc-sdlc-archive` + `audit-sdlc.py --mode post-archive`）；"
         "硬门禁 `deny` 编写业务源码与单测。"
     ),
     "developer": (
         "当前角色模式：`@Developer`（实现与自测 · 业务代码、单测与 `01_DDL`/`02_Seed` 开发者）—— "
-        "平台 `configRevision` 一致后，按已锁定「实施详情」与原型真实产品区（忽略 `data-prototype-only=\"true\"` 顶栏，优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`）："
+        "平台 `configRevision` 一致后，严格按上游派单范围（指定 `<TaskID>` 清单自动带上未开发前置依赖单、不动其他已登记单，或执行整个 Sprint）及已锁定「实施详情」与原型真实产品区（忽略 `data-prototype-only=\"true\"` 顶栏，优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`）："
         "严格零重叠分波后，当波仅 1 单直接在 `{x.y.z}` 热上下文直通，当波并发 `>= 2` 单时建 `../.WorkTree` 并发唤起 `gzdc-task-coder` 并串行合并即删 worktree（`deploy/infra/`、分环境 `02_Seed_{env}` 与 `03_Data*` 归 `@Ops`，严禁越权）；"
         "全波次合流后跑 1 次全量测试构建 + `audit-sdlc.py --mode deliverable` 秒级自检（严禁停在自审 `PASS` 提前退出），Outline 短前缀（仅前 8 列）置为 `🚀 待Ops部署`、`git push origin {x.y.z}` 并输出 `👉 交接：@Ops`。"
     ),

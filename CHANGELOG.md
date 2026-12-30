@@ -5,6 +5,15 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.1] - 2026-12-30
+
+### Changed
+- **全模式取消「原型小改免打断直通」统一前置 PO 确认（全 20 目标同步）**：
+  - 移除 `gzdc-sdlc-design`、`rules/AGENTS.md`、`roles/{solo,tech-lead}.md` 及 `SessionStart` 角色横幅中的「两级确认分流 / 小改免打断直通」规则——凡涉及界面或交互变更，无论原型改动大或小，一律先更新 `_sdlc/design/<subproject>/` 原型并整目录同步预览目录、置为 `👀 待PO确认` 停下请 PO/用户确认，严禁未经确认直接写业务代码或擅自派单 `@Developer`。
+- **多角色 PO 确认后 3 动作派单分流与 `@Developer` 按派单范围领单隔离**：
+  - `@Tech-Lead` 获 PO 确认原型与技术方案后严格分流为 3 种动作：① **仅登记任务（默认标准行为）**——将任务锁死为 `⚪ 待Dev开发` 并推送版本分支原型/契约后直接收束汇报，不输出交接行触发开发；② **开发当前任务**——自动核查并纳入尚未开发的 `⚪ 待Dev开发` 前置依赖单（前置单未锁死则暂停提示 PO 先确认），输出带明确目标清单的定向交接 `👉 交接：@Developer（指定开发任务：<TaskID清单>）`；③ **执行整个 Sprint**——执行严格整期全量预检（存在任何未锁定的 `📝/👀` 或裸单即暂停列出请 PO 先确认），全部就绪后输出 `👉 交接：@Developer（执行整个 Sprint）`。
+  - `@Developer` 与 `gzdc-sdlc-scrum` 明确支持按指定 `<TaskID>` 清单精准领单开发（保持 Sprint 内其他无关 `⚪ 待Dev开发` 任务原状不动，杜绝单任务确认误触发全表开发）。
+
 ## [2.10.0] - 2026-12-30
 
 ### Added
