@@ -2598,7 +2598,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.10.4")
+        self.assertEqual(m_claude["version"], "2.10.5")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2625,7 +2625,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.10.4")
+                self.assertEqual(pjson["version"], "2.10.5")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -3443,6 +3443,104 @@ class TestV2104CredentialNeutralityOpsEnvConfigAndFailFast(unittest.TestCase):
             self.assertIn("严禁将项目主动纳入 Git 的环境配置文件", qa_skill)
             self.assertIn("严禁擅自将项目自身的环境配置文件", init_skill)
             self.assertTrue(ops_rules.exists())
+
+    def test_qa_pure_doc_direct_fix_allowed_while_configs_contracts_and_code_blocked(self) -> None:
+        qa_codex = REPO_ROOT / "gzdc-sdlc-QA-codex"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-antigravity"
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "schemaVersion": 2,
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["hub-server", "hub-admin"],
+                    "frozenPaths": ["legacy-app/**"],
+                    "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                },
+            )
+            (root / ".role.qa.md").write_text("- **角色编码 (`role`)**: `qa`\n", encoding="utf-8")
+
+            allowed_docs = (
+                "README.md",
+                "README.zh-CN.md",
+                "README_EN.md",
+                "CHANGELOG.md",
+                "CONTRIBUTING.md",
+                "hub-server/README.md",
+                "hub-admin/CHANGELOG.md",
+                "doc/server/api-guide.md",
+                "doc/feishu/setup.mdx",
+                "docs/architecture.md",
+                "hub-server/docs/auth.md",
+            )
+            for rel_doc in allowed_docs:
+                patch = f"*** Begin Patch\n*** Add File: {rel_doc}\n+# Doc fix\n*** End Patch\n"
+                res_ok = run_hook(
+                    qa_codex,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                    ["--host", "codex", "--role", "qa", "--mode", "write"],
+                )
+                self.assertEqual(res_ok, {}, f"QA should allow pure doc fix: {rel_doc}")
+
+            # Shell mkdir + redirection + git commit/push for pure docs must pass for @QA
+            res_shell_doc = run_hook(
+                qa_codex,
+                "guard-dangerous-cmd.py",
+                {
+                    "cwd": str(root),
+                    "tool_name": "Bash",
+                    "tool_input": {
+                        "command": (
+                            "mkdir -p doc/server && echo '# Guide' > doc/server/guide.md "
+                            "&& git add README.md doc/server/guide.md && git commit -m 'docs: fix readme typo' && git push origin 1.0.0"
+                        )
+                    },
+                },
+                ["--host", "codex", "--role", "qa"],
+            )
+            self.assertEqual(res_shell_doc, {}, f"QA shell pure doc write should pass, got: {res_shell_doc}")
+
+            # Strictly BLOCKED: .env.example / config templates, AI instruction files, _sdlc/README.md, design prototypes, non-md files inside doc/, frozen subprojects
+            blocked_for_qa = (
+                ".env.example",
+                ".env.sample",
+                "hub-server/.env.example",
+                "hub-server/config.example.yaml",
+                "AGENTS.md",
+                "CLAUDE.md",
+                "GEMINI.md",
+                "hub-server/AGENTS.md",
+                "doc/AGENTS.md",
+                "doc/CLAUDE.md",
+                "doc/SKILL.md",
+                "doc/deploy.sh",
+                "doc/config.yaml",
+                "doc/.env.example",
+                ".github/README.md",
+                "_sdlc/README.md",
+                "_sdlc/scrum/README.md",
+                "_sdlc/scrum/backlog.md",
+                "_sdlc/design/hub-admin/index.html",
+                "legacy-app/README.md",
+                "legacy-app/doc/guide.md",
+            )
+            for bad_rel in blocked_for_qa:
+                res_bad = run_hook(
+                    qa_agy,
+                    "guard-sdlc-paths.py",
+                    {
+                        "cwd": str(root),
+                        "toolCall": {"name": "write_file", "args": {"Path": str(root / bad_rel), "Content": "# test\n"}},
+                    },
+                    ["--host", "antigravity", "--role", "qa", "--mode", "write"],
+                )
+                self.assertEqual(res_bad["decision"], "deny", f"QA must still block {bad_rel}")
+
+            for host in HOSTS:
+                qa_skill = (REPO_ROOT / f"gzdc-sdlc-QA-{host}" / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIn("纯说明文档", qa_skill)
+                self.assertIn(".env.example", qa_skill)
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ from _sdlc_utils import (
     has_active_prd_deploy_lock,
     is_ops_allowed_env_config_dir,
     is_ops_initial_full_env_seed,
+    is_qa_allowed_doc_dir,
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
@@ -2348,6 +2349,8 @@ def check_workspace_path_bypasses(
             OPS_ALLOWED_DB_FULL_DIR_RE.match(clean_rel_w)
             or is_ops_allowed_env_config_dir(matched_root, clean_rel_w)
         ):
+            continue
+        if role == "qa" and wverb == "mkdir" and is_qa_allowed_doc_dir(matched_root, clean_rel_w):
             continue
 
         manifest = get_cached_manifest(matched_root)
