@@ -5,6 +5,23 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.4] - 2026-12-30
+
+### Changed
+- **环境配置/密码入库 100% 中立（含非生产与 `prd`）与初始化外置配置非阻断提醒（全 20 目标同步）**：
+  - 明确插件对项目各环境配置文件、账密、Token 是否提交入 Git（含非生产与 `prd`）保持 100% 中立，不做任何禁止规定；`gzdc-sdlc-init`、`gzdc-project-onboarder` 及各角色严禁擅自将项目自身的环境配置文件（`.env*`、`config.*`、`application-*`、`secrets*` 等）写入 `.gitignore` 或替换为脱敏空壳（`.gitignore` 仅隔离本机 CLI/MCP 配置、`.role.*.md`、临时锁与 `.venv`/`node_modules`）；若项目自身已 `.gitignore` 了外置配置（仅存 `.example`），`init` 保持零询问不阻断，仅在完成汇报末行附 1 句提醒 PO 确认目标环境已预置或按需纳入 Git。
+  - `@QA`（`gzdc-sdlc-qa` / `roles/qa.md`）增量安全审查明确聚焦接口响应体、前端产物暴露后端密钥与运行日志泄露，严禁将项目主动纳入 Git 的环境配置文件、部署编排或 `02_Seed*.sql` 环境/测试账密当作缺陷提单。
+- **放开 `@Ops` 对活跃子项目分环境配置文件的写门禁（`guard-sdlc-paths.py` & `guard-dangerous-cmd.py`）**：
+  - `_sdlc_utils.py`（`is_ops_allowed_env_config` / `is_ops_allowed_env_config_dir`）与 `_guard_cmd_core.py` 允许 `@Ops` 直接创建和维护活跃子项目下的分环境声明式配置文件（如 `.env.<env>`、`application-<env>.yml`、`bootstrap-<env>.properties`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env`、`config/<env>.yaml`，支持 `manifest.json` 自定义环境名），消除 `@Developer` 连不上远端环境却要代改环境配置的来回打回；同时继续硬拦截 `agent-hub` 托管模式下的 `local` 配置、可执行源码、基础构建清单（`package.json`、`pyproject.toml`、无环境后缀 `application.yml`）、`frozenPaths` 冻结目录与 QA 目录。
+- **非交互测试账密固化建议与缺凭证零盲试即刻熔断（禁交互设密与跨机踢皮球）**：
+  - 推荐通过 Git 配置或 `02_Seed*.sql` 固化确定性非交互初始/测试账密（禁设计依赖交互式 CLI 设密或仅打印在部署机容器日志的随机口令）；各角色全程采用已注入 MCP 或非交互参数（如 `BatchMode=yes`），一旦确认 Git 与目标环境均缺必需配置/凭证或鉴权失败，0 重试立即置为 `⚠️ 待PO裁决` 直报人类 PO 列出缺失项（严禁交互输密码、猜默认弱口令、编造假密钥、跨角色机器互连或在 AI 角色间输出 `👉 交接` 踢皮球）。
+
+## [2.10.3] - 2026-12-30
+
+### Changed
+- **`@QA` 验收 5 项跨角色深度去重与 `pre-release` `🔵 待QA验收(prd)` 门禁豁免（全 20 目标同步）**：
+  - `@QA` 免重复运行 `audit-sdlc.py`、免重跑本地全量编译/Lint/开发单测且审码免挑代码风格与常规静态类型、直接采信 `@Ops` 容器存活与基础 `/health` 探针、同 Commit 跨环境晋级免重做静态 `git diff` Code Review（分批提测/返修仅按单审增量）、`无 UI 变更` 任务零读取 `_sdlc/design/`；`audit-sdlc.py --mode pre-release` 豁免生产部署后待冒烟态 `🔵 待QA验收(prd)`。
+
 ## [2.10.2] - 2026-12-30
 
 ### Changed
