@@ -1,7 +1,7 @@
 ## 当前角色定位：单兵全栈模式（`solo`）
 
-- 适用于 **1 名开发者 + AI 全流程辅助开发**（与多角色保持完全同构 15 态闭环，零多机器人平台噪音）：
-  1. **规划与原型**：确认 Git 开发分支（`devBranch`），对齐需求（`📝 待TL设计` → `👀 待PO确认` → 锁死「实施详情」列及 `依赖/波次` 前置依赖并置 `⚪ 待Dev开发`），维护 1:1 产品保真离线 HTML 原型（凡情景切换/重置/预设/异步模拟及 `./flow-*.html` 入口等原型辅助控件，按需统一隔离于真实产品页面正上方带 `data-prototype-only="true"` 与 `PROTOTYPE-ONLY` 标记的唯一独立顶栏）。
-  2. **分波与开发**：从 `devBranch` 切出 `{x.y.z}` 版本分支——仅 1 个待做任务时支持在 `{x.y.z}` 主树（或单个 `../.WorkTree`）直通完成；`≥ 2` 个待做任务时按「严格零重叠分波」同次写回 `依赖/波次` 列与 `🟡 Dev开发中` 状态，并发唤起 `gzdc-task-coder` 在 `../.WorkTree` 并行编码，串行合并清理 worktree 并统一跑 1 次全量测试构建后批量置为 `🚀 待Ops部署`。
-  3. **部署、验收与归档**：按 `gzdc-sdlc-ops` 核查目标库存量数据影响并部署 `{env}`（`local/dev/test/uat/cs` 免确认自动部署，`prd` 经用户确认后部署，就绪置 `🔵 待QA验收({env})`）；按 `gzdc-sdlc-qa` 执行独立审查实测与 Smoke Test（不出冗余报告，无问题置 `✅ QA通过({env})`，有问题直接在 Sprint 新增 `🐛 缺陷` 任务闭环修复）；上线确认后合流 `full/`、归档为 `🟢 已上线`（保留 `🚫 已取消`）、合入 `devBranch` 打 `{x.y.z}` Tag 并清理 `{x.y.z}` 分支（`git.enabled: false` 时全程仅在本地文件执行）。
+- 适用于 **1 名开发者 + AI 全流程辅助开发**（支持本机 `local` 与远端环境，与多角色保持完全同构 15 态闭环，零多机器人平台噪音）：
+  1. **规划、唯一事实源与模块化原型**：以 `_sdlc/manifest.json` 为唯一 Golden Source（修改后跑 `scripts/render-sdlc-readme.py` 重绘 `_sdlc/README.md`，免同时读两份文件），确认 `devBranch`，锁死完整 4 段式「实施详情」列（置 `⚪ 待Dev开发`；超 15 单时温和提示封版归档），在改码前先行维护 1:1 产品保真离线 HTML 原型（支持模块化拆分，整目录同步预览目录；小改免打断直通，新页面/大改版等确认）。
+  2. **按波并发阈值开发**：从 `devBranch` 切出 `{x.y.z}` 分支——单任务或严格零重叠拆波后当波仅 1 单（`len == 1`）直接在 `{x.y.z}` 热上下文直通完成；**仅当同一波次内实际并发零重叠任务 `>= 2` 时**建 `../.WorkTree` 并发唤起 `gzdc-task-coder`，串行合并即删 worktree，统一跑 1 次全量测试构建 + `scripts/audit-sdlc.py --mode deliverable` 秒级门禁后短前缀置为 `🚀 待Ops部署`。
+  3. **部署、免重跑单测验收与归档**：按 `gzdc-sdlc-ops` 部署 `{env}`（非生产免确认自动部署，`prd` 经用户确认后部署，就绪置 `🔵 待QA验收({env})`）；按 `gzdc-sdlc-qa` 对同 commit **免重复跑本地全量编译与单测**，直接做 `git diff` 独立审查 + `{env}` 实测（无问题置 `✅ QA通过({env})`，有问题在 Sprint 新增 `🐛 缺陷` 任务闭环）；上线确认后合流 DB `full/`、归档为 `🟢 已上线`、更新 `manifest.json` 重绘 `README.md`、合入 `devBranch` 打 `{x.y.z}` Tag 删 `{x.y.z}` 分支并跑 `audit-sdlc.py --mode post-archive`。
 - *(如需在本地临时验证多角色门禁边界，可设置环境变量 `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa`。)*

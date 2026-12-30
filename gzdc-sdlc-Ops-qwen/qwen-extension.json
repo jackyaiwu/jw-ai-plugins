@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-ops-qwen",
-  "version": "2.8.1",
-  "description": "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {x.y.z}, verifies delta/{x.y.z}/ DB changes against target DB live data before deploying, auto-deploys local/dev/test/uat without confirmation (marking tasks '🔧 待Dev修复' and bouncing back to @Developer on 03_Data gaps or script errors, with a 2-attempt '⚠️ 待PO裁决' circuit breaker to PO), sets '⏳ 待PO批准上线' while awaiting explicit PO confirmation for prd (setting '⚠️ 待PO裁决' and aborting to PO on any prd migration gap or error), marks deployed tasks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business code, prototypes & deploy scripts.",
+  "version": "2.10.0",
+  "description": "Role-isolated @Ops (Infra Script Author + DB Data Migrator + Multi-Env Deployer) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.ops.md configRevision parity against Golden Source _sdlc/manifest.json first (bouncing to @Tech-Lead on drift) and strictly blocks local deployment in agent-hub workspaces; authors and maintains flat _sdlc/deploy/infra/ scripts (archiving retired env scripts into _sdlc/_archived/<YYYYMMDD>/deploy/infra/ and detecting per-sprint infra resource diffs via git diff), auto-runs full/ + delta/ on empty non-prod DBs and authors per-env 02_Seed_{env}.sql / 03_Data*.sql migrations directly on dev/test/uat/cs (bouncing '🔧 待Dev修复' to @Developer only on app code or 01_DDL defects), gates all prd DB/Infra actions on '⏳ 待PO批准上线' PO confirmation, reports reachable deployed IP/address, marks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business source code, prototypes, manifest.json & 01_DDL.",
   "hooks": {
     "SessionStart": [
       {
@@ -10,7 +10,7 @@
           {
             "type": "command",
             "name": "sdlc-session-context",
-            "command": "python3 -B \"${extensionPath}/scripts/session-context.py\" --host qwen --role ops",
+            "command": "python3 \"${extensionPath}/scripts/session-context.py\" --host qwen --role ops",
             "timeout": 5000
           }
         ]
@@ -23,18 +23,7 @@
           {
             "type": "command",
             "name": "guard-sdlc-paths-write",
-            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role ops --mode write",
-            "timeout": 5000
-          }
-        ]
-      },
-      {
-        "matcher": "read_file|glob|grep_search|list_directory|Read|Glob|Grep",
-        "hooks": [
-          {
-            "type": "command",
-            "name": "guard-sdlc-paths-read",
-            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role ops --mode read",
+            "command": "python3 \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role ops --mode write",
             "timeout": 5000
           }
         ]
@@ -45,7 +34,7 @@
           {
             "type": "command",
             "name": "guard-dangerous-cmd",
-            "command": "python3 -B \"${extensionPath}/scripts/guard-dangerous-cmd.py\" --host qwen --role ops",
+            "command": "python3 \"${extensionPath}/scripts/guard-dangerous-cmd.py\" --host qwen --role ops",
             "timeout": 5000
           }
         ]

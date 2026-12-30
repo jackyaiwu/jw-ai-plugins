@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${CLAUDE_PLUGIN_ROOT}/scripts/session-context.py\" --host claude --role qa",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/session-context.py\" --host claude --role qa",
             "timeout": 5
           }
         ]
@@ -14,21 +14,11 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Edit|MultiEdit|Write",
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host claude --role qa --mode write",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Read|Glob|Grep",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -B \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host claude --role qa --mode read",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host claude --role qa --mode write",
             "timeout": 5
           }
         ]
@@ -38,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-dangerous-cmd.py\" --host claude --role qa",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-dangerous-cmd.py\" --host claude --role qa",
             "timeout": 5
           }
         ]

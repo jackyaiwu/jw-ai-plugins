@@ -1,46 +1,49 @@
 ---
 name: gzdc-sdlc-db
 description: >-
-  Manage database SQL scripts under _sdlc/deploy/db/<db_id>/ (or _ref.md external target paths)
-  using the Full Set (full/) and Delta Set (delta/{x.y.z}/ pure numeric version) dual-track convention.
-  Supports 01_DDL, environment-agnostic 02_Seed.sql or per-env 02_Seed_{env}.sql, and 03_Data scripts.
-  Use whenever modifying database tables, indexes, seed configurations, or data migrations.
+  Manage DB `full/` and `delta/{x.y.z}/` SQL scripts under `_sdlc/deploy/db/<db_id>/` with Dev/Ops separation
+  (`@Developer` owns `01_DDL`/`02_Seed`; `@Ops` owns `02_Seed_{env}`/`03_Data*` and non-prod empty-DB `full/` init).
 ---
 
-# 数据脚本 Full / Delta 双轨管理 (`_sdlc/deploy/db/<db_id>/`)
+# 数据脚本 Full / Delta 双轨管理与 Dev/Ops 协同 (`_sdlc/deploy/db/<db_id>/`)
 
-> **前置检查**：先读取 `_sdlc/README.md`：
-> 1. 查看「数据库实例」（默认 `main`；若为 `none` 则跳过本 Skill）；
-> 2. 若存在 `_sdlc/deploy/db/<db_id>/_ref.md`，**直接在 `_ref.md` 指向的原物理路径下维护**（若 `_ref.md` 注明了存量脚本特有的版本前缀惯例则遵照兼容），严禁在 `_sdlc/` 内双写；
-> 3. 查看项目「环境列表」（默认 `local`）。
+> **前置检查**：先读取唯一事实源 `_sdlc/manifest.json`：
+> 1. 查看 `databases`（默认 `["main"]`；若为空 `[]` 或 `"none"` 则跳过本 Skill）；
+> 2. 若存在 `_sdlc/deploy/db/<db_id>/_ref.md`，直接在 `_ref.md` 指向的原物理路径下维护，严禁双写；
+> 3. 查看已登记 `environments`（`agent-hub` 托管模式下不含 `local`）。
 
 ---
 
-## 1. 目录与命名规范（支持跨环境通用 Seed 免重复复制）
+## 1. 目录与命名规范（仅 DB 保留 Full / Delta 双轨）
 
 ```text
 _sdlc/deploy/db/
 └── main/                                   # 数据库实例名（多库时并列 analytics/ 等）
-    ├── full/                               # 已上线生产全量基线（研发测试期严禁修改，受 Hook 保护！）
-    │   ├── full_01_DDL.sql                 # 唯一全量 DDL 脚本
+    ├── full/                               # 已上线生产全量 CREATE 基线（研发测试期严禁修改，受 Hook 保护！）
+    │   ├── full_01_DDL.sql                 # 唯一全量建表 DDL 脚本（供全新空库初始化）
     │   ├── full_02_Seed.sql                # （可选）跨环境通用初始化 Seed
-    │   └── full_02_Seed_{env}.sql          # 各环境差异或全量初始化 Seed（如 local / uat / prd）
+    │   └── full_02_Seed_{env}.sql          # 各环境差异或全量初始化 Seed（如 uat / prd）
     └── delta/
         └── {x.y.z}/                        # 迭代增量目录（纯数字版本号，如 delta/1.2.3/）
-            ├── {x.y.z}_01_DDL.sql          # （按需）本迭代所有表结构/索引/约束/函数变更合并于此
-            ├── {x.y.z}_02_Seed.sql         # （按需·跨环境通用）所有环境一致的字典/角色/基础配置变更
-            ├── {x.y.z}_02_Seed_{env}.sql   # （按需·分环境差异）仅特定环境不同的初始化配置变更
-            └── {x.y.z}_03_Data[_{env}].sql # （按需）存量环境业务数据清洗与迁移脚本（通用或分环境）
+            ├── {x.y.z}_01_DDL.sql          # 【@Developer 编写】随业务代码模型变更的表结构/索引/约束变更
+            ├── {x.y.z}_02_Seed.sql         # 【@Developer 编写】跨环境完全一致的字典/角色/基础配置种子
+            ├── {x.y.z}_02_Seed_{env}.sql   # 【@Ops 编写】特定环境差异化的初始化配置变更
+            └── {x.y.z}_03_Data[_{env}].sql # 【@Ops 编写】针对目标环境真实存量数据的清洗与迁移脚本
 ```
 
 ---
 
-## 2. 研发期严格纪律
+## 2. 研发与部署期严格纪律（Dev / Ops 精准分工）
 
-1. **严禁触碰 `full/`**：版本未正式上线前，严禁修改内部或外部引用路径下的 `full/` 文件。
-2. **三类脚本职责分明**：
-   - `01_DDL.sql`：表结构、索引、约束、函数定义变更（上线后合流至 `full_01_DDL.sql`）。
-   - `02_Seed[.sql | _{env}.sql]`：全新建库所需的最小初始化数据。跨环境完全一致的条目写一份 `{x.y.z}_02_Seed.sql`（上线时可合流进通用 `full/full_02_Seed.sql`，或同步合流进已有的 `full_02_Seed_{env}.sql`）；环境差异项写 `{x.y.z}_02_Seed_{env}.sql`（上线时合入对应环境）。
-   - `03_Data[.sql | _{env}.sql]`：存量环境升级的数据迁移/修补（Migration / Patch）脚本，统一由 `solo` 或 `@Developer` 编写维护；`@Ops` 部署目标环境前若核查发现 DB 改动影响目标环境存量数据或现有 `03_Data` 脚本有问题，会通知 `@Developer` 更新本脚本（`local/dev/uat` 最多修改 2 次，未过中断通知 PO；`prd` 发现缺失或报错立即中断通知 PO）。上线后保留在 `delta/{x.y.z}/` 留档，**严禁合流**进 `full_02_Seed`。
-3. **无变更不建空 `.sql` 文件**：无 DB 变更的迭代仅保留空目录 `delta/{x.y.z}/`。
-4. **幂等、本地同步与脱敏**：脚本尽量幂等（`IF NOT EXISTS` / `ON CONFLICT`）；本地开发库可达时立即执行校验；严禁写入明文生产密码或 API Key。
+1. **严禁研发期修改 `full/`**：版本未正式上线归档前，任何角色严禁修改 `db/**/full/` 基线文件（`full/` 合流仅在上线确认后由 `@Tech-Lead` 或 `solo` 执行 `gzdc-sdlc-archive` 完成）。
+2. **`@Developer` 与 `@Ops` 明确分权（Hook 硬门禁保障）**：
+   - **`@Developer` 负责（代码模型强耦合层）**：
+     - `{x.y.z}_01_DDL.sql`：与业务 ORM / 代码查询对应的表、字段、索引、约束定义变更（上线后合流至 `full_01_DDL.sql`）；
+     - `{x.y.z}_02_Seed.sql`：所有环境通用一致的系统基础字典/菜单/角色种子（上线后合流至 `full_02_Seed.sql`）。
+   - **`@Ops` 负责（目标环境与真实存量数据强耦合层）**：
+     - `{x.y.z}_02_Seed_{env}.sql`：依赖特定环境连接地址/网关的分环境种子（上线后合流至对应 `full_02_Seed_{env}.sql`）；
+     - `{x.y.z}_03_Data[.sql | _{env}.sql]`：存量环境升级的数据迁移/修补脚本——`@Ops` 直接只读连接目标环境数据库探查真实表结构与数据分布，按需编写 `03_Data` 脚本并在 `{x.y.z}` 分支提交推送（上线后原地保留在 `delta/{x.y.z}/` 留档，**严禁合流**进 `full_02_Seed`）。
+3. **换环境新空库 `full/` 初始化 vs 跨库迁移分级审批**：
+   - **非生产环境（`dev/test/uat/cs`，`solo` 含 `local`）**：`@Ops` 探测目标库为全新空库时，**免确认自动先执行 `full/full_01_DDL.sql` + `full/full_02_Seed*` 完成全量建库，再叠加本版 `delta/{x.y.z}/`**（仅当人类 PO 显式要求从旧库搬运历史业务数据时才执行跨库导入）；
+   - **`prd` 生产环境**：无论生产库是新空库需跑 `full/`、需跨库搬数据，还是存量生产库需新增执行 `03_Data_prd.sql`，`@Ops` 仅完成只读核查与脚本提交（置为 `⏳ 待PO批准上线`），**必须向人类 PO 汇报完整执行方案与影响行数并获当轮明确批准后才执行**。
+4. **无变更不建空 `.sql`、幂等与机密脱敏**：无 DB 变更的迭代仅保留空目录 `delta/{x.y.z}/`；所有脚本保持幂等（`IF NOT EXISTS` / `ON CONFLICT`）；严禁写入明文密码、私钥或真实 API Key。

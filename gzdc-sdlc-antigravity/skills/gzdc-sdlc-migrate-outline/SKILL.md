@@ -1,12 +1,8 @@
 ---
 name: gzdc-sdlc-migrate-outline
 description: >-
-  Migrate local _sdlc/scrum/ files (README.md, backlog.md, active sprint{x.y.z}.md, and completed/ sprints)
-  to a self-hosted or cloud Outline knowledge base (https://github.com/outline/outline) via Outline MCP.
-  Configures .agents/mcp_config.json (with .gitignore secret protection) when needed, builds the standard
-  8/9-column Wave-aware (4-type, 15-state role & env-explicit) Scrum document tree on Outline, verifies data parity, removes superseded local scrum markdown files,
-  and writes _sdlc/scrum/_ref.md as the single source-of-truth pointer.
-  Use when the user invokes /gzdc-sdlc-migrate-outline or asks to migrate local Scrum/Sprint files to Outline.
+  Migrate local `_sdlc/scrum/` Markdown files (`README.md`, `backlog.md`, `sprint*.md`, `completed/`) to Outline
+  via Outline MCP, verify parity, and switch `_sdlc/scrum/_ref.md` as the single cloud pointer.
 ---
 
 # 本地 Scrum 迁移至 Outline 命令 (`gzdc-sdlc-migrate-outline`)
@@ -51,5 +47,5 @@ description: >-
 2. **防双源切换**：
    - 精确移除已被接管的本地 `_sdlc/scrum/{README.md, backlog.md, sprint*.md}` 及已迁空的 `completed/` 目录（避免 `rm -rf` 触发高危拦截）；
    - 按 `gzdc-sdlc-init/resources/scrum_outline_ref.md.tpl` 生成 **`_sdlc/scrum/_ref.md`**（仅填域名、页面标题、Document ID 与 URL，**严禁写 Token**）；
-   - 更新 **`_sdlc/README.md`** 第 4 节，将 `_sdlc/scrum/` 托管模式改为 `outline` 并填入 `迭代管理` URL。
+   - 更新 **`_sdlc/manifest.json`**（如配置了 `scrum` 字段则设为 `{"mode": "outline", "target": "<迭代管理 URL>"}`）并运行插件 `scripts/render-sdlc-readme.py` 自动重绘 **`_sdlc/README.md`**。
 3. 向用户输出迁移后的 `迭代管理` 直达链接与各页面 ID 清单。

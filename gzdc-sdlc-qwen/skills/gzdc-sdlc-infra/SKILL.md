@@ -1,59 +1,62 @@
 ---
 name: gzdc-sdlc-infra
 description: >-
-  Manage Dockerfiles, Docker Compose, Kubernetes (K8s) manifests, and environment deployment scripts
-  under _sdlc/deploy/infra/ (shared dockerfiles/ plus actual project environment folders among local/, dev/, test/, uat/, cs/, prd/ with
-  optional full/ and delta/{x.y.z}/ dual-track baselines, or _ref.md external target paths).
-  Use when creating, updating, or reviewing container builds, K8s YAML, or deployment scripts.
+  Manage flat Dockerfiles, Compose, K8s manifests, and deploy scripts under `_sdlc/deploy/infra/{dockerfiles,<env>}/`
+  (owned by `@Ops`/`solo`, archiving retired env scripts to `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`).
 ---
 
-# 基础设施与分环境部署管理 (`_sdlc/deploy/infra/`)
+# 基础设施与扁平化分环境部署管理 (`_sdlc/deploy/infra/`)
 
 ## 1. 前置检查
 
-操作前先读取 `_sdlc/README.md`：
-1. 获取项目的「环境列表」及对应服务器 IP 地址（按项目实际拥有的环境登记，如 `dev + prd`、`uat + prd` 或 `dev, test, uat, prd`，不一定有全套环境）与活跃子项目清单；
-2. 检查 `_sdlc/deploy/infra/_ref.md`（或某环境下的 `_ref.md`）是否存在：若为 `external_ref` 模式，直接在 `_ref.md` 映射的原物理路径维护，严禁在 `_sdlc/` 内双写。
+操作前先读取唯一事实源 `_sdlc/manifest.json`（及自动渲染视图 `_sdlc/README.md`）：
+1. 获取项目登记的 `environments`（结构化目标：`docker` / `vm` 的 `host` + `deploy_dir` + `registry`，或 `k8s` 的 `kube_context` + `namespace` + `registry`；**`agent-hub` 托管模式下不含 `local`**）；
+2. 检查 `_sdlc/deploy/infra/_ref.md` 是否存在（若为 `external_ref` 则在原路径维护，严禁双写）；全局忽略 `_sdlc/_archived/**` 历史归档目录。
 
 ---
 
-## 2. 极简目录结构（`dockerfiles/` + 各环境目录）
+## 2. 扁平化极简目录结构与旧环境归档（废除 Infra 下的 `full/delta` 双轨）
 
-`_sdlc/deploy/infra/` 下统一按 **「共用镜像构建 + 各目标环境」** 直观组织：
+因为容器与 K8s 清单本身就是声明式配置且受 Git 版本分支 `{x.y.z}` 追踪，`_sdlc/deploy/infra/` **全面采用扁平化组织，不设 `full/` 与 `delta/` 子目录**：
 
 ```text
-_sdlc/deploy/infra/
-├── dockerfiles/                           # 跨环境共用的各子项目镜像构建文件
-│   ├── server.Dockerfile                  # 例：docker build -f _sdlc/deploy/infra/dockerfiles/server.Dockerfile ./server
-│   └── admin.Dockerfile
-├── local/                                 # （按需）本地环境编排（如全栈联调 docker-compose.yml / start.sh）
-├── dev/                                   # （按实际拥有环境建，不一定有全套）开发环境部署
-├── test/                                  # （按需）测试环境部署
-├── uat/                                   # （按需）UAT 预发验收环境部署
-├── cs/                                    # （按需）Cyber Security 安全测试环境部署
-└── prd/                                   # 生产环境部署（按项目实际复杂度弹性组织）
-    ├── server/                            # （多微服务时按子项目分；单服务可直接在 prd/ 下放配置）
-    │   ├── deploy.sh
-    │   ├── full/                          # （按需，如 K8s 基线）已上线稳定 YAML 基线，受 Hook 保护
-    │   └── delta/{x.y.z}/                 # （按需）本迭代变更的 YAML 配置（上线后合流回 full/）
-    └── admin/
-        ├── deploy.sh
-        ├── full/
-        └── delta/{x.y.z}/
+_sdlc/
+├── _archived/                             # （按需）环境切换淘汰的旧脚本统一归档区（所有 AI 与 Auditor 全局自动忽略）
+│   └── 20261229/
+│       └── deploy/infra/dev/              # 例：从旧 Compose 宿主机迁往新 K8s 时用 git mv 归档留痕
+└── deploy/infra/
+    ├── dockerfiles/                       # 跨环境共用的各子项目镜像构建文件
+    │   ├── server.Dockerfile
+    │   └── admin.Dockerfile
+    ├── local/                             # （仅个人电脑本地开发调试用；agent-hub 托管下物理保留但硬门禁禁止 AI 执行）
+    ├── dev/                               # （按 manifest.json 实际拥有环境建立）
+    ├── test/
+    ├── uat/
+    ├── cs/
+    └── prd/                               # 生产环境（扁平化拆分资源清单 + 统一入口 deploy.sh）
+        ├── namespace.yaml
+        ├── service.yaml
+        ├── ingress.yaml                   # （仅当 PO 要求映射业务域名时按需配置）
+        ├── deployment.yaml
+        └── deploy.sh
 ```
-*(例外边界：微信小程序 `project.config.json`、Expo `app.json` / `eas.json` 等三方 CLI 硬编码要求在源码根目录的文件保留在对应子项目根目录。)*
+*(例外边界：微信小程序 `project.config.json`、Expo `app.json` / `eas.json` 等三方 CLI 强制要求在源码根目录的文件保留在对应子项目根目录。)*
 
 ---
 
-## 3. 核心原则、角色分工与安全红线
+## 3. 核心机制：角色归属、全量/增量自动识别与域名解耦
 
-1. **角色职责边界（`@Developer` 编写维护 vs `@Ops` 只读执行）**：
-   - 多角色协作下，`_sdlc/deploy/infra/` 下的所有 Dockerfile、Compose、K8s 清单与部署脚本统一由 **`@Developer` 开发与维护**；
-   - **`@Ops` 与 `@QA` 严禁修改任何部署脚本**（Hook 硬门禁拦截）。`@Ops` 负责在项目已登记的 `local`、`dev`、`test`、`uat`、`cs`（免确认自动执行）与 `prd`（获人类 PO 确认后执行）只读执行部署脚本：若非生产环境部署脚本报错，直接打回 `@Developer` 修复（连续修改 2 次未通过则中断并通知 PO）；若 `prd` 部署报错，立即中断并通知 PO 确定如何处理。
-2. **按环境弹性启用 `full/delta`**：
-   - `local/`、`dev/`、`test/`、`uat/`、`cs/` 等非生产环境直接平铺 `docker-compose.yml` 与脚本即可，不强套 `full/delta`；
-   - `prd/`（如生产 K8s 清单）若启用了 `full/` + `delta/{x.y.z}/` 双轨，则与数据库纪律一致：**研发期严禁修改 `full/`**，只改 `delta/{x.y.z}/`（无变更不建空 `.yaml`），正式上线后再合流回 `full/`。
-3. **环境与机密隔离**：严禁跨环境混写连接串；严禁在纳入 Git 的任何脚本或 YAML 中硬编码明文密码、私钥或 API Key（仅提交 `.env.example` 或云端密钥库键名映射）。
-4. **`prd` 生产部署与高危动作必先经用户确认**：
-   - **任何针对 `prd/` 生产环境的部署执行命令，必须由 `@Ops`（或 `solo`）先汇报变更影响范围并获得人类 PO 显式确认**（`@Tech-Lead`、`@Developer` 与 `@QA` 硬门禁禁止执行 `prd` 部署）；
-   - 执行生产/共享集群 `kubectl delete`、`helm uninstall`、云资源销毁或生产/未指定测试环境的持久化数据卷清理（`docker volume rm / system prune / compose down -v`）前，必须获用户明确批准（`local/`、`dev/`、`test/`、`uat/`、`cs/` 编排的 `docker compose down -v`、常规容器重建 `docker rm -f / rmi`、`-n *dev/*test/*uat/*cs/*staging` 非生产命名空间常规应用资源重建，以及 `prd` 脚本 `bash -n` 语法校验 / `--dry-run` 可自动执行）。
+1. **角色职责边界（`@Ops` 全权编写维护与执行，`@Developer` 不碰 `infra/`）**：
+   - 多角色协作下，`_sdlc/deploy/infra/**`（含 `dockerfiles/` 与各 `<env>/`）及旧环境脚本归档 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/**` 统一由拥有目标环境访问权限的 **`@Ops`** 编写维护并在 `{x.y.z}` 分支提交推送（Hook 硬门禁禁止 `@Developer` 与 `@QA` 修改 `infra/`）。
+   - **换环境归档纪律**：当项目迁入新环境、下线旧环境或切换部署形态（如从 Docker Compose 迁往 K8s）时，`@Ops` 先执行 `mkdir -p _sdlc/_archived/<YYYYMMDD>/deploy/infra && git mv _sdlc/deploy/infra/<old_env> _sdlc/_archived/<YYYYMMDD>/deploy/infra/<old_env>` 归档旧脚本，再直连新环境探测并编写新编排脚本，确保活跃 `infra/<env>/` 零新旧混放。
+2. **扁平化目录下的「首次全套初始化 vs 日常迭代精准增量」机制**：
+   - 将环境资源按职责拆分为独立幂等文件（如 K8s 拆为 `namespace.yaml`、`configmap.yaml`、`service.yaml`、`ingress.yaml`、`deployment.yaml` + `deploy.sh`）：
+   - **首次落新环境（Bootstrap）**：`@Ops` 探活发现目标环境尚未初始化（尚无目标 `namespace` / `deployment` 或部署目录为空）时，按序执行全套资源初始化；
+   - **日常迭代部署**：通过 `git diff --name-only <devBranch>...{x.y.z} -- _sdlc/deploy/infra/<env>/` 自动对比本版本分支与已上线 `<devBranch>` 基线——**若无文件变更，仅执行常规镜像构建与工作负载滚动更新（`deploy`）；若本迭代修改了特定资源（如 `service.yaml`），则精准一并 apply 变更资源 + 镜像滚动更新**；版本上线归档合并回 `<devBranch>` 后，下一迭代 `git diff` 自动归零，回归只跑 `deploy`。
+3. **部署环境与业务域名解耦**：
+   - 平台环境配置只定义部署宿主机 IP 或 K8s Context，不绑定域名；默认部署完成后直接以实际可达地址（如 `http://<宿主机IP>:<端口>` 或集群入口地址）交付验证并汇报 PO；
+   - 仅当人类 PO 在群内明确要求为项目/子项目绑定业务域名时，才将域名写入对应 `<env>/` 部署脚本（如 Ingress / Nginx）并在 `manifest.json` 的 `environments.<env>.domains` 中登记。
+4. **`local` 禁令、`prd` 审批与机密红线**：
+   - 存在 `.role.*.md`（`agent-hub` 模式）时，Hook 硬拦截执行 `infra/local/` 部署；
+   - 严禁在纳入 Git 的脚本或 YAML 中硬编码明文密码、私钥或 API Key；
+   - 任何针对 `prd/` 的真实部署执行或高危资源删除（生产 `kubectl delete`、`helm uninstall`、云资源销毁、数据卷删除）必须由 `@Ops`（或 `solo`）先汇报影响面并获人类 PO 当轮显式批准。

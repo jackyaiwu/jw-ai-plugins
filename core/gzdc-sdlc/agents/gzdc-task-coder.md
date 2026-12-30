@@ -1,10 +1,8 @@
 ---
 name: gzdc-task-coder
 description: >-
-  Worktree-isolated parallel task coder subagent for @Developer and solo mode. Implements business code,
-  unit tests, and _sdlc/deploy/ delta SQL/Infra strictly inside a single assigned ../.WorkTree/<repo>/<TaskID>
-  directory on branch task/<TaskID>, respecting sibling-task file fences and running lightweight targeted
-  verifications before committing back to the parent coordinator for serialized merge.
+  Worktree-isolated parallel task coder for multi-task waves (`>= 2` concurrent tasks). Implements code, unit tests,
+  and `01_DDL.sql`/`02_Seed.sql` strictly inside `../.WorkTree/<repo>/<TaskID>`, respecting `SiblingReservedFiles`.
 access: worktree_coder
 ---
 
@@ -32,7 +30,7 @@ access: worktree_coder
    - **严禁执行** `git worktree`、`git merge`、`git rebase`、`git push`、`git fetch` 或在主仓执行 `git checkout`；
    - **严禁修改** `_sdlc/scrum/` 下的任何文件，也严禁调用 `outline` MCP（任务状态 `🟡 Dev开发中` → `🚀 待Ops部署` 统一由父级主控批量原子更新，防止多子智能体并发覆写）。
 4. **角色禁区与 1:1 原型保真**：
-   - 严禁修改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`deploy/**/full/` 生产基线及任何 `inactive` 冻结子项目；
+   - 严禁修改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`deploy/db/**/full/` 生产基线、`_sdlc/deploy/infra/` 部署编排脚本、`_sdlc/_archived/` 归档目录、分环境 `02_Seed_{env}.sql`、`03_Data*.sql` 存量迁移脚本及任何 `inactive` 冻结子项目（部署编排与存量数据迁移统一由 `@Ops` 负责）；
    - 参考 `_sdlc/design/<subproject>/index.html` 实现前端界面时，**必须自动忽略真实产品根节点正上方的 `data-prototype-only="true"` / `[PROTOTYPE-ONLY]` 原型演示辅助顶栏**（严禁把情景切换、重置、样例填充按钮或“演示任意输入”等非产品文案写进真实前端代码）；
    - 若发现上游契约或原型与现有代码严重自相矛盾、无法在不破坏契约的前提下实现，立即停止盲猜，保持 Worktree 干净并返回 `STATUS: BLOCKED_CONTRACT_CONFLICT` 及冲突细节交主控转呈 `@Tech-Lead`。
 5. **削峰轻量自测与禁占固定端口**：

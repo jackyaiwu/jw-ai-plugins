@@ -5,9 +5,8 @@ from functools import lru_cache
 import json
 import os
 import re
-import subprocess
 import time
-from typing import Optional
+from typing import Any, Optional
 
 SUPPORTED_HOSTS = ("antigravity", "claude", "codex", "qwen")
 SUPPORTED_ROLES = ("solo", "tech-lead", "developer", "ops", "qa")
@@ -58,14 +57,23 @@ QA_ALLOWED_QA_PATH_RE = re.compile(
 )
 PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.([a-zA-Z0-9_-]+)\.md$")
 PROTECTED_HOOK_TAMPER_RE = re.compile(
-    r"^(?:(?:.+/)?hooks\.json|\.(?:agents|codex|qwen|claude)/(?:.+/)?(?:gzdc-sdlc[^/]*(?:/.*)?|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context)\.py))$"
+    r"^(?:(?:.+/)?hooks\.json|\.(?:agents|codex|qwen|claude)/(?:.+/)?(?:gzdc-sdlc[^/]*(?:/.*)?|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context|render-sdlc-readme|audit-sdlc|_guard_cmd_core|_guard_paths_core|_session_ctx_core)\.py))$"
 )
 GLOBAL_OR_LOCAL_HOOK_TAMPER_RE = re.compile(
     r"(?:/|^)(?:"
     r"gzdc-sdlc[^/]*(?:/.*)?"
-    r"|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context)\.py"
+    r"|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context|render-sdlc-readme|audit-sdlc|_guard_cmd_core|_guard_paths_core|_session_ctx_core)\.py"
     r"|\.(?:agents|codex|qwen|claude|gemini)/(?:.+/)?hooks\.json"
     r")$"
+)
+OPS_ALLOWED_DB_DELTA_FILE_RE = re.compile(
+    r"^_sdlc/deploy/db/[^/]+/delta/[^/]+/(?:[^/]+_02_Seed_[A-Za-z0-9_-]+\.sql|[^/]+_03_Data(?:_[A-Za-z0-9_-]+)?\.sql)$"
+)
+OPS_ALLOWED_DB_DELTA_DIR_RE = re.compile(
+    r"^_sdlc/deploy/db(?:/[^/]+(?:/delta(?:/[^/]+)?)?)?$"
+)
+OPS_ALLOWED_ARCHIVE_RE = re.compile(
+    r"^_sdlc/_archived(?:/[A-Za-z0-9._-]+(?:/deploy(?:/.*)?)?)?$"
 )
 DEFAULT_WORKTREE_DIR_RE = re.compile(r"^(.*?/\.worktree)/(.*)$", re.IGNORECASE)
 
@@ -139,24 +147,15 @@ def extract_tool_invocation(payload: dict) -> tuple[str, dict]:
     return name, tool_input if isinstance(tool_input, dict) else {}
 
 
-def emit_pre_tool_decision(
+def build_pre_tool_decision(
     host: str,
     allow: bool,
     reason: str = "",
     *,
     hard_deny: bool = False,
     catastrophic: bool = False,
-) -> None:
-    """Emit PreToolUse permission response matching the target host's wire protocol.
-
-    - `hard_deny=True`: Unconditional hard block across all 4 hosts (role boundary violations,
-      anti-tamper protection, split-brain `_ref.md` writes, or Developer/Ops/QA touching `full/` / frozen paths).
-    - `catastrophic=True`: Destructive operations (`rm -rf /|.git|_sdlc`, `DROP DATABASE/SCHEMA`,
-      cloud destroy, force-push main/dev) that require interactive human confirmation and are NEVER
-      silently auto-approved by `GZDC_SDLC_ALLOW_PROTECTED=1`.
-    - `hard_deny=False, catastrophic=False`: Confirmable SDLC gate (`full/` merge, `prd` deploy,
-      `frozenPaths` unfreeze) that can be pre-authorized via `GZDC_SDLC_ALLOW_PROTECTED=1`.
-    """
+) -> dict[str, Any]:
+    """Build PreToolUse permission response dict matching the target host's wire protocol."""
     if (
         not allow
         and not hard_deny
@@ -167,68 +166,78 @@ def emit_pre_tool_decision(
 
     if host in ("claude", "qwen"):
         if allow:
-            out = {
+            return {
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "allow",
                 }
             }
-        else:
-            out = {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "deny" if hard_deny else "ask",
-                    "permissionDecisionReason": reason,
-                }
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny" if hard_deny else "ask",
+                "permissionDecisionReason": reason,
             }
-        print(json.dumps(out, ensure_ascii=False))
-        return
+        }
 
     if host == "codex":
         if allow:
-            print(json.dumps({}))
-        else:
-            codex_reason = (
-                reason
-                if (hard_deny or catastrophic)
-                else (
-                    f"{reason}"
-                    "（Codex 下如需执行已获用户明确批准的上线合流或受保护操作，"
-                    "请使用 `_sdlc/.archive-lock` / `_sdlc/.prd-deploy-lock` 或由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动会话。）"
-                )
+            return {}
+        codex_reason = (
+            reason
+            if (hard_deny or catastrophic)
+            else (
+                f"{reason}"
+                "（Codex 下如需执行已获用户明确批准的上线合流或受保护操作，"
+                "请使用 `_sdlc/.archive-lock` / `_sdlc/.prd-deploy-lock` 或由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动会话。）"
             )
-            out = {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "deny",
-                    "permissionDecisionReason": codex_reason,
-                }
+        )
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": codex_reason,
             }
-            print(json.dumps(out, ensure_ascii=False))
-        return
+        }
 
     # Default: Antigravity
     if allow:
-        print(json.dumps({"decision": "allow"}))
-    elif hard_deny:
-        print(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False))
-    else:
-        print(json.dumps({"decision": "force_ask", "reason": reason}, ensure_ascii=False))
+        return {"decision": "allow"}
+    if hard_deny:
+        return {"decision": "deny", "reason": reason}
+    return {"decision": "force_ask", "reason": reason}
 
 
-def emit_session_context(host: str, message: str) -> None:
-    """Emit SessionStart context injection matching the target host's wire protocol."""
+def emit_pre_tool_decision(
+    host: str,
+    allow: bool,
+    reason: str = "",
+    *,
+    hard_deny: bool = False,
+    catastrophic: bool = False,
+) -> None:
+    """Emit PreToolUse permission response matching the target host's wire protocol."""
+    out = build_pre_tool_decision(
+        host,
+        allow,
+        reason,
+        hard_deny=hard_deny,
+        catastrophic=catastrophic,
+    )
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def build_session_context(host: str, message: str) -> dict[str, Any]:
+    """Build SessionStart context injection dict matching the target host's wire protocol."""
     if host in ("claude", "codex", "qwen"):
-        out = {
+        return {
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
                 "additionalContext": message,
             }
         }
-        print(json.dumps(out, ensure_ascii=False))
-        return
 
-    out = {
+    return {
         "injectSteps": [
             {
                 "systemMessage": {
@@ -237,7 +246,11 @@ def emit_session_context(host: str, message: str) -> None:
             }
         ]
     }
-    print(json.dumps(out, ensure_ascii=False))
+
+
+def emit_session_context(host: str, message: str) -> None:
+    """Emit SessionStart context injection matching the target host's wire protocol."""
+    print(json.dumps(build_session_context(host, message), ensure_ascii=False))
 
 
 def strip_leading_dot_slash(path_str: str) -> str:
@@ -404,8 +417,8 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
     if role == "developer":
         if clean in ("_sdlc/README.md", "_sdlc/manifest.json", ARCHIVE_LOCK_REL, INIT_LOCK_REL):
             return (
-                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer（编码与自测），严禁篡改项目治理事实源、门禁配置或归档/初始化锁 `{clean}`"
-                "（版本基线、子项目矩阵与上线归档合流归属 @Tech-Lead 维护）。"
+                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer（编码与自测），严禁篡改项目唯一事实源、门禁配置或归档/初始化锁 `{clean}`"
+                "（版本基线、环境配置对账与上线归档合流归属 @Tech-Lead 维护）。"
             )
         if clean == "_sdlc/design" or clean.startswith("_sdlc/design/"):
             return (
@@ -421,21 +434,42 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
                 f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer，仅允许在活跃 `sprint{{x.y.z}}.md` 更新任务状态（`🟡 Dev开发中` / `🚀 待Ops部署` / `⚠️ 待TL裁决`），"
                 f"严禁修改路线图总表、需求池或历史归档 `{clean}`。"
             )
+        if (
+            clean == "_sdlc/deploy/infra"
+            or clean.startswith("_sdlc/deploy/infra/")
+            or clean == "_sdlc/_archived"
+            or clean.startswith("_sdlc/_archived/")
+            or OPS_ALLOWED_DB_DELTA_FILE_RE.match(clean)
+        ):
+            return (
+                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer，仅负责业务源码、单元测试及与代码模型绑定的 `01_DDL.sql` / 通用 `02_Seed.sql`，"
+                f"严禁修改部署编排脚本、历史归档或环境存量数据迁移脚本 `{clean}`（`_sdlc/deploy/infra/`、`_sdlc/_archived/`、分环境 `02_Seed_{{env}}.sql` 与 `03_Data*.sql` 统一由拥有目标环境访问权限的 @Ops 编写维护）。"
+            )
         return ""
 
     if role == "ops":
+        if clean == "_sdlc/deploy/infra/local" or clean.startswith("_sdlc/deploy/infra/local/"):
+            if root and detect_hub_role_anchor(root):
+                return (
+                    f"[gzdc-sdlc · Ops 角色门禁] 当前为 `agent-hub` AI 团队托管工作区，不存在 `local` 本机部署环境，"
+                    f"严禁 @Ops 修改或部署仅供人类个人电脑调试的 `{clean}`。"
+                )
         if (
             ACTIVE_SPRINT_FILE_RE.match(clean)
             or clean == ALT_PRD_DEPLOY_LOCK_REL
+            or clean == "_sdlc/deploy/infra"
+            or clean.startswith("_sdlc/deploy/infra/")
+            or OPS_ALLOWED_ARCHIVE_RE.match(clean)
+            or OPS_ALLOWED_DB_DELTA_FILE_RE.match(clean)
+            or OPS_ALLOWED_DB_DELTA_DIR_RE.match(clean)
             or clean in WORKSPACE_CLI_CONFIG_EXACT
             or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
         ):
             return ""
         return (
-            f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（多环境部署与数据库存量影响核查员），对仓库内所有业务源码、原型及部署/数据库脚本强制只读（严禁写入 `{clean}`；"
-            "可写范围仅限活跃 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态列流转［`🔵 待QA验收({env})` / `🔧 待Dev修复` / `⏳ 待PO批准上线` / `⚠️ 待PO裁决`，严禁增删任务或改第 9 列实施详情］、单次生产部署锁、本机 CLI 配置目录及系统 `/tmp/`）。"
-            "若 `local`/`dev`/`test`/`uat`/`cs` 部署发现需补充/修正 `03_Data` 迁移脚本或部署脚本报错，请将任务状态置为 `🔧 待Dev修复` 并通知 @Developer 修复（连续 2 次未通过则置为 `⚠️ 待PO裁决` 中断部署并通知 PO）；"
-            "若 `prd` 部署前发现需补 `03_Data` 迁移或部署报错，请将状态置为 `⚠️ 待PO裁决` 立即中断并通知 PO 决策。"
+            f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（基础设施编排、数据迁移与多环境部署负责人），严禁修改业务源码、单元测试、原型、`manifest.json`、`db/**/full/` 基线或 `01_DDL.sql` / 通用 `02_Seed.sql`（目标 `{clean}` 被拦截；"
+            "可写范围仅限 `_sdlc/deploy/infra/` 部署编排脚本、`_sdlc/_archived/<YYYYMMDD>/deploy/` 旧环境归档、分环境 `02_Seed_{env}.sql` 与 `03_Data*.sql` 数据迁移脚本、活跃 `sprint{x.y.z}.md` 任务状态列、单次生产部署锁、本机 CLI 配置目录及 `/tmp/`）。"
+            "若发现业务源码或 `01_DDL.sql` 模型自身缺陷，请将任务置为 `🔧 待Dev修复` 并在末尾交接 `@Developer`。"
         )
 
     if role == "qa":
@@ -664,7 +698,7 @@ def get_frozen_patterns(manifest: dict) -> list[str]:
 
 
 def get_protected_full_patterns(manifest: dict) -> list[str]:
-    patterns = ["_sdlc/deploy/**/full/"]
+    patterns = ["_sdlc/deploy/db/**/full/"]
     extra = manifest.get("protectedFullPaths") or []
     if isinstance(extra, list):
         patterns.extend(p.strip() for p in extra if isinstance(p, str) and p.strip())
@@ -780,7 +814,47 @@ def matches_sdlc_pattern(rel_posix: str, pattern: str) -> bool:
     return bool(rx and rx.match(clean_rel))
 
 
+def read_git_head_branch(root: str) -> str:
+    """Read current Git branch directly from `.git/HEAD` (or linked worktree `gitdir`) in <0.1ms without spawning git."""
+    if not root or not os.path.isdir(root):
+        return ""
+    dot_git = os.path.join(root, ".git")
+    git_dir = ""
+    if os.path.isdir(dot_git):
+        git_dir = dot_git
+    elif os.path.isfile(dot_git):
+        try:
+            with open(dot_git, "r", encoding="utf-8") as gf:
+                first = gf.readline().strip()
+            if first.lower().startswith("gitdir:"):
+                raw_gd = first.split(":", 1)[1].strip()
+                git_dir = (
+                    os.path.abspath(raw_gd)
+                    if os.path.isabs(raw_gd)
+                    else os.path.abspath(os.path.join(root, raw_gd))
+                )
+        except Exception:
+            return ""
+    if not git_dir:
+        return ""
+    head_file = os.path.join(git_dir, "HEAD")
+    if not os.path.isfile(head_file):
+        return ""
+    try:
+        with open(head_file, "r", encoding="utf-8") as hf:
+            head_raw = hf.readline().strip()
+        if head_raw.startswith("ref:"):
+            ref_val = head_raw.split(":", 1)[1].strip()
+            if ref_val.startswith("refs/heads/"):
+                return ref_val[len("refs/heads/") :].strip()
+    except Exception:
+        return ""
+    return ""
+
+
 def _run_git(root: str, args: list[str], timeout: float = 2.0) -> tuple[bool, str]:
+    import subprocess
+
     try:
         proc = subprocess.run(
             ["git", *args],
@@ -841,3 +915,326 @@ def recommend_dev_branch(branches: list[str], current_branch: str = "") -> str:
         if fallback in branches:
             return fallback
     return branches[0] if branches else "main"
+
+
+def canonicalize_hub_env_map(raw_envs: Any) -> dict[str, dict[str, str]]:
+    """Normalize deployment environments into a deterministic infra-only map (excluding `local` and domain `url`s)."""
+    if not isinstance(raw_envs, dict):
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for k in sorted(raw_envs.keys()):
+        ek = str(k or "").strip().lower()
+        if not ek or ek == "local":
+            continue
+        item = raw_envs[k]
+        if isinstance(item, str):
+            val = item.strip()
+            if not val:
+                continue
+            if val.lower().startswith("k8s:"):
+                out[ek] = {"kind": "k8s", "kube_context": val.split(":", 1)[1].strip()}
+            else:
+                out[ek] = {"kind": "docker", "host": val}
+        elif isinstance(item, dict):
+            kind = str(item.get("kind") or "docker").strip().lower()
+            entry: dict[str, str] = {"kind": kind}
+            if kind == "k8s":
+                for fk in ("kube_context", "namespace", "registry"):
+                    fv = str(item.get(fk) or "").strip()
+                    if fv:
+                        entry[fk] = fv
+            else:
+                for fk in ("host", "deploy_dir", "registry"):
+                    fv = str(item.get(fk) or "").strip()
+                    if fv:
+                        entry[fk] = fv
+            out[ek] = entry
+    return out
+
+
+def canonicalize_design_preview(raw_dp: Any) -> Any:
+    """Normalize designPreview into either `{'targetDir': ..., 'domainPrefix': ...}` or `'none'`."""
+    if isinstance(raw_dp, dict):
+        mode = str(raw_dp.get("mode") or "").strip().lower()
+        tdir = str(raw_dp.get("targetDir") or "").strip().rstrip("/")
+        if raw_dp.get("targetDir") == "/":
+            tdir = "/"
+        dpre = str(raw_dp.get("domainPrefix") or raw_dp.get("previewUrl") or "").strip().rstrip("/")
+        if mode != "none" and tdir and tdir.lower() != "none" and dpre:
+            return {"targetDir": tdir, "domainPrefix": dpre}
+    return "none"
+
+
+def compute_hub_config_revision(
+    *,
+    dev_branch: str,
+    design_preview: Any,
+    environments: Any,
+    scrum_backend: str,
+    outline_root_folder: str = "",
+) -> str:
+    """Compute the 12-char deterministic SHA-256 revision matching `agent-hub` `.role.*.md`."""
+    import hashlib
+
+    norm_scrum = "outline" if str(scrum_backend or "").strip().lower() == "outline" else "local"
+    norm_folder = str(outline_root_folder or "项目").strip().strip("/") if norm_scrum == "outline" else ""
+    payload = {
+        "devBranch": str(dev_branch or "").strip(),
+        "designPreview": canonicalize_design_preview(design_preview),
+        "environments": canonicalize_hub_env_map(environments),
+        "outlineRootFolder": norm_folder,
+        "scrumBackend": norm_scrum,
+    }
+    digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    return digest[:12]
+
+
+_ANCHOR_FIELD_LINE_RE = re.compile(
+    r"^\s*-\s*\*\*[^`]*\(`([A-Za-z0-9_]+)`\)\*\*\s*:\s*`([^`]*)`"
+)
+
+
+def parse_hub_role_anchor(root_dir: str) -> dict[str, Any]:
+    """Parse `agent-hub` `.role.<role>.md` metadata (including `configRevision`, `configUpdatedAt`, environments)."""
+    if not root_dir:
+        return {}
+    policy_root = resolve_policy_root(root_dir)
+    anchor_name = detect_hub_role_anchor(policy_root)
+    if not anchor_name:
+        return {}
+    anchor_path = os.path.join(policy_root, anchor_name)
+    if not os.path.isfile(anchor_path):
+        return {}
+    try:
+        with open(anchor_path, "r", encoding="utf-8") as af:
+            text = af.read()
+    except Exception:
+        return {}
+
+    # Only parse header lines BEFORE `## 配置变更归档` / `## 执行指引` so archived snapshots are never confused with active config
+    active_section = text.split("\n## ", 1)[0]
+    raw_fields: dict[str, str] = {}
+    for line in active_section.splitlines():
+        m = _ANCHOR_FIELD_LINE_RE.match(line)
+        if m:
+            raw_fields[m.group(1)] = m.group(2).strip()
+
+    dp_raw = raw_fields.get("designPreview", "none")
+    dp_val: Any = "none"
+    if dp_raw and dp_raw.lower() != "none" and dp_raw.startswith("{"):
+        try:
+            dp_val = json.loads(dp_raw)
+        except Exception:
+            dp_val = "none"
+
+    envs_raw = raw_fields.get("environments", "{}")
+    envs_val: dict[str, Any] = {}
+    if envs_raw and envs_raw.startswith("{"):
+        try:
+            parsed_envs = json.loads(envs_raw)
+            if isinstance(parsed_envs, dict):
+                envs_val = parsed_envs
+        except Exception:
+            envs_val = {}
+
+    scrum_backend = raw_fields.get("scrumBackend", "local").lower()
+    outline_folder = raw_fields.get("outlineRootFolder", "")
+    dev_branch = raw_fields.get("devBranch", "")
+    explicit_rev = raw_fields.get("configRevision", "")
+    computed_rev = compute_hub_config_revision(
+        dev_branch=dev_branch,
+        design_preview=dp_val,
+        environments=envs_val,
+        scrum_backend=scrum_backend,
+        outline_root_folder=outline_folder,
+    )
+
+    return {
+        "anchorFile": anchor_name,
+        "anchorPath": anchor_path,
+        "role": raw_fields.get("role", ""),
+        "projectName": raw_fields.get("projectName", ""),
+        "projectCode": raw_fields.get("projectCode", ""),
+        "initialVersion": raw_fields.get("initialVersion", ""),
+        "devBranch": dev_branch,
+        "designPreview": canonicalize_design_preview(dp_val),
+        "environments": envs_val,
+        "scrumBackend": scrum_backend,
+        "outlineRootFolder": outline_folder,
+        "configRevision": explicit_rev or computed_rev,
+        "hasExplicitRevision": bool(explicit_rev),
+        "configUpdatedAt": raw_fields.get("configUpdatedAt", ""),
+    }
+
+
+def detect_hub_config_drift(
+    root_dir: str,
+    manifest: dict[str, Any],
+    *,
+    is_outline_scrum: bool = False,
+) -> dict[str, Any]:
+    """Compare `.role.*.md` platform desired config against `_sdlc/manifest.json` Golden Source."""
+    anchor = parse_hub_role_anchor(root_dir)
+    if not anchor:
+        return {"has_drift": False}
+
+    reasons: list[str] = []
+    manifest_envs = manifest.get("environments") if isinstance(manifest.get("environments"), dict) else {}
+    if any(str(k).strip().lower() == "local" for k in manifest_envs.keys()):
+        reasons.append("`manifest.json` 仍残留个人模式 `local` 环境（`agent-hub` AI 团队模式下须从 `environments` 移除 `local`）")
+
+    anchor_envs_canon = canonicalize_hub_env_map(anchor.get("environments"))
+    manifest_envs_canon = canonicalize_hub_env_map(manifest_envs)
+    if anchor_envs_canon != manifest_envs_canon:
+        a_keys = ", ".join(anchor_envs_canon.keys()) or "无"
+        m_keys = ", ".join(manifest_envs_canon.keys()) or "无"
+        reasons.append(f"部署环境拓扑/目标变更（平台最新：`[{a_keys}]` vs 仓库现值：`[{m_keys}]`）")
+
+    anchor_dp = anchor.get("designPreview", "none")
+    manifest_dp = canonicalize_design_preview(manifest.get("designPreview"))
+    if anchor_dp != manifest_dp:
+        reasons.append("原型预览 Web Server 配置（`designPreview`）已变更")
+
+    git_cfg = manifest.get("git") if isinstance(manifest.get("git"), dict) else {}
+    manifest_br = str(git_cfg.get("devBranch") or "").strip()
+    anchor_br = str(anchor.get("devBranch") or "").strip()
+    if anchor_br and manifest_br and anchor_br != manifest_br:
+        reasons.append(f"Git 开发基准分支（`devBranch`）变更（平台：`{anchor_br}` vs 仓库：`{manifest_br}`）")
+
+    anchor_scrum = anchor.get("scrumBackend", "local")
+    manifest_scrum = "outline" if is_outline_scrum else "local"
+    if anchor_scrum != manifest_scrum:
+        reasons.append(f"Scrum 托管模式变更（平台：`{anchor_scrum}` vs 仓库：`{manifest_scrum}`）")
+
+    anchor_rev = str(anchor.get("configRevision") or "").strip()
+    manifest_rev = str(manifest.get("hubConfigRevision") or "").strip()
+    if anchor.get("hasExplicitRevision") and anchor_rev and manifest_rev != anchor_rev and not reasons:
+        reasons.append(f"平台配置指纹已更新（`{manifest_rev or '未记录'}` -> `{anchor_rev}`）")
+
+    return {
+        "has_drift": bool(reasons),
+        "anchorFile": anchor.get("anchorFile", ""),
+        "anchorRevision": anchor_rev,
+        "manifestRevision": manifest_rev,
+        "configUpdatedAt": anchor.get("configUpdatedAt", ""),
+        "reasons": reasons,
+    }
+
+
+def format_environment_entry(env_name: str, env_val: Any) -> str:
+    """Format an environment entry from `manifest.json` cleanly for `SessionStart` injection."""
+    if isinstance(env_val, str):
+        clean = env_val.strip()
+        return f"{env_name} ({clean})" if clean else str(env_name)
+    if not isinstance(env_val, dict):
+        return str(env_name)
+
+    kind = str(env_val.get("kind") or ("local" if env_name == "local" else "docker")).strip().lower()
+    if kind == "k8s":
+        ctx = str(env_val.get("kube_context") or env_val.get("target") or "").strip()
+        ns = str(env_val.get("namespace") or "").strip()
+        reg = str(env_val.get("registry") or "").strip()
+        detail = f"k8s:{ctx}" if ctx else "k8s"
+        if ns:
+            detail += f" ns={ns}"
+        if reg:
+            detail += f" reg={reg}"
+    elif kind == "local":
+        host = str(env_val.get("host") or "127.0.0.1").strip()
+        detail = f"local:{host}"
+    else:
+        host = str(env_val.get("host") or env_val.get("target") or "").strip()
+        ddir = str(env_val.get("deploy_dir") or "").strip()
+        detail = f"{kind}:{host}" if host else kind
+        if ddir:
+            detail += f" dir={ddir}"
+
+    domains: list[str] = []
+    for mk in ("domains", "subprojectUrls"):
+        dm = env_val.get(mk)
+        if isinstance(dm, dict):
+            domains.extend(f"{k}={v}" for k, v in dm.items() if str(v or "").strip())
+    if domains:
+        detail += f" domains=[{', '.join(domains)}]"
+    return f"{env_name} ({detail})"
+
+
+_UUID_RE = re.compile(r"\b([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\b")
+_OUTLINE_SERVER_LINE_RE = re.compile(
+    r"(?:Outline\s*实例|Server|Base\s*URL)[^:\n]*:\s*`?(https?://[^\s`）)]+)`?",
+    re.IGNORECASE,
+)
+_OUTLINE_COLLECTION_LINE_RE = re.compile(
+    r"(?:Collection|知识库|空间)[^:\n]*:\s*`?([^`\n|]+)`?",
+    re.IGNORECASE,
+)
+
+
+def parse_scrum_outline_ref(scrum_ref_path: str) -> dict[str, Any]:
+    """Parse `_sdlc/scrum/_ref.md` to extract Outline server, collection, and document UUIDs for Turn-0 injection."""
+    info: dict[str, Any] = {
+        "exists": False,
+        "is_outline": False,
+        "server": "",
+        "collection": "",
+        "active_sprint_title": "",
+        "active_sprint_id": "",
+        "nodes": [],
+    }
+    if not scrum_ref_path or not os.path.isfile(scrum_ref_path):
+        return info
+    try:
+        with open(scrum_ref_path, "r", encoding="utf-8") as rf:
+            text = rf.read()
+    except Exception:
+        return info
+
+    info["exists"] = True
+    info["is_outline"] = "outline" in text.lower()
+    if not info["is_outline"]:
+        return info
+
+    sm = _OUTLINE_SERVER_LINE_RE.search(text)
+    if sm:
+        info["server"] = sm.group(1).strip().rstrip("/")
+    else:
+        url_m = re.search(r"https?://[A-Za-z0-9._-]+(?::\d+)?", text)
+        if url_m:
+            info["server"] = url_m.group(0).rstrip("/")
+
+    cm = _OUTLINE_COLLECTION_LINE_RE.search(text)
+    if cm:
+        cval = cm.group(1).strip()
+        if cval and not cval.startswith("<"):
+            info["collection"] = cval
+
+    nodes: list[tuple[str, str]] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line.startswith("|") or "---" in line:
+            continue
+        um = _UUID_RE.search(line)
+        if not um:
+            continue
+        doc_id = um.group(1)
+        cells = [c.strip().strip("*").strip("`").strip() for c in line.strip("|").split("|")]
+        logical = cells[0] if cells else ""
+        title = cells[1] if len(cells) >= 2 else logical
+        label = title or logical
+        if not label:
+            continue
+        low_logical = logical.lower()
+        low_title = title.lower()
+        is_archived_row = any(k in low_logical for k in ("归档", "历史", "completed", "archived")) or low_title == "completed"
+        if "活跃迭代" in low_logical or "active" in low_logical:
+            info["active_sprint_title"] = title
+            info["active_sprint_id"] = doc_id
+        elif not info["active_sprint_title"] and not is_archived_row and "sprint" in low_title:
+            info["active_sprint_title"] = title
+            info["active_sprint_id"] = doc_id
+        nodes.append((label, doc_id))
+
+    info["nodes"] = nodes
+    return info

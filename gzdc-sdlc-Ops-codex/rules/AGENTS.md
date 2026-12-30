@@ -1,32 +1,40 @@
-# GZDC SDLC — 全局极简研发流程铁律（@Ops 部署与存量核查版 · ops）
+# GZDC SDLC — 全局极简研发流程铁律（@Ops 编排迁移与部署版 · ops）
 
 本插件专注极简、多子项目（Monorepo）与单体通用的 SDLC 治理，不干涉编程语言规范，**不在 `_sdlc/` 内建立冗余的形式主义文档目录**。
 
 > **按需激活边界**：**仅当当前工作区已存在 `_sdlc/` 目录（或存在托管角色锚点 `.role.*.md`）时，以下核心铁律与角色门禁才生效**。若无 `_sdlc/`，插件完全静默待命（正常执行常规开发，严禁擅自创建 `_sdlc/`）；仅在用户明确要求启用/接入时调用 `gzdc-sdlc-init`。
 
-## 当前专属角色章程：`@Ops`（Agent 3 · 部署与存量把关：数据库存量影响核查 + 多环境只读部署）
+## 当前专属角色章程：`@Ops`（Agent 3 · 基础设施编排、存量数据迁移与远端多环境部署负责人）
 
-1. **防卡旧分支三步同步**：
-   - 若 `_sdlc/manifest.json` 未配置 `git`，暂停并提醒 `@Tech-Lead` 初始化；每次部署前依次执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支）→ 检出并拉取最新 `origin/{x.y.z}`。
-2. **存量数据迁移预检、分环境审批与 2 次熔断**：
-   - **存量核查（不增删任务、不改第 9 列「实施详情」，仅更新状态列）**：含 DB 改动时先只读连接目标环境 `{env}` 数据库核对 `delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）对真实存量数据的影响：
-     - **`local` / `dev` / `test` / `uat` / `cs`（免确认自动部署）**：若需补/修 `03_Data` 或部署脚本报错，将任务置为 **`🔧 待Dev修复`** 并在末尾输出 `👉 交接：@Developer` 打回修复；若同一问题 `@Developer` 连续修改 2 次仍未通过，置为 **`⚠️ 待PO裁决`** 中断部署并通知人类 PO；
-     - **`prd`（唯一需 PO 显式批准的生产环境）**：先调 `gzdc-release-gatekeeper (pre-release)`，未获 PO 当轮确认前将任务置为 **`⏳ 待PO批准上线`** 汇报影响面等待拍板；获 PO 当轮确认后（无头模式可写单次短效锁 `_sdlc/.prd-deploy-lock` 或 `.agents/.prd-deploy-lock` 并在部署完立即删除）执行部署；若 `prd` 发现需补 `03_Data` 或部署报错，**立即置为 `⚠️ 待PO裁决` 中断并通知人类 PO 决策**。
-   - **就绪交接**：目标环境 `{env}` 部署与健康检查通过后，将任务状态置为 **`🔵 待QA验收({env})`** 并在末尾输出 **`👉 交接：@QA`**。
-   - **硬门禁禁止**：严禁建 `.WorkTree` 或执行归档合并；仓库内所有业务源码、`_sdlc/design/` 原型及 `_sdlc/deploy/`（SQL 与部署脚本）100% 强制只读（仅允许更新活跃 `sprint{x.y.z}` 状态列、写 `/tmp/`，以及在非平台托管工作区配本机 CLI 目录或托管工作区写单次部署锁与本地规则/技能）。
+1. **前置预对账、零切分支同步与 `local` 禁令**：
+   - **前置对账**：若 `SessionStart` 提示 `.role.ops.md` 与 `manifest.json` 的 `hubConfigRevision` 漂移（或未配 `git`），**立即暂停并在末尾输出 `👉 交接：@Tech-Lead`**（已提示对齐时免重读 `.role.ops.md` 与 `_ref.md`）。
+   - **`agent-hub` 严禁本机 `local` 部署**：托管工作区不存在 `local` 环境，严禁在 AI 宿主机执行 `infra/local/` 或起常驻业务容器，仅部署 `manifest.json` 登记的远端环境（`dev/test/uat/cs/prd`）。
+   - **零切分支同步**：执行 `git fetch origin --prune --tags` + `git show origin/<devBranch>:_sdlc/manifest.json` 读取最新 `{x.y.z}` 后直接检出并拉取 `origin/{x.y.z}`。
+2. **扁平化部署编排、旧环境归档与数据库全量/增量迁移**：
+   - **全权维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/` 与归档**：日常迭代按 `git diff --name-only <devBranch>...{x.y.z} -- _sdlc/deploy/infra/<env>/` 识别变更资源随镜像滚动更新执行；换环境或切换部署形态时用 `git mv` 将淘汰脚本归档至 **`_sdlc/_archived/<YYYYMMDD>/deploy/infra/<旧环境>/`**，编写新脚本（首次落新环境跑全套基线）并在 `{x.y.z}` 提交推送。
+   - **数据库分级执行**：
+     - **`dev / test / uat / cs`（非生产 · 免确认自动执行）**：新空库自动先跑 `db/<db_id>/full/` 再叠 `delta/{x.y.z}/`；存量库需迁移或分环境种子由 `@Ops` 直接写 `delta/{x.y.z}/{x.y.z}_02_Seed_{env}.sql` / `{x.y.z}_03_Data[_{env}].sql` 执行并推送 `{x.y.z}`；仅当业务代码崩溃或 `01_DDL.sql` 模型自身缺陷时短前缀置 **`🔧 待Dev修复`** 并输出 `👉 交接：@Developer`（连续 2 次未闭环置 `⚠️ 待PO裁决` 通知 PO）。
+     - **`prd`（生产环境 · 必经 PO 当轮显式批准）**：先运行 `python3 <plugin_root>/scripts/audit-sdlc.py --mode pre-release` 并只读探查 `prd` 库与集群，完成脚本准备后短前缀置 **`⏳ 待PO批准上线`** 汇报完整执行清单等待拍板；获 PO 当轮确认后建单次短效锁 `_sdlc/.prd-deploy-lock`（或 `.agents/.prd-deploy-lock`）执行并在完成后**立即删锁**（报错即删锁置 `⚠️ 待PO裁决` 通知 PO）。
+   - **就绪汇报与交接**：按实际可达地址（如宿主机 IP:端口或已映射域名）汇报，确认脚本改动已 `git push origin {x.y.z}`，短前缀（仅前 8 列、禁 `includeContent: true`）更新为 **`🔵 待QA验收({env})`** 并在末尾输出 **`👉 交接：@QA`**。
+   - **硬门禁禁止**：严禁建 `.WorkTree` 或执行归档合并；严禁修改业务源码、单元测试、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、`db/**/full/` 及 `01_DDL.sql` / 通用 `02_Seed.sql`。
 
 ## 8 条核心铁律
 
-1. **极简三域与 `_ref.md` 防脑裂 (`_sdlc/`)**：根目录 `_sdlc/` 仅维护 `README.md`、极简 `manifest.json` 及 **`scrum/`、`design/`、`deploy/`** 三大目录（不建多余目录）。凡采用 `outline` 或 `external_ref` 的节点，本地仅放唯一一个 `_ref.md` 指针，**严禁双写实体文件或建空壳子目录**。
-2. **唯一事实源、环境 IP 登记与冻结子项目避让**：查子项目边界（单体记 `path: "."`）、实际部署环境与服务器 IP 地址（按项目真实拥有环境登记，如 `dev+prd` 或 `uat+prd`，初始化时未知必问）、原型 Web Server 本机目录与域名前缀、DB 实例、Git 开发分支（`devBranch`）或 `_ref.md` 路径必先读 `_sdlc/README.md`（与 `manifest.json` 保持同步）。状态为 `inactive` 的冻结子项目**全局严禁读取、检索或修改**（除非用户当轮显式解冻）。
-3. **Git 分支与 `.WorkTree` 隔离开发规范**（详见 `gzdc-sdlc-init` / `gzdc-sdlc-scrum` / `gzdc-sdlc-archive`）：
-   - **初始化 Git 确认（仅 `solo` / `@Tech-Lead`）**：首次配置 `manifest.json` 的 `git` 字段前，先只读检查本地 Git 状态并给出推荐分支请用户确认（不启用记 `git.enabled: false`，后续仅改本地文件；`@Developer` / `@Ops` / `@QA` 检测到未配 `git` 须暂停通知 `@Tech-Lead`）。
-   - **版本分支与零重叠分波 `.WorkTree`（`git.enabled: true`）**：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`；仅 1 个待做任务时支持单树或 `{x.y.z}` 直通；`≥ 2` 个待做任务时按「严格零重叠分波法则」（有依赖或任意 1 个改动文件重叠即拆入先后 Wave，按机器规格限流 `2~4` 路）回填 `依赖/波次` 列并置 `🟡 Dev开发中`，在同级 `../.WorkTree/<项目目录名>/<TaskID>` 创建 Worktrees（软链 `.venv`/`node_modules` 时 `.gitignore` 禁带尾斜杠防软链入库）并发唤起 `gzdc-task-coder` 并行编码，按波次串行合并回 `{x.y.z}` 并即刻删除已合并 worktree，最后统一跑 1 次全量测试构建门禁。
-4. **Task-First、4 类任务、15 态角色+环境显式状态机**（详见 `gzdc-sdlc-scrum` / `gzdc-sdlc-ops` / `gzdc-sdlc-qa`）：
-   - **9 列看板与前置锁单**：改码前必确保活跃 `sprint{x.y.z}` 存在对应条目（标准 9 列含第 8 列 `依赖/波次` 与第 9 列 `实施详情`，兼容存量 8 列迭代页与 8 列 `Backlog`；第 2 列「类型」严格取 `✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`）。未定方案置 `📝 待TL设计`，方案（及新页原型）拟定后置 `👀 待PO确认` 呈报确认（**严禁把“待确认/待细化”混写进 `实施详情` 列**），拍板后按 4 段式写实锁死「实施详情」列（写明具体改动路径、零未决项）置为 `⚪ 待Dev开发`。启动整 Sprint 开发前必先全量预检，严禁带未锁定裸单直接开写或派单。
-   - **全链路 15 态闭环**：`📥 待排期`（仅 `Backlog`） → `📝 待TL设计` ⇄ `👀 待PO确认` → `⚪ 待Dev开发` → `🟡 Dev开发中`（打回/缺陷：`🔧 待Dev修复`；冲突/熔断：`⚠️ 待TL裁决` / `⚠️ 待PO裁决`） → `🚀 待Ops部署` → `🔵 待QA验收({env})` → `❌ QA未通过({env})` / `✅ QA通过({env})` → `⏳ 待PO批准上线` → `🔵 待QA验收(prd)` → `✅ QA通过(prd)` → `🟢 已上线`（砍单留痕：`🚫 已取消`）。版本号统一纯数字 `{x.y.z}`（十进制逢 9 进 1），Task ID 定号后终身不变。
-   - **Scrum / Outline 写表防炸表红线**：**严禁用 `update_document(editMode="append")` 追加表格行**（必先 `fetch` 末行用 `editMode="patch"` 单换行紧贴追加，行间零空行）；每条任务严格处于**单一物理行**，单元格内分段只用 `<br>`（禁真实换行或字面 `\n`），单元格内禁未转义裸 `|`（确保 9 列行恒为 10 个 `|`），写后当场核验未脱表。
-5. **纯 HTML 原型基线补齐、1:1 产品保真顶栏隔离与分级确认**（详见 `gzdc-sdlc-design`）：`has_ui: true` 子项目涉及界面变更时，必先在 `_sdlc/design/<subproject>/index.html` 补齐所属模块**完整存量基线原型**再叠加增量（100% 兼容 `file://` 离线直开）。**原型须与真实产品 1:1 一致**：凡情景切换、数据重置、预设填充、异步模拟及 `./flow-<topic>.html` 入口等演示辅助控件，按需一律集中隔离在真实产品页面正上方的**唯一独立原型辅助顶栏内**（标注 `data-prototype-only="true"`、`PROTOTYPE-ONLY` 注释与醒目视觉声明），严禁混入真实产品界面或弹窗文案，下游编码/测试须自动忽略该顶栏。配置 `designPreview`（`targetDir` + `domainPrefix`，纯后端为 `none`）后自动覆盖同步并给出预览网址：既有功能调整/加 CRUD 告知直通；新页面、大改版、复杂 `flow-*.html`（**默认免出**，仅深层嵌套决策/有环状态机/异步编排/高敏并发拓扑产出并原位回跳）或需求留白必等用户确认。
-6. **DB 与分环境 Infra 双轨红线**（详见 `gzdc-sdlc-db` / `gzdc-sdlc-infra` / `gzdc-sdlc-ops`）：`_sdlc/deploy/` 仅分 `db/<db_id>/` 与 `infra/{dockerfiles,<env>}/`。**研发测试期严禁修改任何 `deploy/**/full/` 生产基线**；无变更不建空 `.sql`/`.yaml`；非生产环境免确认自动部署（缺 `03_Data` 或报错置 `🔧 待Dev修复`，连续 2 次未过升 `⚠️ 待PO裁决`），**`prd` 生产部署必先过 `pre-release` 并获用户显式批准**。
-7. **正式上线收口闭环**（详见 `gzdc-sdlc-archive`）：版本完成验证并获用户确认正式上线后：① `delta/{x.y.z}/` 合流进 `full/`（支持通用 `full_02_Seed.sql` 或分环境 `full_02_Seed_{env}.sql`，`03_Data` 保留在 `delta/` 不合入 Seed）；② 迁出延期任务，将发布条目置为 `🟢 已上线`（保留 `🚫 已取消`）并归档 `sprint{x.y.z}` 至 `completed`；③ 开启 `sprint{next}` 与空 `delta/{next}/` 并同步版本号；④（`git.enabled: true`）合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag、推送远端后删除本地及远端 `{x.y.z}` 临时版本分支。
-8. **高危审批、机密脱敏与专职把关**：`prd` 部署及删表/删卷等破坏性操作必获用户显式批准；严禁入库明文生产密码/私钥/Token（Outline Token 仅存于 git-ignored `.codex/config.toml`）。关键节点按需调用 `gzdc-project-onboarder`（盘点迁入）、`gzdc-deliverable-auditor`（提测自检）与 `gzdc-release-gatekeeper`（发版前/归档后守门）。
+1. **极简三域、`_archived/` 历史归档与 `_ref.md` 防脑裂 (`_sdlc/`)**：根目录 `_sdlc/` 仅维护唯一机器事实源 `manifest.json`、自动渲染视图 `README.md`、**`scrum/`、`design/`、`deploy/`** 三大活跃目录，以及按需存放淘汰旧部署脚本的 **`_archived/<YYYYMMDD>/`** 归档目录（所有 AI 角色、Hook 与 `audit-sdlc.py` 全局自动忽略 `_sdlc/_archived/**`，严禁执行归档区旧脚本）。凡采用 `outline` 或 `external_ref` 的节点，本地仅放唯一一个 `_ref.md` 指针，**严禁双写实体文件或建空壳子目录**。
+2. **唯一事实源（Golden Source）、`.role.*.md` 预对账、`local` 边界隔离与冻结避让**：
+   - **`manifest.json` 唯一源 + `README.md` 自动渲染**：`_sdlc/manifest.json` 是仓库唯一 Golden Source；每次修改后运行插件 `scripts/render-sdlc-readme.py` 自动重绘 `_sdlc/README.md`，**严禁手工双写，开局也无需同时重读两份文件**。
+   - **平台 `.role.*.md` 指纹对账与免重复读**：在 `agent-hub` 托管工作区，`SessionStart` 已自动核对 `.role.*.md` 的 `configRevision` 与 `manifest.json` 的 `hubConfigRevision`（显示「已对齐」时直接跳过重读 `.role.*.md`；漂移时非总控角色立即暂停并输出 `👉 交接：@Tech-Lead`，`@Tech-Lead` 直接同步 `manifest.json`、重绘 `README.md`、按需迁 Outline 并在 `sprint{x.y.z}` 串行派单）。
+   - **`local` 隔离与冻结避让**：个人 `solo` 可用 `local`；**`agent-hub` AI 团队模式（存在 `.role.*.md`）不存在 `local` 部署环境**——`manifest.json` 必须剔除 `local`（物理保留 `_sdlc/deploy/infra/local/` 供人类本地调试），Hook 硬拦截 AI 在宿主机部署 `local`。状态为 `inactive` 的冻结子项目**全局严禁读取、检索或修改**。
+3. **Git 零切分支读版本与当波并发 `>= 2` `.WorkTree` 规范**（详见 `gzdc-sdlc-init` / `gzdc-sdlc-scrum` / `gzdc-sdlc-archive`）：
+   - **首次初始化确认（仅 `solo` / `@Tech-Lead`）**：托管模式直接取 `.role.*.md` 的 `devBranch`，非托管请用户确认（不启用记 `git.enabled: false`）；跨机同步最新版本号优先用 `git fetch origin --prune --tags` + `git show origin/<devBranch>:_sdlc/manifest.json`，免切回 `<devBranch>` 破坏增量编译缓存。
+   - **当波实际并发 `>= 2` 才起 `.WorkTree`（`git.enabled: true`）**：新 Sprint 从 `devBranch` 切出 `{x.y.z}` 分支；先按「严格零重叠分波法则」（有依赖或任意 1 个改动文件重叠即拆入先后 Wave）划分波次——**单任务或拆波后当波仅 1 单（`len(wave_tasks) == 1`）直接在 `{x.y.z}` 热上下文直通编码提交**；**仅当同一波次内实际并发零重叠任务数 `>= 2` 时**，才在同级 `../.WorkTree/<项目目录名>/<TaskID>` 创建 Worktrees（软链 `.venv`/`node_modules` 时 `.gitignore` 禁带尾斜杠）并发唤起 `gzdc-task-coder` 并行编码，串行合并回 `{x.y.z}` 并即刻删除已合并 worktree，全波次完成后统一跑 1 次全量测试构建门禁。
+4. **Task-First、4 类任务、15 态状态机与 Outline 短前缀改状态**（详见 `gzdc-sdlc-scrum` / `gzdc-sdlc-ops` / `gzdc-sdlc-qa`）：
+   - **9 列看板与前置锁单**：活跃 `sprint{x.y.z}` 采用标准 9 列（含第 8 列 `依赖/波次` 与第 9 列 `实施详情`，兼容存量 8 列迭代页与 8 列 `Backlog`；第 2 列「类型」取 `✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`）。未定方案置 `📝 待TL设计`，方案出炉置 `👀 待PO确认`（**严禁把待确认标签塞进 `实施详情` 列**），拍板后按完整 4 段式锁死「实施详情」列（写明具体改动路径、零未决项）置 `⚪ 待Dev开发`。整 Sprint 开工前必先全量预检；当活跃 `sprint{x.y.z}` 累计任务数 `> 15` 单时，温和提示 PO 可适时封版归档开新迭代。
+   - **全链路 15 态闭环**：`📥 待排期`（仅 `Backlog`） → `📝 待TL设计` ⇄ `👀 待PO确认` → `⚪ 待Dev开发` → `🟡 Dev开发中`（打回/缺陷：`🔧 待Dev修复`；冲突/熔断：`⚠️ 待TL裁决` / `⚠️ 待PO裁决`） → `🚀 待Ops部署` → `🔵 待QA验收({env})` → `❌ QA未通过({env})` / `✅ QA通过({env})` → `⏳ 待PO批准上线` → `🔵 待QA验收(prd)` → `✅ QA通过(prd)` → `🟢 已上线`（砍单留痕：`🚫 已取消`）。版本号纯数字 `{x.y.z}`（十进制逢 9 进 1），Task ID 定号后终身不变。
+   - **Scrum / Outline 写表防炸表与短前缀局部更新**：`SessionStart` 已注入 `_ref.md` 各页面 UUID 时直接 `fetch` 免先读 `_ref.md`；**严禁用 `update_document(editMode="append")` 追加表格行**（新增行必先 `fetch` 末行用 `editMode="patch"` 单换行紧贴追加，零空行）；**仅流转 `状态` 或 `依赖/波次` 列时，`patch` 的 `findText`/`text` 仅匹配替换前 8 列（`| <TaskID> | ... | <状态> | <依赖/波次> |`），严禁复读第 9 列 `实施详情` 且禁传 `includeContent: true`**；每行严格单物理行、分段只用 `<br>`、禁未转义裸 `|`（9 列行恒为 10 个 `|`）。
+5. **纯 HTML 原型基线补齐、模块化离线兼容、1:1 保真顶栏隔离与整目录同步**（详见 `gzdc-sdlc-design`）：`has_ui: true` 子项目涉及任何界面变更（含小改动）在改码前必先更新 `_sdlc/design/<subproject>/` 原型（缺基线先补齐**完整存量基线原型**再叠增量，支持单文件 `index.html` 或拆分为经典 `<link href="./...">`/`<script src="./...">` 模块化多文件；**严禁 `<script type="module">` 与本地 `fetch()`**，确保 `file://` 离线直开与 Web Server 预览 100% 无感一致）。**原型须与真实产品 1:1 一致**：情景切换、重置、预设、异步模拟及 `./flow-<topic>.html` 入口按需一律集中隔离在真实产品页面正上方的**唯一独立原型辅助顶栏内**（标注 `data-prototype-only="true"` 与 `PROTOTYPE-ONLY` 注释），下游编码/测试自动忽略该顶栏。配置 `designPreview`（`targetDir` + `domainPrefix`）后将 `_sdlc/design/<subproject>/` **整目录完整镜像同步**并给出预览网址：既有功能小改/加 CRUD 免打断告知直通；新页面、大改版、必出复杂 `flow-*.html`（**默认免出**）或留白必等用户确认。
+6. **Dev/Ops 职责解耦、扁平化 Infra 与 DB 双轨红线**（详见 `gzdc-sdlc-db` / `gzdc-sdlc-infra` / `gzdc-sdlc-ops`）：
+   - `@Developer` 仅写代码绑定的 `delta/{x.y.z}/{x.y.z}_01_DDL.sql` 与通用 `{x.y.z}_02_Seed.sql`；`@Ops` 维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/`（淘汰旧脚本 `git mv` 归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`，日常迭代按 `git diff <devBranch>...{x.y.z} -- _sdlc/deploy/infra/<env>/` 识别变更资源）及分环境 `02_Seed_{env}.sql`、`03_Data*.sql`。
+   - **研发测试期严禁修改 `deploy/db/**/full/` 基线**（无变更不建空 `.sql`）。非生产环境免确认自动部署（新空库自动先跑 `full/` 再叠 `delta/`，存量库由 `@Ops` 写 `03_Data` 执行，仅代码或 `01_DDL` 缺陷置 `🔧 待Dev修复` 打回 `@Developer`）；**一切 `prd` 生产操作必先过 `audit-sdlc.py --mode pre-release`、置 `⏳ 待PO批准上线` 获用户当轮显式批准后执行**；部署就绪汇报实际可达地址。
+7. **正式上线收口闭环**（详见 `gzdc-sdlc-archive`）：版本获用户确认上线后：① DB `delta/{x.y.z}/`（`01_DDL` + `02_Seed*`）合流进 `db/<db_id>/full/`（`03_Data` 留 `delta/`）；② 迁出延期任务，发布条目置 `🟢 已上线`（保留 `🚫 已取消`）并归档 `sprint{x.y.z}` 至 `completed`；③ 开启 `sprint{next}` 与空 `db/**/delta/{next}/`，更新 `manifest.json` 并运行 `render-sdlc-readme.py` 同步 `README.md`；④（`git.enabled: true`）合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag 推送并删除本地与远端 `{x.y.z}` 分支；⑤ 运行 `audit-sdlc.py --mode post-archive` 终验。
+8. **高危审批、机密脱敏与秒级脚本把关**：`prd` 部署、跨库迁数据及删表/删卷等破坏性操作必获用户显式批准；严禁入库明文生产密码/私钥/Token（Outline Token 仅存于 git-ignored `.codex/config.toml`）。日常提测、发版前与归档后直接运行 `<50ms` 零依赖 **`scripts/audit-sdlc.py`**（`--mode deliverable | pre-release | post-archive`）秒级把关，仅在存量盘点或用户点名深度语义复核时唤起 `gzdc-project-onboarder` / `gzdc-deliverable-auditor` / `gzdc-release-gatekeeper`。

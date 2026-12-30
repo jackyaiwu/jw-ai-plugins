@@ -10,6 +10,7 @@ Installs (via symlinks, falling back to copy on Windows) into ~/.codex or <proje
 from __future__ import annotations
 
 import argparse
+import compileall
 import json
 import os
 from pathlib import Path
@@ -126,12 +127,7 @@ def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
     return hooks_file
 
 
-def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
-    skills_root = codex_dir / "skills"
-    if skills_root.is_dir():
-        for entry in sorted(skills_root.iterdir()):
-            if entry.name.lower().startswith("gzdc-sdlc"):
-                remove_path(entry)
+def clean_all_sdlc_agents(codex_dir: Path) -> None:
     agents_root = codex_dir / "agents"
     if agents_root.is_dir():
         for entry in sorted(agents_root.iterdir()):
@@ -139,11 +135,25 @@ def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
                 remove_path(entry)
 
 
+def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
+    skills_root = codex_dir / "skills"
+    if skills_root.is_dir():
+        for entry in sorted(skills_root.iterdir()):
+            if entry.name.lower().startswith("gzdc-sdlc"):
+                remove_path(entry)
+    clean_all_sdlc_agents(codex_dir)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Install or uninstall gzdc-sdlc-QA-codex into Codex.")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--global", dest="is_global", action="store_true", help="Install into ~/.codex (default)")
     scope.add_argument("--project", type=Path, help="Install into <project>/.codex")
+    parser.add_argument(
+        "--agents-only",
+        action="store_true",
+        help="Install only agents/*.toml without duplicating skills or hooks (use after `codex plugin add`)",
+    )
     parser.add_argument("--uninstall", action="store_true", help="Remove gzdc-sdlc-QA-codex skills, agents, and hooks")
     args = parser.parse_args()
 
@@ -153,9 +163,21 @@ def main() -> None:
     agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml"))
 
     if args.uninstall:
+        if args.agents_only:
+            clean_all_sdlc_agents(codex_dir)
+            print(f"[gzdc-sdlc-qa-codex] Uninstalled agents from {codex_dir / 'agents'}.")
+            return
         clean_all_sdlc_skills_and_agents(codex_dir)
         hooks_file = merge_hooks(codex_dir, uninstall=True)
         print(f"[gzdc-sdlc-qa-codex] Uninstalled skills, agents, and hooks from {codex_dir} ({hooks_file}).")
+        return
+
+    if args.agents_only:
+        clean_all_sdlc_agents(codex_dir)
+        for afile in agent_files:
+            link_or_copy(afile, codex_dir / "agents" / afile.name)
+        compileall.compile_dir(str(SCRIPTS_DIR), quiet=1)
+        print(f"[gzdc-sdlc-qa-codex] Installed {len(agent_files)} agents into {codex_dir / 'agents'} (--agents-only).")
         return
 
     clean_all_sdlc_skills_and_agents(codex_dir)
@@ -164,6 +186,7 @@ def main() -> None:
     for afile in agent_files:
         link_or_copy(afile, codex_dir / "agents" / afile.name)
     hooks_file = merge_hooks(codex_dir, uninstall=False)
+    compileall.compile_dir(str(SCRIPTS_DIR), quiet=1)
 
     print(f"[gzdc-sdlc-qa-codex] Installed into {codex_dir}:")
     print(f"  - {len(skill_dirs)} skills  -> {codex_dir / 'skills'}")

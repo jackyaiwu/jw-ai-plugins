@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/scripts/session-context.py\" --host codex --role tech-lead",
+            "command": "python3 \"${PLUGIN_ROOT}/scripts/session-context.py\" --host codex --role tech-lead",
             "timeout": 5
           }
         ]
@@ -18,17 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host codex --role tech-lead --mode write",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Read|Glob|Grep",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host codex --role tech-lead --mode read",
+            "command": "python3 \"${PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host codex --role tech-lead --mode write",
             "timeout": 5
           }
         ]
@@ -38,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/scripts/guard-dangerous-cmd.py\" --host codex --role tech-lead",
+            "command": "python3 \"${PLUGIN_ROOT}/scripts/guard-dangerous-cmd.py\" --host codex --role tech-lead",
             "timeout": 5
           }
         ]

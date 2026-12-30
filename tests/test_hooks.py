@@ -26,23 +26,39 @@ HOSTS = ("antigravity", "claude", "codex", "qwen")
 ROLES_META = (
     ("solo", "", "", 9, 4),
     ("tech-lead", "TechLead-", "techlead-", 5, 3),
-    ("developer", "Developer-", "developer-", 3, 2),
-    ("ops", "Ops-", "ops-", 1, 1),
+    ("developer", "Developer-", "developer-", 2, 2),
+    ("ops", "Ops-", "ops-", 3, 1),
     ("qa", "QA-", "qa-", 1, 2),
 )
 
 STRICT_KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 
+CORE_SCRIPTS_DIR = REPO_ROOT / "core" / "gzdc-sdlc" / "scripts"
+if str(CORE_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(CORE_SCRIPTS_DIR))
 
-def run_hook(
+import _guard_cmd_core  # noqa: E402
+import _guard_paths_core  # noqa: E402
+import _sdlc_utils  # noqa: E402
+import _session_ctx_core  # noqa: E402
+import importlib.util  # noqa: E402
+
+_AUDIT_SPEC = importlib.util.spec_from_file_location("audit_sdlc_mod", CORE_SCRIPTS_DIR / "audit-sdlc.py")
+assert _AUDIT_SPEC is not None and _AUDIT_SPEC.loader is not None
+audit_sdlc_mod = importlib.util.module_from_spec(_AUDIT_SPEC)
+_AUDIT_SPEC.loader.exec_module(audit_sdlc_mod)
+
+
+def run_hook_subprocess(
     plugin_dir: Path,
     script_name: str,
     payload: dict,
     extra_args: list[str] | None = None,
     env_overrides: dict[str, str] | None = None,
 ) -> dict:
-    cmd = [sys.executable, "-B", str(plugin_dir / "scripts" / script_name)]
+    """Real subprocess execution for end-to-end wire-protocol & thin-entrypoint verification."""
+    cmd = [sys.executable, str(plugin_dir / "scripts" / script_name)]
     if extra_args:
         cmd.extend(extra_args)
     env = os.environ.copy()
@@ -59,6 +75,33 @@ def run_hook(
         env=env,
     )
     return json.loads(proc.stdout)
+
+
+def run_hook(
+    plugin_dir: Path,
+    script_name: str,
+    payload: dict,
+    extra_args: list[str] | None = None,
+    env_overrides: dict[str, str] | None = None,
+) -> dict:
+    """Fast in-process hook invocation identical to CLI execution (avoids 440x Python startup in unit logic matrix)."""
+    argv = [str(plugin_dir / "scripts" / script_name), *(extra_args or [])]
+    saved_env = os.environ.copy()
+    try:
+        os.environ.pop("GZDC_SDLC_ROLE", None)
+        os.environ.pop("GZDC_SDLC_ALLOW_PROTECTED", None)
+        if env_overrides:
+            os.environ.update(env_overrides)
+        if script_name == "session-context.py":
+            return _session_ctx_core.run_with_payload(payload, argv, plugin_dir=str(plugin_dir))
+        if script_name == "guard-sdlc-paths.py":
+            return _guard_paths_core.run_with_payload(payload, argv)
+        if script_name == "guard-dangerous-cmd.py":
+            return _guard_cmd_core.run_with_payload(payload, argv)
+    finally:
+        os.environ.clear()
+        os.environ.update(saved_env)
+    return run_hook_subprocess(plugin_dir, script_name, payload, extra_args, env_overrides)
 
 
 def create_sdlc_repo(
@@ -576,8 +619,8 @@ class TestSessionContextHook(unittest.TestCase):
                 ops_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "ops"]
             )["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("git fetch origin --prune", msg_ops)
-            self.assertIn("核查 DB 存量数据影响", msg_ops)
-            self.assertIn("不改任何业务源码或部署脚本", msg_ops)
+            self.assertIn("_sdlc/deploy/infra/", msg_ops)
+            self.assertIn("严禁建 worktree 或修改业务源码", msg_ops)
 
             msg_qa = run_hook(
                 qa_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "qa"]
@@ -726,12 +769,12 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
 
     def test_developer_role_write_boundaries(self) -> None:
         dev_dir = REPO_ROOT / "gzdc-sdlc-Developer-codex"
-        # Allowed: business source, tests, delta SQL, local/dev infra, active sprint status update
+        # Allowed: business source, tests, code-coupled 01_DDL.sql & universal 02_Seed.sql, active sprint status update
         for allowed_rel in (
             "server/api.py",
             "server/tests/test_api.py",
             "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
-            "_sdlc/deploy/infra/local/docker-compose.yml",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_02_Seed.sql",
             "_sdlc/scrum/sprint1.0.0.md",
         ):
             patch = f"*** Begin Patch\n*** Update File: {allowed_rel}\n@@\n+ok\n*** End Patch\n"
@@ -743,13 +786,18 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             )
             self.assertEqual(res, {}, f"Developer should allow {allowed_rel}")
 
-        # Blocked: design prototypes, manifest.json, _sdlc/README.md, completed sprint archives
+        # Blocked: design prototypes, manifest.json, _sdlc/README.md, completed sprint archives, AND Ops-owned infra/archived/per-env-seed/03_Data
         for blocked_rel in (
             "_sdlc/design/web/index.html",
             "_sdlc/manifest.json",
             "_sdlc/README.md",
             "_sdlc/scrum/completed/sprint0.9.0.md",
             "_sdlc/scrum/backlog.md",
+            "_sdlc/deploy/infra/local/docker-compose.yml",
+            "_sdlc/deploy/infra/uat/deploy.sh",
+            "_sdlc/_archived/20261229/deploy/infra/dev/deploy.sh",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_02_Seed_uat.sql",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
         ):
             patch = f"*** Begin Patch\n*** Update File: {blocked_rel}\n@@\n+tamper\n*** End Patch\n"
             res = run_hook(
@@ -765,11 +813,19 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             )
             self.assertIn("Developer 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
 
-    def test_ops_role_100_percent_repo_readonly_except_active_sprint_cli_configs_and_tmp(self) -> None:
+    def test_ops_role_owns_infra_archiving_and_03_data_while_blocking_code_and_ddl(self) -> None:
         ops_dir = REPO_ROOT / "gzdc-sdlc-Ops-codex"
-        # Allowed: active sprint{x.y.z}.md status updates, workspace CLI configs & /tmp scratch
+        # Allowed: active sprint{x.y.z}.md status updates, deploy/infra/**, _sdlc/_archived/<date>/deploy/**, per-env 02_Seed_{env}.sql & 03_Data*.sql, workspace CLI configs & /tmp
         for allowed_rel in (
             "_sdlc/scrum/sprint1.0.0.md",
+            "_sdlc/deploy/infra/dockerfiles/server.Dockerfile",
+            "_sdlc/deploy/infra/dev/deploy.sh",
+            "_sdlc/deploy/infra/uat/docker-compose.yml",
+            "_sdlc/deploy/infra/prd/deployment.yaml",
+            "_sdlc/_archived/20261229/deploy/infra/dev/docker-compose.yml",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_02_Seed_uat.sql",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data_prd.sql",
             ".agents/mcp_config.json",
             ".agents/skills/ssh-deploy/SKILL.md",
             ".agents/rules/env-hosts.md",
@@ -785,7 +841,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
                 ["--host", "codex", "--role", "ops", "--mode", "write"],
             )
-            self.assertEqual(res_ok, {}, f"Ops should allow active sprint/workspace CLI config write: {allowed_rel}")
+            self.assertEqual(res_ok, {}, f"Ops should allow {allowed_rel}")
 
         res_tmp = run_hook(
             ops_dir,
@@ -795,18 +851,17 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
         )
         self.assertEqual(res_tmp, {})
 
-        # Blocked: non-active scrum files (backlog/completed/README), 03_Data.sql, infra scripts, QA dirs, prototypes, and business code
+        # Blocked: non-active scrum files, 01_DDL.sql, universal 02_Seed.sql, full/ baselines, QA dirs, prototypes, manifest.json, and business code
         for blocked_rel in (
             "_sdlc/scrum/backlog.md",
             "_sdlc/scrum/README.md",
             "_sdlc/scrum/completed/sprint0.9.0.md",
-            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
             "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
-            "_sdlc/deploy/infra/dev/deploy.sh",
-            "_sdlc/deploy/infra/uat/docker-compose.yml",
-            "_sdlc/deploy/infra/prd/deploy.sh",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_02_Seed.sql",
+            "_sdlc/deploy/db/main/full/full_01_DDL.sql",
             "_sdlc/design/web/index.html",
             "_sdlc/manifest.json",
+            "_sdlc/README.md",
             "server/order.py",
             "e2e/login.spec.ts",
         ):
@@ -823,7 +878,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 "deny",
                 f"Ops must hard-block {blocked_rel}",
             )
-            self.assertIn("Ops 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
+            self.assertIn("角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_qa_role_strict_readonly_except_active_sprint_qa_dirs_and_tmp(self) -> None:
         qa_dir = REPO_ROOT / "gzdc-sdlc-QA-codex"
@@ -937,7 +992,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 "cwd": str(self.root),
                 "toolCall": {
                     "name": "edit_file",
-                    "args": {"Path": str(self.root / "_sdlc" / "deploy" / "infra" / "uat" / "deploy.sh")},
+                    "args": {"Path": str(self.root / "server" / "main.py")},
                 },
             },
             ["--host", "antigravity", "--role", "solo", "--mode", "write"],
@@ -1270,7 +1325,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
         qa_agy = REPO_ROOT / "gzdc-sdlc-QA-antigravity"
         tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
 
-        # 1. Legitimate Ops commands: local / dev / uat auto-deploy (zero confirmation) & /tmp output -> ALLOWED
+        # 1. Legitimate Ops commands: non-prod deploy, archiving old infra scripts, writing 03_Data.sql, & /tmp output -> ALLOWED
         safe_ops_cmds = [
             "git fetch origin --prune --tags && git checkout 1.0.0 && git pull origin 1.0.0",
             "docker rm -f hub-dev && docker compose -f _sdlc/deploy/infra/dev/docker-compose.yml up -d --build",
@@ -1281,8 +1336,11 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             "kubectl delete -f _sdlc/deploy/infra/uat/job.yaml -n myapp-uat",
             "kubectl delete -f _sdlc/deploy/infra/cs/job.yaml -n myapp-cs",
             "psql -h localhost -f _sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql > /tmp/ops_ddl.log 2>&1",
+            "mkdir -p _sdlc/_archived/20261229/deploy/infra && git mv _sdlc/deploy/infra/dev _sdlc/_archived/20261229/deploy/infra/dev",
+            "echo 'UPDATE t SET x=1;' >> _sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
+            "sed -i 's/8080/8081/' _sdlc/deploy/infra/dev/docker-compose.yml",
             "bash -n _sdlc/deploy/infra/prd/deploy.sh",
-            "git add _sdlc/scrum/sprint1.0.0.md && git commit -m 'ops: mark 🔵 待QA验收(uat)' && git push",
+            "git add _sdlc/scrum/sprint1.0.0.md _sdlc/deploy/ && git commit -m 'ops: mark 🔵 待QA验收(uat)' && git push",
         ]
         for cmd in safe_ops_cmds:
             res_ops = run_hook(
@@ -1291,7 +1349,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": cmd}},
                 ["--host", "codex", "--role", "ops"],
             )
-            self.assertEqual(res_ops, {}, f"Ops falsely blocked routine local/dev/uat deploy command: {cmd}")
+            self.assertEqual(res_ops, {}, f"Ops falsely blocked routine deploy/infra/03_Data command: {cmd}")
 
         # 2. Ops executing Prd deployment -> CONFIRMABLE (force_ask on Antigravity; unlockable via GZDC_SDLC_ALLOW_PROTECTED=1 on Codex)
         for prd_cmd in (
@@ -1327,11 +1385,11 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 )
                 self.assertEqual(res_nd["decision"], "deny", f"{non_deployer_role} must hard-deny Prd deploy: {prd_cmd}")
 
-        # 3. Ops shell write bypasses into non-active scrum files, 03_Data.sql, infra, or business code -> HARD DENY
+        # 3. Ops shell write bypasses into non-active scrum files, 01_DDL.sql, universal 02_Seed.sql, full/, or business code -> HARD DENY
         illegal_ops_cmds = [
             "echo '| PRJ-BL-0009 |' >> _sdlc/scrum/backlog.md",
-            "echo 'UPDATE t SET x=1;' >> _sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
-            "sed -i 's/8080/8081/' _sdlc/deploy/infra/dev/docker-compose.yml",
+            "echo 'ALTER TABLE t ADD c INT;' >> _sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
+            "echo 'INSERT INTO roles VALUES (1);' >> _sdlc/deploy/db/main/delta/1.0.0/1.0.0_02_Seed.sql",
             "echo 'patched' >> server/app.py",
             "git push origin 1.0.0 --force",
         ]
@@ -1611,9 +1669,11 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
 
             init_md = (tl_dir / "skills" / "gzdc-sdlc-init" / "SKILL.md").read_text(encoding="utf-8")
             design_md = (tl_dir / "skills" / "gzdc-sdlc-design" / "SKILL.md").read_text(encoding="utf-8")
-            readme_tpl = (
-                tl_dir / "skills" / "gzdc-sdlc-init" / "resources" / "sdlc_readme.md.tpl"
-            ).read_text(encoding="utf-8")
+            self.assertFalse(
+                (tl_dir / "skills" / "gzdc-sdlc-init" / "resources" / "sdlc_readme.md.tpl").exists(),
+                "Dead sdlc_readme.md.tpl template must be removed in favor of render-sdlc-readme.py",
+            )
+            renderer_py = (tl_dir / "scripts" / "render-sdlc-readme.py").read_text(encoding="utf-8")
             manifest_tpl = json.loads(
                 (tl_dir / "skills" / "gzdc-sdlc-init" / "resources" / "manifest.json.tpl").read_text(
                     encoding="utf-8"
@@ -1632,7 +1692,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             self.assertIn("原路径 -> _sdlc 新路径", onboarder_md)
             self.assertIn("domainPrefix", design_md)
             self.assertNotIn("scp -o BatchMode=yes", design_md)
-            self.assertIn("服务器 IP 地址", readme_tpl)
+            self.assertIn("宿主机 IP", renderer_py)
             self.assertIn("domainPrefix", manifest_tpl["designPreview"])
             self.assertIn("environments", manifest_tpl)
 
@@ -1719,7 +1779,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 check=True,
                 capture_output=True,
             )
-            self.assertEqual(len(list((proj_sw / ".codex" / "skills").glob("gzdc-sdlc-*"))), 3)
+            self.assertEqual(len(list((proj_sw / ".codex" / "skills").glob("gzdc-sdlc-*"))), 2)
             self.assertEqual(len(list((proj_sw / ".codex" / "agents").glob("gzdc-*.toml"))), 2)
             hooks_txt = (proj_sw / ".codex" / "hooks.json").read_text(encoding="utf-8")
             self.assertNotIn("--role tech-lead", hooks_txt)
@@ -2388,6 +2448,691 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 
         solo_rules = (AGY_DIR / "rules" / "AGENTS.md").read_text(encoding="utf-8")
         self.assertNotIn("@Tech-Lead /collect", solo_rules)
+
+    def test_v290_golden_source_readme_renderer_drift_detection_and_hub_local_block(self) -> None:
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+        self.assertTrue(renderer.is_file(), "render-sdlc-readme.py must be packaged into targets")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "voiceai"
+            manifest = {
+                "projectName": "voiceai",
+                "projectCode": "VAI",
+                "currentVersion": "0.2.0",
+                "hubConfigRevision": "oldrev000000",
+                "databases": ["main"],
+                "subprojects": [
+                    {"id": "voiceai-server", "path": "server/", "type": "backend", "status": "active", "has_ui": False, "description": "API"},
+                    {"id": "voiceai-admin", "path": "admin/", "type": "web", "status": "active", "has_ui": True, "description": "Portal"},
+                    {"id": "old-v1", "path": "legacy-v1/", "type": "legacy", "status": "inactive", "has_ui": False, "description": "Frozen"},
+                ],
+                "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                "designPreview": {"mode": "none"},
+                "environments": {
+                    "local": "127.0.0.1",
+                    "dev": {"kind": "docker", "host": "192.168.101.191", "deploy_dir": "/mnt/projects/voiceai"},
+                },
+            }
+            create_sdlc_repo(root, manifest=manifest)
+            (root / "_sdlc" / "README.md").write_text(
+                "# Old\n<!-- [CUSTOM-NOTES START] -->\nKeep custom note\n<!-- [CUSTOM-NOTES END] -->\n",
+                encoding="utf-8",
+            )
+
+            # 1. --check detects drift before rendering; write mode syncs derived fields + renders README + preserves custom notes
+            chk_before = subprocess.run([sys.executable, "-B", str(renderer), "--check", str(root)], capture_output=True, text=True)
+            self.assertEqual(chk_before.returncode, 1)
+
+            gen_run = subprocess.run([sys.executable, "-B", str(renderer), str(root)], capture_output=True, text=True, check=True)
+            self.assertEqual(gen_run.returncode, 0)
+
+            chk_after = subprocess.run([sys.executable, "-B", str(renderer), "--check", str(root)], capture_output=True, text=True)
+            self.assertEqual(chk_after.returncode, 0, msg=chk_after.stderr)
+
+            synced_manifest = json.loads((root / "_sdlc" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(synced_manifest["activeSubprojects"], ["voiceai-server", "voiceai-admin"])
+            self.assertEqual(synced_manifest["frozenPaths"], ["legacy-v1/"])
+            rendered_readme = (root / "_sdlc" / "README.md").read_text(encoding="utf-8")
+            self.assertIn("Keep custom note", rendered_readme)
+            self.assertIn("192.168.101.191", rendered_readme)
+
+            # 2. Write an updated `.role.ops.md` with new environments & configRevision (plus bottom archive section)
+            new_envs = {
+                "dev": {"kind": "k8s", "kube_context": "gzk8s", "namespace": "voiceai", "registry": "192.168.101.24"},
+                "uat": {"kind": "docker", "host": "192.168.103.191", "deploy_dir": "/opt/deploy/voiceai"},
+            }
+            (root / ".role.ops.md").write_text(
+                "# 当前项目协作角色锚点 (`.role.ops.md`)\n\n"
+                "- **角色编码 (`role`)**: `ops`\n"
+                "- **平台配置指纹 (`configRevision`)**: `newrev123456`\n"
+                "- **平台配置更新时间 (`configUpdatedAt`)**: `2026-12-29T04:00:00Z`\n"
+                "- **Git 开发基准分支 (`devBranch`)**: `dev`\n"
+                "- **原型预览配置 (`designPreview`)**: `none`\n"
+                f"- **部署环境配置 (`environments`)**: `{json.dumps(new_envs, ensure_ascii=False)}`\n"
+                "- **Scrum 托管后端 (`scrumBackend`)**: `local`\n\n"
+                "## 配置变更归档\n"
+                "- **`2026-12-29T04:00:00Z` 归档旧版 `oldrev000000`**：`environments={\"dev\": {\"host\": \"192.168.101.191\"}}`\n",
+                encoding="utf-8",
+            )
+
+            # Non-TL roles receive drift blocking alert instructing immediate handoff to @Tech-Lead
+            ops_sess = run_hook(ops_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "ops"])
+            ops_msg = ops_sess["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("平台配置更新阻断告警", ops_msg)
+            self.assertIn("local", ops_msg)
+            self.assertIn("👉 交接：@Tech-Lead", ops_msg)
+
+            # @Tech-Lead receives alignment instructions with newrev123456 & render-sdlc-readme.py
+            (root / ".role.ops.md").unlink()
+            (root / ".role.tech-lead.md").write_text(
+                "# 当前项目协作角色锚点 (`.role.tech-lead.md`)\n\n"
+                "- **角色编码 (`role`)**: `tech-lead`\n"
+                "- **平台配置指纹 (`configRevision`)**: `newrev123456`\n"
+                "- **平台配置更新时间 (`configUpdatedAt`)**: `2026-12-29T04:00:00Z`\n"
+                "- **Git 开发基准分支 (`devBranch`)**: `dev`\n"
+                "- **原型预览配置 (`designPreview`)**: `none`\n"
+                f"- **部署环境配置 (`environments`)**: `{json.dumps(new_envs, ensure_ascii=False)}`\n"
+                "- **Scrum 托管后端 (`scrumBackend`)**: `local`\n",
+                encoding="utf-8",
+            )
+            tl_sess = run_hook(tl_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "tech-lead"])
+            tl_msg = tl_sess["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("平台配置更新待对齐告警", tl_msg)
+            self.assertIn("newrev123456", tl_msg)
+            self.assertIn("render-sdlc-readme.py", tl_msg)
+
+            # 3. In agent-hub workspace (.role.*.md present), deploying `local` OR executing `_sdlc/_archived/` is HARD-DENIED,
+            #    while @Developer running routine pytest / npm build is ALLOWED!
+            for bad_exec_cmd in (
+                "bash _sdlc/deploy/infra/local/start.sh",
+                "docker compose -f _sdlc/deploy/infra/local/docker-compose.yml up -d",
+                "cd _sdlc/deploy/infra/local && docker compose up -d",
+                "bash _sdlc/_archived/20261229/deploy/infra/dev/deploy.sh",
+                "kubectl apply -f _sdlc/_archived/20261229/deploy/infra/prd/deployment.yaml",
+            ):
+                res_exec_deny = run_hook(
+                    ops_agy,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": bad_exec_cmd}}},
+                    ["--host", "antigravity", "--role", "ops"],
+                    env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+                )
+                self.assertEqual(res_exec_deny["decision"], "deny", f"Expected hard-deny on: {bad_exec_cmd}")
+
+            # Ops editing `_sdlc/deploy/infra/local/` in agent-hub mode is also hard-denied
+            res_ops_local_write = run_hook(
+                ops_agy,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(root),
+                    "toolCall": {"name": "edit_file", "args": {"Path": str(root / "_sdlc/deploy/infra/local/docker-compose.yml")}},
+                },
+                ["--host", "antigravity", "--role", "ops", "--mode", "write"],
+            )
+            self.assertEqual(res_ops_local_write["decision"], "deny")
+
+            # Developer running one-off unit tests & builds in agent-hub mode remains 100% allowed
+            res_dev_pytest = run_hook(
+                dev_agy,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": "pytest -q && npm run build"}}},
+                ["--host", "antigravity", "--role", "developer"],
+            )
+            self.assertEqual(res_dev_pytest["decision"], "allow")
+
+
+class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
+    def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
+        m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual(m_claude["version"], "2.10.0")
+
+        for role, dir_infix, _, _, _ in ROLES_META:
+            for host in HOSTS:
+                tdir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
+                self.assertTrue((tdir / "scripts" / "audit-sdlc.py").is_file())
+                self.assertTrue((tdir / "scripts" / "_session_ctx_core.py").is_file())
+                self.assertTrue((tdir / "scripts" / "_guard_paths_core.py").is_file())
+                self.assertTrue((tdir / "scripts" / "_guard_cmd_core.py").is_file())
+
+                for thin in ("session-context.py", "guard-sdlc-paths.py", "guard-dangerous-cmd.py"):
+                    lines = (tdir / "scripts" / thin).read_text(encoding="utf-8").splitlines()
+                    self.assertLessEqual(len(lines), 15, f"{thin} must remain a <15-line thin entrypoint")
+
+                if host == "antigravity":
+                    pjson = json.loads((tdir / "plugin.json").read_text(encoding="utf-8"))
+                    hraw = (tdir / "hooks.json").read_text(encoding="utf-8")
+                elif host == "claude":
+                    pjson = json.loads((tdir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+                    hraw = (tdir / "hooks" / "hooks.json").read_text(encoding="utf-8")
+                elif host == "codex":
+                    pjson = json.loads((tdir / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+                    hraw = (tdir / "hooks.json").read_text(encoding="utf-8")
+                else:
+                    pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
+                    hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
+
+                self.assertEqual(pjson["version"], "2.10.0")
+                self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
+                self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
+                self.assertIn("--mode write", hraw)
+                self.assertIn("guard-dangerous-cmd.py", hraw)
+
+    def test_wire_protocol_real_subprocess_smoke_across_all_4_hosts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "currentVersion": "0.8.6",
+                    "activeSubprojects": ["server"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": ["legacy-app/"],
+                    "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                },
+            )
+            # Antigravity wire protocol
+            s_agy = run_hook_subprocess(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])
+            self.assertIn("0.8.6", s_agy["injectSteps"][0]["systemMessage"]["systemMessage"])
+            p_agy = run_hook_subprocess(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(root / "legacy-app/a.py")}}},
+                ["--host", "antigravity", "--mode", "write"],
+            )
+            self.assertEqual(p_agy["decision"], "force_ask")
+
+            # Claude, Codex, Qwen wire protocols
+            for host, pdir, expected_deny in (
+                ("claude", CLAUDE_DIR, "ask"),
+                ("codex", CODEX_DIR, "deny"),
+                ("qwen", QWEN_DIR, "ask"),
+            ):
+                s_res = run_hook_subprocess(pdir, "session-context.py", {"cwd": str(root)}, ["--host", host])
+                self.assertIn("0.8.6", s_res["hookSpecificOutput"]["additionalContext"])
+                c_res = run_hook_subprocess(
+                    pdir,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": "rm -rf /"}},
+                    ["--host", host],
+                )
+                self.assertEqual(c_res["hookSpecificOutput"]["permissionDecision"], expected_deny)
+
+    def test_codex_installer_agents_only_avoids_double_hook_registration_and_compiles_pyc(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            codex_cfg = proj / ".codex"
+            codex_cfg.mkdir()
+            orig_hooks = {"hooks": {"SessionStart": [{"matcher": "startup", "hooks": [{"type": "command", "command": "echo keep"}]}]}}
+            (codex_cfg / "hooks.json").write_text(json.dumps(orig_hooks), encoding="utf-8")
+
+            subprocess.run(
+                [sys.executable, str(CODEX_DIR / "install.py"), "--project", str(proj), "--agents-only"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), 4)
+            self.assertFalse((codex_cfg / "skills").exists(), "--agents-only must not duplicate skills/")
+            self.assertEqual(
+                json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8")),
+                orig_hooks,
+                "--agents-only must not touch hooks.json",
+            )
+            self.assertTrue(
+                any((CODEX_DIR / "scripts" / "__pycache__").glob("*.pyc")),
+                "install.py must precompile .pyc files in scripts/__pycache__",
+            )
+
+            subprocess.run(
+                [sys.executable, str(CODEX_DIR / "install.py"), "--project", str(proj), "--agents-only", "--uninstall"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), 0)
+            self.assertEqual(json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8")), orig_hooks)
+
+    def test_pure_python_git_head_branch_and_session_start_preinjected_parity_and_uuids(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            parent = Path(td)
+            root = parent / "hub"
+            envs = {"uat": {"kind": "docker", "host": "10.0.0.11"}}
+            rev = _sdlc_utils.compute_hub_config_revision(
+                dev_branch="dev",
+                design_preview="none",
+                environments=envs,
+                scrum_backend="outline",
+                outline_root_folder="项目",
+            )
+            create_sdlc_repo(
+                root,
+                manifest={
+                    "projectName": "hub",
+                    "projectCode": "HUB",
+                    "currentVersion": "0.8.6",
+                    "hubConfigRevision": rev,
+                    "activeSubprojects": ["server"],
+                    "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                    "designPreview": {"mode": "none"},
+                    "environments": envs,
+                },
+            )
+            subprocess.run(["git", "init", "-b", "0.8.6"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=root, check=True, capture_output=True)
+            (root / "a.txt").write_text("1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=root, check=True, capture_output=True)
+
+            # Pure-Python HEAD reader on main repo, linked worktree, and detached HEAD
+            self.assertEqual(_sdlc_utils.read_git_head_branch(str(root)), "0.8.6")
+            wt_dir = parent / ".WorkTree" / "hub" / "HUB-S0.8.6-001"
+            wt_dir.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "worktree", "add", "-b", "task/HUB-S0.8.6-001", str(wt_dir), "0.8.6"], cwd=root, check=True, capture_output=True)
+            self.assertEqual(_sdlc_utils.read_git_head_branch(str(wt_dir)), "task/HUB-S0.8.6-001")
+            subprocess.run(["git", "worktree", "remove", str(wt_dir)], cwd=root, check=True, capture_output=True)
+
+            # Write aligned `.role.developer.md` and Outline `_sdlc/scrum/_ref.md`
+            (root / ".role.developer.md").write_text(
+                "# Role\n\n"
+                "- **角色编码 (`role`)**: `developer`\n"
+                f"- **平台配置指纹 (`configRevision`)**: `{rev}`\n"
+                "- **Git 开发基准分支 (`devBranch`)**: `dev`\n"
+                "- **原型预览配置 (`designPreview`)**: `none`\n"
+                f"- **部署环境配置 (`environments`)**: `{json.dumps(envs)}`\n"
+                "- **Scrum 托管后端 (`scrumBackend`)**: `outline`\n"
+                "- **Outline 根目录 (`outlineRootFolder`)**: `项目`\n",
+                encoding="utf-8",
+            )
+            scrum_dir = root / "_sdlc" / "scrum"
+            scrum_dir.mkdir(parents=True, exist_ok=True)
+            (scrum_dir / "_ref.md").write_text(
+                "# External Scrum Reference: Outline (`_sdlc/scrum/_ref.md`)\n\n"
+                "- **托管模式**: `outline`\n"
+                "- **Outline 实例**: `https://outline.temvo.com`\n\n"
+                "| 标准逻辑节点 | Outline 页面标题 | Document ID | 页面 URL |\n"
+                "| :--- | :--- | :--- | :--- |\n"
+                "| **迭代管理总览** | `迭代管理` | `82870c4a-33a5-4e68-bd89-173b2ad5b37a` | https://outline.temvo.com/doc/root |\n"
+                "| **未排期需求池** | `Backlog` | `d45bf682-863f-4c89-b90f-3ef329973cb5` | https://outline.temvo.com/doc/bl |\n"
+                "| **当前活跃迭代** | `sprint0.8.6` | `606bcdf2-7fa0-4c02-9443-4bb3e7d58348` | https://outline.temvo.com/doc/sp |\n",
+                encoding="utf-8",
+            )
+
+            dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+            res = run_hook(dev_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "developer"])
+            msg = res["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("当前分支：`0.8.6`", msg)
+            self.assertIn(f"平台配置对账：已对齐 (configRevision={rev}) — 免重复读取 `.role.developer.md`", msg)
+            self.assertIn("https://outline.temvo.com", msg)
+            self.assertIn("sprint0.8.6=`606bcdf2-7fa0-4c02-9443-4bb3e7d58348`", msg)
+            self.assertIn("免先读 `_ref.md`", msg)
+
+    def test_audit_sdlc_deterministic_gate_modes_and_edge_cases(self) -> None:
+        renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+        auditor = AGY_DIR / "scripts" / "audit-sdlc.py"
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "demo"
+            manifest = {
+                "projectName": "demo",
+                "projectCode": "DMO",
+                "currentVersion": "0.2.0",
+                "databases": ["main"],
+                "subprojects": [
+                    {"id": "api", "path": "api/", "type": "backend", "status": "active", "has_ui": False, "description": "API"},
+                    {"id": "web", "path": "web/", "type": "web", "status": "active", "has_ui": True, "description": "Web"},
+                    {"id": "legacy", "path": "legacy/", "type": "legacy", "status": "inactive", "has_ui": False, "description": "Frozen"},
+                ],
+                "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                "designPreview": {"mode": "none"},
+                "environments": {"uat": "10.0.0.10", "prd": "10.0.0.20"},
+            }
+            create_sdlc_repo(root, manifest=manifest)
+            subprocess.run([sys.executable, str(renderer), str(root)], check=True, capture_output=True)
+
+            # Modular HTML prototype (`index.html` + `./styles/proto.css` + `./pages/home.js`)
+            web_proto = root / "_sdlc" / "design" / "web"
+            (web_proto / "styles").mkdir(parents=True)
+            (web_proto / "pages").mkdir(parents=True)
+            (web_proto / "styles" / "proto.css").write_text("body { margin: 0; }\n", encoding="utf-8")
+            (web_proto / "pages" / "home.js").write_text("window.HOME_READY = true;\n", encoding="utf-8")
+            (web_proto / "index.html").write_text(
+                "<!doctype html><html><head><link rel=\"stylesheet\" href=\"./styles/proto.css\"></head><body>\n"
+                "<!-- [PROTOTYPE-ONLY START] -->\n"
+                "<aside id=\"sdlc-proto-toolbar\" data-prototype-only=\"true\">【原型演示专用】</aside>\n"
+                "<!-- [PROTOTYPE-ONLY END] -->\n"
+                "<div id=\"app\"></div><script src=\"./pages/home.js\"></script></body></html>\n",
+                encoding="utf-8",
+            )
+
+            # Valid Scrum 9-col table + DB delta + flat prd infra
+            scrum = root / "_sdlc" / "scrum"
+            scrum.mkdir(parents=True)
+            (scrum / "sprint0.2.0.md").write_text(
+                "# Sprint 0.2.0\n\n"
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| DMO-S0.2.0-001 | ✨ 需求 | 首页优化 | web | 首页 | 🔷 正常 | 🚀 待Ops部署 | Wave 1 | 1. 原型: _sdlc/design/web/index.html<br>2. 无DB<br>3. web/index.ts<br>4. 构建通过 |\n",
+                encoding="utf-8",
+            )
+            delta_dir = root / "_sdlc" / "deploy" / "db" / "main" / "delta" / "0.2.0"
+            delta_dir.mkdir(parents=True)
+            (delta_dir / "0.2.0_01_DDL.sql").write_text("CREATE TABLE IF NOT EXISTS items(id INT);\n", encoding="utf-8")
+            full_dir = root / "_sdlc" / "deploy" / "db" / "main" / "full"
+            full_dir.mkdir(parents=True)
+            (full_dir / "full_01_DDL.sql").write_text("CREATE TABLE base(id INT);\n", encoding="utf-8")
+            (root / "_sdlc" / "deploy" / "infra" / "prd").mkdir(parents=True)
+            (root / "_sdlc" / "deploy" / "infra" / "prd" / "deploy.sh").write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+
+            subprocess.run(["git", "init", "-b", "dev"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "0.2.0"], cwd=root, check=True, capture_output=True)
+
+            # 1. Deliverable mode PASS via CLI JSON
+            cli_pass = subprocess.run(
+                [sys.executable, str(auditor), "--mode", "deliverable", "--root", str(root), "--json"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            parsed_pass = json.loads(cli_pass.stdout)
+            self.assertTrue(parsed_pass["ok"], msg=parsed_pass)
+            self.assertEqual(parsed_pass["verdict"], "PASS")
+
+            # 2. Pre-release mode NO-GO while task is still `🚀 待Ops部署`, then GO once `✅ QA通过(uat)`
+            res_nogo = audit_sdlc_mod.run_audit(str(root), "pre-release")
+            self.assertFalse(res_nogo["ok"])
+            self.assertEqual(res_nogo["verdict"], "NO-GO")
+
+            (scrum / "sprint0.2.0.md").write_text(
+                (scrum / "sprint0.2.0.md").read_text(encoding="utf-8").replace("🚀 待Ops部署", "✅ QA通过(uat)"),
+                encoding="utf-8",
+            )
+            res_go = audit_sdlc_mod.run_audit(str(root), "pre-release")
+            self.assertTrue(res_go["ok"], msg=res_go)
+            self.assertEqual(res_go["verdict"], "GO")
+
+            # 3. Negative edge cases: broken prototype link, type="module", blank-line table split, full/ edit, frozen file touch, >15 tasks warning
+            (web_proto / "index.html").write_text(
+                '<script type="module" src="./pages/missing.js"></script>\n',
+                encoding="utf-8",
+            )
+            (root / "legacy").mkdir(exist_ok=True)
+            (root / "legacy" / "touched.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "api").mkdir(exist_ok=True)
+            (root / "api" / "leak.pem").write_text(
+                "-----BEGIN RSA PRIVATE KEY-----\n"
+                + ("MIIEpAIBAAKCAQEA0123456789abcdef0123456789abcdef0123456789abcdef\n" * 3)
+                + "-----END RSA PRIVATE KEY-----\n",
+                encoding="utf-8",
+            )
+            (full_dir / "full_01_DDL.sql").write_text("CREATE TABLE base(id INT);\n-- illegal edit\n", encoding="utf-8")
+            (scrum / "sprint0.2.0.md").write_text(
+                (scrum / "sprint0.2.0.md").read_text(encoding="utf-8")
+                + "\n| DMO-S0.2.0-002 | 🐛 缺陷 | 脱表行 | api | 核心 | 🔷 正常 | ✅ QA通过(uat) | - | 1.a<br>2.b<br>3.c<br>4.d |\n",
+                encoding="utf-8",
+            )
+            res_bad = audit_sdlc_mod.run_audit(str(root), "deliverable")
+            self.assertFalse(res_bad["ok"])
+            joined_b = "\n".join(res_bad["blockers"])
+            self.assertIn('type="module"', joined_b)
+            self.assertIn("断链", joined_b)
+            self.assertIn("legacy/touched.py", joined_b)
+            self.assertIn("full_01_DDL.sql", joined_b)
+            self.assertIn("脱表", joined_b)
+            self.assertIn("PRIVATE KEY", joined_b)
+
+            # 4. Post-archive mode: INCOMPLETE before full/ merge, tag & branch cleanup (even without --archived-version!), ARCHIVE PASS once completed
+            subprocess.run(["git", "checkout", "--", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "clean", "-fd"], cwd=root, check=True, capture_output=True)
+            (delta_dir / "0.2.0_01_DDL.sql").write_text("CREATE TABLE IF NOT EXISTS items(id INT, name TEXT);\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "sprint 0.2.0 ddl change"], cwd=root, check=True, capture_output=True)
+
+            (scrum / "completed").mkdir(parents=True, exist_ok=True)
+            (scrum / "completed" / "sprint0.2.0.md").write_text(
+                "# Sprint 0.2.0\n\n"
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| DMO-S0.2.0-001 | ✨ 需求 | 首页优化 | web | 首页 | 🔷 正常 | 🟢 已上线 | Wave 1 | 1. 原型<br>2. 无DB<br>3. web/index.ts<br>4. 构建通过 |\n",
+                encoding="utf-8",
+            )
+            (scrum / "sprint0.2.0.md").unlink()
+            (scrum / "sprint0.2.1.md").write_text(
+                "# Sprint 0.2.1\n\n"
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n",
+                encoding="utf-8",
+            )
+            (root / "_sdlc" / "deploy" / "db" / "main" / "delta" / "0.2.1").mkdir(parents=True)
+            manifest["currentVersion"] = "0.2.1"
+            (root / "_sdlc" / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            subprocess.run([sys.executable, str(renderer), str(root)], check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "archive 0.2.0 without full merge"], cwd=root, check=True, capture_output=True)
+
+            # Without --archived-version, auto-infers 0.2.0 and blocks on branch!=dev, missing tag, and unmerged full_01_DDL.sql
+            res_arch_inc = audit_sdlc_mod.run_audit(str(root), "post-archive")
+            self.assertFalse(res_arch_inc["ok"])
+            self.assertEqual(res_arch_inc["verdict"], "INCOMPLETE")
+            joined_inc = "\n".join(res_arch_inc["blockers"])
+            self.assertIn("尚未切换并合并回开发基准分支 `dev`", joined_inc)
+            self.assertIn("full_01_DDL.sql", joined_inc)
+            self.assertIn("缺少版本 Git Tag `0.2.0`", joined_inc)
+
+            # Merge 0.2.0_01_DDL.sql into full/full_01_DDL.sql, merge into dev, tag, and delete branch 0.2.0
+            (full_dir / "full_01_DDL.sql").write_text(
+                "CREATE TABLE base(id INT);\nCREATE TABLE IF NOT EXISTS items(id INT, name TEXT);\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "merge 0.2.0 ddl into full"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "dev"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "merge", "--no-ff", "0.2.0", "-m", "merge 0.2.0"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "tag", "-a", "0.2.0", "-m", "Release 0.2.0"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "branch", "-d", "0.2.0"], cwd=root, check=True, capture_output=True)
+
+            res_arch_ok = audit_sdlc_mod.run_audit(str(root), "post-archive")
+            self.assertTrue(res_arch_ok["ok"], msg=res_arch_ok)
+            self.assertEqual(res_arch_ok["verdict"], "ARCHIVE PASS")
+
+            # Soft >15 tasks reminder check
+            many_rows = "\n".join(
+                f"| DMO-S0.2.0-{i:03d} | 🔧 优化 | 任务{i} | api | 核心 | 🔷 正常 | ⚪ 待Dev开发 | - | 1.无UI<br>2.无DB<br>3.api/a.py<br>4.pytest |"
+                for i in range(1, 17)
+            )
+            _, tbl_warns, tbl_cnt = audit_sdlc_mod.validate_scrum_table(
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                + many_rows,
+                label="sprint0.2.0.md",
+                mode="deliverable",
+                is_hub_managed=False,
+                registered_envs={"uat", "prd"},
+            )
+            self.assertEqual(tbl_cnt, 16)
+            self.assertTrue(any("> 15 单" in w for w in tbl_warns))
+
+    def test_v2100_adversarial_edge_cases_safepath_zero_checkout_and_outline_escapes(self) -> None:
+        renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+        auditor = AGY_DIR / "scripts" / "audit-sdlc.py"
+
+        with tempfile.TemporaryDirectory() as td:
+            # 1. PYTHONSAFEPATH=1 hardened subprocess execution on thin entrypoints & CLI scripts
+            safe_env = {**os.environ, "PYTHONSAFEPATH": "1"}
+            for script_rel, stdin_json, extra in (
+                ("session-context.py", {"cwd": td}, ["--host", "antigravity"]),
+                (
+                    "guard-sdlc-paths.py",
+                    {"cwd": td, "toolCall": {"name": "write_file", "args": {"Path": str(Path(td) / "a.txt")}}},
+                    ["--host", "antigravity", "--mode", "write"],
+                ),
+                (
+                    "guard-dangerous-cmd.py",
+                    {"cwd": td, "toolCall": {"name": "run_command", "args": {"CommandLine": "echo ok"}}},
+                    ["--host", "antigravity"],
+                ),
+            ):
+                p = subprocess.run(
+                    [sys.executable, str(AGY_DIR / "scripts" / script_rel), *extra],
+                    input=json.dumps(stdin_json),
+                    text=True,
+                    capture_output=True,
+                    env=safe_env,
+                    check=True,
+                )
+                self.assertTrue(json.loads(p.stdout))
+
+            p_aud = subprocess.run(
+                [sys.executable, str(auditor), "--mode", "deliverable", "--root", td, "--json"],
+                text=True,
+                capture_output=True,
+                env=safe_env,
+            )
+            self.assertEqual(p_aud.returncode, 2)
+            self.assertEqual(json.loads(p_aud.stdout)["verdict"], "SKIPPED")
+
+            # 2. Outline ProseMirror escapes (`\[待PO确认\]`, `\-`, `uat\_01`), empty row, missing table, and secondary table
+            b_esc, w_esc, c_esc = audit_sdlc_mod.validate_scrum_table(
+                "# Sprint 0.8.6\n\n"
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| - | - | - | - | - | - | - | - | - |\n"
+                "| ACH-S0.8.6-001 | ✨ 需求 | T1 | api | m | 🔷 正常 | ⚪ 待Dev开发 | \\- | \\[待PO确认\\] 1.a |\n"
+                "| ACH-S0.8.6-002 | ✨ 需求 | T2 | api | m | 🔷 正常 | 🟡 Dev开发中 | \\- | \\- |\n"
+                "| ACH-S0.8.6-003 | ✨ 需求 | T3 | api | m | 🔷 正常 | 🔵 待QA验收(uat\\_01) | \\- | 1.a<br>2.b<br>3.c<br>4.d |\n"
+                "| | | | | | | | | |\n\n"
+                "## 附录：环境地址\n\n"
+                "| 环境 | 地址 |\n"
+                "| --- | --- |\n"
+                "| uat_01 | https://uat.example.com |\n",
+                label="outline",
+                mode="deliverable",
+                is_hub_managed=True,
+                registered_envs={"uat_01"},
+            )
+            self.assertEqual(c_esc, 3)
+            self.assertEqual(w_esc, [])
+            joined_esc = "\n".join(b_esc)
+            self.assertIn("待确认状态标签", joined_esc)
+            self.assertIn("为空或未锁定", joined_esc)
+            self.assertIn("全空单元格", joined_esc)
+            self.assertNotIn("空行断表", joined_esc)
+
+            b_no_tbl, _, _ = audit_sdlc_mod.validate_scrum_table(
+                "# Empty doc without table\n",
+                label="broken.md",
+                mode="deliverable",
+                is_hub_managed=False,
+                registered_envs=set(),
+            )
+            self.assertTrue(any("未检测到" in x for x in b_no_tbl))
+
+            # 3. Multi-machine zero-checkout sync: local `dev` stale before archive while `origin/dev` merged `full/`
+            bare = Path(td) / "origin.git"
+            subprocess.run(["git", "init", "--bare", "--initial-branch=dev", str(bare)], check=True, capture_output=True)
+            tl = Path(td) / "tl"
+            mf = {
+                "projectName": "p",
+                "projectCode": "P",
+                "currentVersion": "0.1.0",
+                "databases": ["main"],
+                "subprojects": [
+                    {"id": "api", "path": "api/", "type": "backend", "status": "active", "has_ui": False},
+                    {"id": "web", "path": "web/", "type": "web", "status": "active", "has_ui": True},
+                ],
+                "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                "designPreview": {"mode": "none"},
+                "environments": {"uat": "10.0.0.1"},
+            }
+            create_sdlc_repo(tl, manifest=mf)
+            (tl / "_sdlc" / "deploy" / "db" / "main" / "full").mkdir(parents=True)
+            (tl / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql").write_text("CREATE TABLE t1(id INT);\n", encoding="utf-8")
+            (tl / "_sdlc" / "scrum").mkdir(parents=True)
+            (tl / "_sdlc" / "scrum" / "sprint0.1.0.md").write_text(
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+                "| P-S0.1.0-001 | ✨ 需求 | T1 | api | m | 🔷 正常 | 🟢 已上线 | - | 1.a<br>2.b<br>3.c<br>4.d |\n",
+                encoding="utf-8",
+            )
+            subprocess.run([sys.executable, str(renderer), str(tl)], check=True, capture_output=True)
+            subprocess.run(["git", "init", "-b", "dev"], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "tl@t.com"], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "TL"], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "remote", "add", "origin", str(bare)], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init 0.1.0"], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "push", "-u", "origin", "dev"], cwd=tl, check=True, capture_output=True)
+
+            qa = Path(td) / "qa"
+            subprocess.run(["git", "clone", str(bare), str(qa)], check=True, capture_output=True)
+
+            # TL archives 0.1.0 (merging full_01_DDL.sql) on origin/dev and pushes new 0.2.0 sprint branch
+            (tl / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql").write_text(
+                "CREATE TABLE t1(id INT, c INT);\n", encoding="utf-8"
+            )
+            (tl / "_sdlc" / "scrum" / "sprint0.1.0.md").unlink()
+            (tl / "_sdlc" / "scrum" / "sprint0.2.0.md").write_text(
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+                "| P-S0.2.0-001 | ✨ 需求 | T2 | web | m | 🔷 正常 | 🔵 待QA验收(uat) | - | 1.a<br>2.b<br>3.c<br>4.d |\n",
+                encoding="utf-8",
+            )
+            mf["currentVersion"] = "0.2.0"
+            (tl / "_sdlc" / "manifest.json").write_text(json.dumps(mf, indent=2), encoding="utf-8")
+            subprocess.run([sys.executable, str(renderer), str(tl)], check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "archive 0.1.0 on dev"], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "push", "origin", "dev"], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "0.2.0"], cwd=tl, check=True, capture_output=True)
+            (tl / "api").mkdir()
+            (tl / "api" / "v2.py").write_text("v = 2\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "feat 0.2.0"], cwd=tl, check=True, capture_output=True)
+            subprocess.run(["git", "push", "-u", "origin", "0.2.0"], cwd=tl, check=True, capture_output=True)
+
+            # QA performs zero-checkout sync (local `dev` remains at 0.1.0 while `origin/dev` is at 0.2.0 base)
+            subprocess.run(["git", "fetch", "origin", "--prune", "--tags"], cwd=qa, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "0.2.0", "--track", "origin/0.2.0"], cwd=qa, check=True, capture_output=True)
+            res_qa = audit_sdlc_mod.run_audit(str(qa), "deliverable", role="qa")
+            self.assertTrue(res_qa["ok"], msg=res_qa)
+
+            # 4. Prototype local `fetch("./...")` in split `.js` file & `<img src>` broken link check
+            web_design = qa / "_sdlc" / "design" / "web"
+            (web_design / "pages").mkdir(parents=True)
+            (web_design / "index.html").write_text(
+                "<!doctype html><html><body>"
+                "<!-- [PROTOTYPE-ONLY START] --><aside data-prototype-only=\"true\">bar</aside><!-- [PROTOTYPE-ONLY END] -->"
+                "<img src=\"./assets/missing.png\"><script src=\"./pages/p.js\"></script></body></html>\n",
+                encoding="utf-8",
+            )
+            (web_design / "pages" / "p.js").write_text('fetch("./partial.html").then(r => r.text());\n', encoding="utf-8")
+            res_proto_bad = audit_sdlc_mod.run_audit(str(qa), "deliverable")
+            self.assertFalse(res_proto_bad["ok"])
+            joined_pb = "\n".join(res_proto_bad["blockers"])
+            self.assertIn('fetch("./partial.html")', joined_pb)
+            self.assertIn("./assets/missing.png", joined_pb)
+
+            # 5. `_ref.md` active sprint row not overwritten by subsequent archived sprint row
+            ref_file = Path(td) / "test_ref.md"
+            ref_file.write_text(
+                "- **托管模式**: `outline`\n"
+                "- **Outline 实例**: `https://outline.temvo.com`\n"
+                "| 标准逻辑节点 | Outline 页面标题 | Document ID | URL |\n"
+                "| :--- | :--- | :--- | :--- |\n"
+                "| **当前活跃迭代** | `sprint0.8.6` | `606bcdf2-7fa0-4c02-9443-4bb3e7d58348` | https://o/1 |\n"
+                "| **上期历史归档** | `sprint0.8.5` | `11111111-2222-3333-4444-555555555555` | https://o/0 |\n",
+                encoding="utf-8",
+            )
+            parsed_ref = _sdlc_utils.parse_scrum_outline_ref(str(ref_file))
+            self.assertEqual(parsed_ref["active_sprint_title"], "sprint0.8.6")
 
 
 if __name__ == "__main__":

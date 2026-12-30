@@ -5,6 +5,23 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.0] - 2026-12-30
+
+### Added
+- **新增零依赖秒级确定性合规与发版门禁 `scripts/audit-sdlc.py`（全 20 目标同步）**：
+  - 支持 `--mode deliverable | pre-release | post-archive` 及 `--scrum-text-file`，在 `<100ms` 内一次性完成 `manifest.json <-> README.md` 渲染一致性、`.role.*.md` `configRevision` 漂移、`agent-hub` `local` 剔除、残留 `.WorkTree`/临时锁、`frozenPaths` 与 `db/**/full/` 基线零篡改（兼容零切分支 `origin/<devBranch>` 祖先判定）、`delta/{x.y.z}/` SQL 命名与 `full/` 归档合流、Scrum 表格结构（兼容 Outline ProseMirror 转义）、HTML 原型 `file://` 离线兼容性（禁 `<script type="module">` 与本地 `fetch()`、校验相对静态资源断链）及高危私钥/Token 扫描，日常提测与发版前后免默认冷启动只读审计子智能体。
+- **新增唯一机器事实源渲染器 `scripts/render-sdlc-readme.py` 与 `.role.*.md` `configRevision` 平台配置漂移对账**：
+  - 以 `_sdlc/manifest.json` 为仓库唯一 Golden Source 自动渲染 `_sdlc/README.md`（支持 `--check` 校验，移除废弃 `sdlc_readme.md.tpl`）；在 `agent-hub` 托管工作区支持 Day-2 环境切换对账与历史部署脚本归档（`_sdlc/_archived/<YYYYMMDD>/deploy/infra/` 全局自动豁免），并在托管模式下硬拦截本机 `local` 环境部署。
+- **Codex 安装器 `install.py` 新增 `--agents-only` 与 `.pyc` 字节码预热**：
+  - 消除 `codex plugin add` 用户挂载自定义 `.toml` Subagents 时重复注册 `hooks.json` 与 `skills/` 导致的双倍 Hook 执行问题。
+
+### Changed
+- **全链路提速去重与流程减负（保留完整 4 段式实施详情与 HTML 原型先行铁律）**：
+  - **Hook 极速化与移除高频读工具进程级 Hook**：移除四端 `Read|Glob|Grep` 的 `PreToolUse` 进程级 Hook（省去 60%~70% 只读工具调用进程开销）；移除 `python3 -B`，将 `session-context.py`、`guard-sdlc-paths.py`、`guard-dangerous-cmd.py` 拆为 12 行 `PYTHONSAFEPATH` 安全薄入口 + `.pyc` 缓存核心模块并懒加载重型标准库；`SessionStart` 用纯 Python 直读 `.git/HEAD` 并直接注入 `configRevision` 对账结论与 `_ref.md` Outline Document UUID，消除开局空转读文件。
+  - **HTML 原型支持 `file://` 兼容模块化拆分与整目录镜像同步**：支持拆分为轻量 `index.html` + `styles/*.css` + `scripts/*.js` + `pages/<module>.js` 经典脚本或多页共享外壳，同步 `designPreview.targetDir` 时整目录完整镜像覆盖；小改动仍先行更新原型防遗漏并免等确认直通。
+  - **分波并发阈值、QA 免重跑同 commit 本地单测与 Outline 短前缀改状态**：仅当同一波次实际并发零重叠任务 `>= 2` 时才建 `../.WorkTree` 并发唤起 `gzdc-task-coder`（单单波次在 `{x.y.z}` 热上下文直通）；跨机用 `git show origin/<devBranch>:_sdlc/manifest.json` 零切分支读版本号；`@QA` 同 commit 免重复跑本地全量编译与开发单测；Outline 流转状态/波次仅 `patch` 前 8 列且禁传 `includeContent: true`，单 Sprint 超 15 单时温和提醒 PO 可适时封版归档。
+  - **Dev / Ops 职责解耦对齐**：`@Developer` 聚焦业务代码、单测与 `01_DDL`/`02_Seed`（技能收敛为 `scrum+db`）；`@Ops` 全权维护扁平化 `_sdlc/deploy/infra/**`、分环境 `02_Seed_{env}.sql` 与 `03_Data*.sql`（技能扩充为 `ops+infra+db`）。
+
 ## [2.8.1] - 2026-12-27
 
 ### Added
