@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.8.1"
+PLUGIN_VERSION = "2.10.0"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -125,45 +125,48 @@ ROLE_CONFIGS: dict[str, dict] = {
         "manifest_infix": "developer-",
         "display_suffix": " (Developer)",
         "role_title": "@Developer 实现与自测版 · developer",
-        "short_desc": "SDLC Developer role plugin: zero-overlap Wave parallel .WorkTree coding, unit tests, DB/Infra deltas & self-audit",
+        "short_desc": "SDLC Developer role plugin: zero-overlap Wave parallel .WorkTree coding, unit tests, 01_DDL/02_Seed deltas & self-audit",
         "description_tpl": (
-            "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: pulls locked Sprint {{x.y.z}} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, "
-            "computes strict zero-overlap Waves into the '依赖/波次' column and dispatches parallel gzdc-task-coder subagents across isolated sibling ../.WorkTree worktrees ('🟡 Dev开发中': business code, targeted unit tests, and _sdlc/deploy/ delta SQL/Infra), "
-            "serially merges back into local {{x.y.z}} and removes worktrees, runs a unified full test/build gate + deliverable auditor, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering prototypes, manifest/README baselines, or production full/ assets."
+            "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.developer.md configRevision parity against Golden Source _sdlc/manifest.json first, "
+            "pulls locked Sprint {{x.y.z}} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, computes strict zero-overlap Waves into the '依赖/波次' column and dispatches parallel gzdc-task-coder subagents "
+            "across isolated sibling ../.WorkTree worktrees ('🟡 Dev开发中': business code, targeted unit tests, and code-coupled 01_DDL.sql / universal 02_Seed.sql), serially merges back into local {{x.y.z}} and removes worktrees, "
+            "runs a unified full test/build gate + deliverable auditor, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering deploy/infra/, 03_Data migrations, prototypes, manifest/README baselines, or production full/ assets."
         ),
         "skills": (
             "gzdc-sdlc-scrum",
             "gzdc-sdlc-db",
-            "gzdc-sdlc-infra",
         ),
         "agents": ("gzdc-deliverable-auditor", "gzdc-task-coder"),
         "suggested_prompts": [
-            "切到当前版本分支 git pull 拉取最新契约，在项目同级 ../.WorkTree 按 Task 独立完成业务代码、增量脚本与单测，合并回版本分支并删除 worktree，置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
-            "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的 03_Data 存量迁移/部署脚本问题），在 ../.WorkTree 修复并补单测，合并清理 worktree 后将任务（严重缺陷连同原 ❌ QA未通过({env}) 任务）置为 🚀 待Ops部署并 git push 转交 @Ops",
+            "切到当前版本分支 git pull 拉取最新契约，在项目同级 ../.WorkTree 按 Task 独立完成业务代码、01_DDL/02_Seed 增量脚本与单测，合并回版本分支并删除 worktree，置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
+            "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的业务代码/01_DDL 缺陷），在 ../.WorkTree 修复并补单测，合并清理 worktree 后将任务置为 🚀 待Ops部署并 git push 转交 @Ops",
             "提测 git push 前，请调用 gzdc-deliverable-auditor 自检本次改动与 _sdlc 契约是否完全对齐",
         ],
-        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单测与部署脚本开发者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在多个项目同级 `../.WorkTree` 中并行隔离开发（优先处理 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`，含 `01_DDL/02_Seed/03_Data` 增量 SQL、部署脚本及缺陷修复），串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。",
+        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在项目同级 `../.WorkTree` 中并行隔离开发，串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。",
     },
     "ops": {
         "dir_infix": "Ops-",
         "manifest_infix": "ops-",
         "display_suffix": " (Ops)",
-        "role_title": "@Ops 部署与存量核查版 · ops",
-        "short_desc": "SDLC Ops role plugin: live DB data-impact check & read-only Dev/UAT/Prd deployment",
+        "role_title": "@Ops 编排迁移与部署版 · ops",
+        "short_desc": "SDLC Ops role plugin: flat infra script authoring/archiving, DB full/03_Data migrations & remote Dev/UAT/Prd deployment",
         "description_tpl": (
-            "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {{x.y.z}}, "
-            "verifies delta/{{x.y.z}}/ DB changes against target DB live data before deploying, auto-deploys local/dev/test/uat without confirmation "
-            "(marking tasks '🔧 待Dev修复' and bouncing back to @Developer on 03_Data gaps or script errors, with a 2-attempt '⚠️ 待PO裁决' circuit breaker to PO), sets '⏳ 待PO批准上线' while awaiting explicit PO confirmation for prd "
-            "(setting '⚠️ 待PO裁决' and aborting to PO on any prd migration gap or error), marks deployed tasks '🔵 待QA验收({{env}})' and hands off to @QA — strictly read-only on business code, prototypes & deploy scripts."
+            "Role-isolated @Ops (Infra Script Author + DB Data Migrator + Multi-Env Deployer) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.ops.md configRevision parity against Golden Source _sdlc/manifest.json first (bouncing to @Tech-Lead on drift) "
+            "and strictly blocks local deployment in agent-hub workspaces; authors and maintains flat _sdlc/deploy/infra/ scripts (archiving retired env scripts into _sdlc/_archived/<YYYYMMDD>/deploy/infra/ and detecting per-sprint infra resource diffs via git diff), "
+            "auto-runs full/ + delta/ on empty non-prod DBs and authors per-env 02_Seed_{{env}}.sql / 03_Data*.sql migrations directly on dev/test/uat/cs (bouncing '🔧 待Dev修复' to @Developer only on app code or 01_DDL defects), "
+            "gates all prd DB/Infra actions on '⏳ 待PO批准上线' PO confirmation, reports reachable deployed IP/address, marks '🔵 待QA验收({{env}})' and hands off to @QA — strictly read-only on business source code, prototypes, manifest.json & 01_DDL."
         ),
-        "skills": ("gzdc-sdlc-ops",),
+        "skills": (
+            "gzdc-sdlc-ops",
+            "gzdc-sdlc-infra",
+            "gzdc-sdlc-db",
+        ),
         "agents": ("gzdc-release-gatekeeper",),
         "suggested_prompts": [
-            "切到当前版本分支 git pull 拉取最新提测代码，检查 DB 改动对 Dev 存量数据的影响（需补 03_Data 则置 🔧 待Dev修复 通知 @Developer）并执行 Dev 自动部署，完成后置为 🔵 待QA验收(dev) 通知 @QA 验收",
-            "检查 UAT 数据库存量数据影响并按需自动部署 UAT 环境，完成后置为 🔵 待QA验收(uat) 通知 @QA 执行回归与 Smoke Test",
-            "调用 gzdc-release-gatekeeper (pre-release) 检查 Prd 生产数据库存量数据与增量脚本兼容性，先置为 ⏳ 待PO批准上线 汇报影响面，获人类 PO 显式确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test",
+            "切到当前版本分支 git pull 拉取提测代码，检查目标非生产环境（如 Dev/UAT）：新空库自动执行 full/ + delta/ 初始化，存量库按需编写 03_Data 数据迁移脚本并维护 deploy/infra/<env>/ 部署（换环境时将旧脚本归档至 _sdlc/_archived/），完成后汇报可达地址、置为 🔵 待QA验收({env}) 转交 @QA",
+            "调用 gzdc-release-gatekeeper (pre-release) 只读核查 Prd 生产库数据与 infra/prd/ 变更清单并准备 03_Data_prd（如有），先置为 ⏳ 待PO批准上线 汇报完整方案，获人类 PO 当轮确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test",
         ],
-        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（多环境部署执行员 + 数据库存量影响核查员）** 角色的 **{host_display}** 专用插件：负责核查 DB 改动对目标环境 `{{env}}` 存量数据的影响并只读执行 `local / dev / test / uat`（免确认自动部署，异常置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）与 `prd`（必经 `⏳ 待PO批准上线` PO 确认，异常即刻置 `⚠️ 待PO裁决` 中断通知 PO）部署，完成后置为 `🔵 待QA验收({{env}})` 交接 `@QA`，**Hook 全局锁定仓库业务代码、原型与 `deploy/` 脚本 100% 只读**。",
+        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（基础设施编排、存量数据迁移与远端多环境部署负责人）** 角色的 **{host_display}** 专用插件：负责编写维护扁平化 `_sdlc/deploy/infra/` 部署脚本（旧环境淘汰脚本统一归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）与分环境 `02_Seed_{{env}}.sql`、`03_Data*.sql` 数据迁移脚本，执行 `dev / test / uat / cs` 免确认自动部署（新空库自动跑 `full/` + `delta/`，`agent-hub` 模式硬拦截 `local` 本机部署）与 `prd` 审批部署（必经 `⏳ 待PO批准上线` PO 确认），完成后汇报实际可达地址并置为 `🔵 待QA验收({{env}})` 交接 `@QA`，**Hook 全局锁定业务代码、原型、`manifest.json`、`db/**/full/` 与 `01_DDL` 只读**。",
     },
     "qa": {
         "dir_infix": "QA-",
@@ -326,8 +329,8 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 │   └── logo.svg                        # 插件图标
 ├── rules/
 │   └── AGENTS.md                       # 常驻全局规则：按需激活边界 + 角色章程 + 8 条研发铁律
-├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 读写/命令门禁，--role {role}）
-├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
+├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 写/命令门禁，--role {role}）
+├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 与秒级 audit-sdlc.py 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / 命令
 └── agents/                             # {agent_count} 个 Antigravity Markdown 专职子智能体"""
 
@@ -694,7 +697,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                     "SessionStart": [
                         {
                             "type": "command",
-                            "command": f"python3 -B ./scripts/session-context.py --host antigravity --role {role}",
+                            "command": f"python3 ./scripts/session-context.py --host antigravity --role {role}",
                             "timeout": 5,
                         }
                     ]
@@ -706,21 +709,11 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f"python3 -B ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode write",
+                                    "command": f"python3 ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode write",
                                     "timeout": 5,
                                 }
                             ],
-                        },
-                        {
-                            "matcher": "read_file|view_file|view_file_outline|view_code_item|grep_search|find_by_name|list_dir",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f"python3 -B ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode read",
-                                    "timeout": 5,
-                                }
-                            ],
-                        },
+                        }
                     ]
                 },
                 "guard-dangerous-cmd": {
@@ -730,7 +723,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f"python3 -B ./scripts/guard-dangerous-cmd.py --host antigravity --role {role}",
+                                    "command": f"python3 ./scripts/guard-dangerous-cmd.py --host antigravity --role {role}",
                                     "timeout": 5,
                                 }
                             ],
@@ -763,7 +756,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/session-context.py" --host claude --role {role}',
+                                    "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/session-context.py" --host claude --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -771,21 +764,11 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                     ],
                     "PreToolUse": [
                         {
-                            "matcher": "Edit|MultiEdit|Write",
+                            "matcher": "Edit|MultiEdit|Write|NotebookEdit",
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode write',
-                                    "timeout": 5,
-                                }
-                            ],
-                        },
-                        {
-                            "matcher": "Read|Glob|Grep",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode read',
+                                    "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode write',
                                     "timeout": 5,
                                 }
                             ],
@@ -795,7 +778,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host claude --role {role}',
+                                    "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host claude --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -861,7 +844,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/session-context.py" --host codex --role {role}',
+                                    "command": f'python3 "${{PLUGIN_ROOT}}/scripts/session-context.py" --host codex --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -873,17 +856,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
-                                    "timeout": 5,
-                                }
-                            ],
-                        },
-                        {
-                            "matcher": "Read|Glob|Grep",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode read',
+                                    "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
                                     "timeout": 5,
                                 }
                             ],
@@ -893,7 +866,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host codex --role {role}',
+                                    "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host codex --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -920,7 +893,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                                 {
                                     "type": "command",
                                     "name": "sdlc-session-context",
-                                    "command": f'python3 -B "${{extensionPath}}/scripts/session-context.py" --host qwen --role {role}',
+                                    "command": f'python3 "${{extensionPath}}/scripts/session-context.py" --host qwen --role {role}',
                                     "timeout": 5000,
                                 }
                             ],
@@ -933,18 +906,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                                 {
                                     "type": "command",
                                     "name": "guard-sdlc-paths-write",
-                                    "command": f'python3 -B "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode write',
-                                    "timeout": 5000,
-                                }
-                            ],
-                        },
-                        {
-                            "matcher": "read_file|glob|grep_search|list_directory|Read|Glob|Grep",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "name": "guard-sdlc-paths-read",
-                                    "command": f'python3 -B "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode read',
+                                    "command": f'python3 "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode write',
                                     "timeout": 5000,
                                 }
                             ],
@@ -955,7 +917,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                                 {
                                     "type": "command",
                                     "name": "guard-dangerous-cmd",
-                                    "command": f'python3 -B "${{extensionPath}}/scripts/guard-dangerous-cmd.py" --host qwen --role {role}',
+                                    "command": f'python3 "${{extensionPath}}/scripts/guard-dangerous-cmd.py" --host qwen --role {role}',
                                     "timeout": 5000,
                                 }
                             ],
@@ -980,6 +942,7 @@ Installs (via symlinks, falling back to copy on Windows) into ~/.codex or <proje
 from __future__ import annotations
 
 import argparse
+import compileall
 import json
 import os
 from pathlib import Path
@@ -1096,12 +1059,7 @@ def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
     return hooks_file
 
 
-def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
-    skills_root = codex_dir / "skills"
-    if skills_root.is_dir():
-        for entry in sorted(skills_root.iterdir()):
-            if entry.name.lower().startswith("gzdc-sdlc"):
-                remove_path(entry)
+def clean_all_sdlc_agents(codex_dir: Path) -> None:
     agents_root = codex_dir / "agents"
     if agents_root.is_dir():
         for entry in sorted(agents_root.iterdir()):
@@ -1109,11 +1067,25 @@ def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
                 remove_path(entry)
 
 
+def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
+    skills_root = codex_dir / "skills"
+    if skills_root.is_dir():
+        for entry in sorted(skills_root.iterdir()):
+            if entry.name.lower().startswith("gzdc-sdlc"):
+                remove_path(entry)
+    clean_all_sdlc_agents(codex_dir)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Install or uninstall {dir_name} into Codex.")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--global", dest="is_global", action="store_true", help="Install into ~/.codex (default)")
     scope.add_argument("--project", type=Path, help="Install into <project>/.codex")
+    parser.add_argument(
+        "--agents-only",
+        action="store_true",
+        help="Install only agents/*.toml without duplicating skills or hooks (use after `codex plugin add`)",
+    )
     parser.add_argument("--uninstall", action="store_true", help="Remove {dir_name} skills, agents, and hooks")
     args = parser.parse_args()
 
@@ -1123,9 +1095,21 @@ def main() -> None:
     agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml"))
 
     if args.uninstall:
+        if args.agents_only:
+            clean_all_sdlc_agents(codex_dir)
+            print(f"[{manifest_name}] Uninstalled agents from {{codex_dir / 'agents'}}.")
+            return
         clean_all_sdlc_skills_and_agents(codex_dir)
         hooks_file = merge_hooks(codex_dir, uninstall=True)
         print(f"[{manifest_name}] Uninstalled skills, agents, and hooks from {{codex_dir}} ({{hooks_file}}).")
+        return
+
+    if args.agents_only:
+        clean_all_sdlc_agents(codex_dir)
+        for afile in agent_files:
+            link_or_copy(afile, codex_dir / "agents" / afile.name)
+        compileall.compile_dir(str(SCRIPTS_DIR), quiet=1)
+        print(f"[{manifest_name}] Installed {{len(agent_files)}} agents into {{codex_dir / 'agents'}} (--agents-only).")
         return
 
     clean_all_sdlc_skills_and_agents(codex_dir)
@@ -1134,6 +1118,7 @@ def main() -> None:
     for afile in agent_files:
         link_or_copy(afile, codex_dir / "agents" / afile.name)
     hooks_file = merge_hooks(codex_dir, uninstall=False)
+    compileall.compile_dir(str(SCRIPTS_DIR), quiet=1)
 
     print(f"[{manifest_name}] Installed into {{codex_dir}}:")
     print(f"  - {{len(skill_dirs)}} skills  -> {{codex_dir / 'skills'}}")
@@ -1294,7 +1279,7 @@ codex plugin marketplace upgrade                        # 拉取插件最新版�
 codex plugin remove {manifest_name}@jw-ai-plugins       # 卸载插件
 ```
 
-- **可选增强（安装独立 `.toml` 自定义 Subagents 至本地 `~/.codex/agents`）**：如需额外挂载 `agents/*.toml`，可在克隆仓库后运行 `python3 {dir_name}/install.py --global`。
+- **可选增强（仅补充安装独立 `.toml` Subagents 至 `~/.codex/agents`，避免与 `codex plugin add` 重复注册 Hooks）**：已通过上方 `codex plugin add` 安装插件时，可在克隆仓库后运行 `python3 {dir_name}/install.py --global --agents-only`（若未使用 `codex plugin add` 而采用纯本地目录手动装配，如 `agent-hub` 托管环境，则运行 `python3 {dir_name}/install.py --global` 一次性同步 skills + agents + hooks 并预编译 `.pyc`）。
 - **受保护操作放行说明**：Codex `PreToolUse` 对受保护 `full/` 基线与角色越界默认执行严格 `deny` 拦截；正式上线获批合流 `full/` 时，可在终端以 `GZDC_SDLC_ALLOW_PROTECTED=1 codex` 启动会话。"""
 
     return f"""## 前置要求
