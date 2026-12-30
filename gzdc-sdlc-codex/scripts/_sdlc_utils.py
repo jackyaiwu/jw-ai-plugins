@@ -81,6 +81,44 @@ OPS_ALLOWED_DB_FULL_DIR_RE = re.compile(
 OPS_ALLOWED_ARCHIVE_RE = re.compile(
     r"^_sdlc/_archived(?:/[A-Za-z0-9._-]+(?:/deploy(?:/.*)?)?)?$"
 )
+OPS_ENV_CONFIG_EXTENSIONS = frozenset(
+    {"env", "yml", "yaml", "json", "toml", "ini", "conf", "properties"}
+)
+OPS_ENV_CONFIG_DIR_NAMES = frozenset(
+    {"config", "configs", "conf", "env", "envs", "environments", "resources"}
+)
+OPS_STANDARD_ENV_TOKENS = frozenset(
+    {
+        "dev",
+        "development",
+        "test",
+        "testing",
+        "sit",
+        "uat",
+        "staging",
+        "stage",
+        "pre",
+        "preprod",
+        "cs",
+        "prd",
+        "prod",
+        "production",
+    }
+)
+OPS_NAMED_ENV_CONFIG_STEMS = frozenset(
+    {"application", "appsettings", "bootstrap", "config", "settings", "app", "secret", "secrets"}
+)
+OPS_FORBIDDEN_MANIFEST_BASENAMES = frozenset(
+    {
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "jsconfig.json",
+        "composer.json",
+        "pyproject.toml",
+        "cargo.toml",
+    }
+)
 DEFAULT_WORKTREE_DIR_RE = re.compile(r"^(.*?/\.worktree)/(.*)$", re.IGNORECASE)
 
 
@@ -475,13 +513,14 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
             or OPS_ALLOWED_ARCHIVE_RE.match(clean)
             or OPS_ALLOWED_DB_DELTA_FILE_RE.match(clean)
             or OPS_ALLOWED_DB_DELTA_DIR_RE.match(clean)
+            or is_ops_allowed_env_config(root, clean)
             or clean in WORKSPACE_CLI_CONFIG_EXACT
             or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
         ):
             return ""
         return (
             f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（基础设施编排、数据迁移与多环境部署负责人），严禁修改业务源码、单元测试、原型、`manifest.json`、既有 `db/**/full/` 基线或 `01_DDL.sql` / 通用 `02_Seed.sql`（目标 `{clean}` 被拦截；"
-            "可写范围仅限 `_sdlc/deploy/infra/` 部署编排脚本、`_sdlc/_archived/<YYYYMMDD>/deploy/` 旧环境归档、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子、`delta/{x.y.z}/` 分环境 `02_Seed_{env}.sql` 与 `03_Data*.sql` 数据迁移脚本、活跃 `sprint{x.y.z}.md` 任务状态列、单次生产部署锁、本机 CLI 配置目录及 `/tmp/`）。"
+            "可写范围仅限 `_sdlc/deploy/infra/` 部署编排脚本、`_sdlc/_archived/<YYYYMMDD>/deploy/` 旧环境归档、活跃子项目下的分环境配置文件（如 `.env.<env>`、`application-<env>.yml`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env` 等）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子、`delta/{x.y.z}/` 分环境 `02_Seed_{env}.sql` 与 `03_Data*.sql` 数据迁移脚本、活跃 `sprint{x.y.z}.md` 任务状态列、单次生产部署锁、本机 CLI 配置目录及 `/tmp/`）。"
             "若发现业务源码或 `01_DDL.sql` 模型自身缺陷，请将任务置为 `🔧 待Dev修复` 并在末尾交接 `@Developer`。"
         )
 
@@ -825,6 +864,107 @@ def is_ops_initial_full_env_seed(root: str, rel_posix: str) -> bool:
             ok_in_base, _ = _run_git(root, ["cat-file", "-e", f"{base_ref}:{clean}"])
             if not ok_in_base:
                 return True
+    return False
+
+
+def _collect_ops_allowed_env_tokens(root: str) -> set[str]:
+    """Return allowed lowercase environment tokens for `@Ops` config file edits."""
+    policy_root = resolve_policy_root(root) if root else ""
+    is_hub_managed = bool(policy_root and detect_hub_role_anchor(policy_root))
+    tokens = set(OPS_STANDARD_ENV_TOKENS)
+    if not is_hub_managed:
+        tokens.add("local")
+    if policy_root:
+        manifest = load_manifest(policy_root)
+        envs = manifest.get("environments")
+        if isinstance(envs, dict):
+            for raw_k in envs.keys():
+                k = str(raw_k or "").strip().lower()
+                if k and (k != "local" or not is_hub_managed):
+                    tokens.add(k)
+    return tokens
+
+
+def is_ops_allowed_env_config_dir(root: str, rel_posix: str) -> bool:
+    """Allow `@Ops` `mkdir -p` on active subproject config directories (never under `_sdlc/`, QA dirs, or frozen paths)."""
+    clean = strip_leading_dot_slash(rel_posix)
+    if not clean or clean == "." or clean == "_sdlc" or clean.startswith("_sdlc/") or clean.startswith(".git/"):
+        return False
+    if QA_ALLOWED_QA_PATH_RE.match(clean):
+        return False
+    policy_root = resolve_policy_root(root) if root else ""
+    if policy_root:
+        manifest = load_manifest(policy_root)
+        if any(matches_sdlc_pattern(clean, pat) for pat in get_frozen_patterns(manifest)):
+            return False
+    parts = [p for p in clean.split("/") if p]
+    return bool(parts) and parts[-1].lower() in OPS_ENV_CONFIG_DIR_NAMES
+
+
+def is_ops_allowed_env_config(root: str, rel_posix: str) -> bool:
+    """Allow `@Ops` to create/edit environment-specific declarative config files in active subprojects
+    (e.g. `.env.uat`, `hub-server/config/secrets_uat.env`, `application-uat.yml`, `config.uat.yaml`,
+    `appsettings.Uat.json`, `config/uat.yaml`), while blocking `local` in `agent-hub` mode, frozen subprojects,
+    QA directories, `_sdlc/`, and executable source code.
+    """
+    clean = strip_leading_dot_slash(rel_posix)
+    if not clean or clean == "." or clean == "_sdlc" or clean.startswith("_sdlc/") or clean.startswith(".git/"):
+        return False
+    if QA_ALLOWED_QA_PATH_RE.match(clean):
+        return False
+
+    policy_root = resolve_policy_root(root) if root else ""
+    if policy_root:
+        manifest = load_manifest(policy_root)
+        if any(matches_sdlc_pattern(clean, pat) for pat in get_frozen_patterns(manifest)):
+            return False
+
+    parts = [p for p in clean.split("/") if p]
+    if not parts:
+        return False
+    bname = parts[-1]
+    bname_low = bname.lower()
+    if bname_low in OPS_FORBIDDEN_MANIFEST_BASENAMES:
+        return False
+
+    allowed_envs = _collect_ops_allowed_env_tokens(root)
+
+    # Pattern 1: Dotenv variants (`.env.<env>`, `.env.<env>.local`, `.env.<env>.example`)
+    if bname_low.startswith(".env."):
+        rem = bname_low[len(".env.") :]
+        for trail in (".example", ".sample", ".template", ".local"):
+            if rem.endswith(trail) and len(rem) > len(trail):
+                rem = rem[: -len(trail)]
+                break
+        return rem in allowed_envs
+
+    # Strip optional trailing `.example` / `.sample` / `.template` before checking config extension
+    work_name = bname_low
+    for trail in (".example", ".sample", ".template"):
+        if work_name.endswith(trail) and len(work_name) > len(trail):
+            work_name = work_name[: -len(trail)]
+            break
+
+    if "." not in work_name:
+        return False
+    stem, ext = work_name.rsplit(".", 1)
+    if not stem or ext not in OPS_ENV_CONFIG_EXTENSIONS:
+        return False
+
+    # Pattern 2: `<env>.env` anywhere, or `<env>.<ext>` directly under a config/env directory
+    if stem in allowed_envs:
+        if ext == "env":
+            return True
+        if len(parts) >= 2 and parts[-2].lower() in OPS_ENV_CONFIG_DIR_NAMES:
+            return True
+
+    # Pattern 3: `<prefix>[._-]<env>.<ext>` (e.g. `application-uat.yml`, `config.uat.yaml`, `appsettings.Uat.json`, `secrets_uat.env`)
+    m = re.match(r"^([a-z0-9]+)[._-]([a-z0-9_-]+)$", stem)
+    if m:
+        prefix, env_part = m.group(1), m.group(2)
+        if prefix in OPS_NAMED_ENV_CONFIG_STEMS and env_part in allowed_envs:
+            return True
+
     return False
 
 

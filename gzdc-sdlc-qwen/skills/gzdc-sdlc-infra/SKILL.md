@@ -46,8 +46,9 @@ _sdlc/
 
 ## 3. 核心机制：角色归属、全量/增量自动识别与域名解耦
 
-1. **角色职责边界（`@Ops` 全权编写维护与执行，`@Developer` 不碰 `infra/`）**：
-   - 多角色协作下，`_sdlc/deploy/infra/**`（含 `dockerfiles/` 与各 `<env>/`）及旧环境脚本归档 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/**` 统一由拥有目标环境访问权限的 **`@Ops`** 编写维护并在 `{x.y.z}` 分支提交推送（Hook 硬门禁禁止 `@Developer` 与 `@QA` 修改 `infra/`）。
+1. **角色职责边界（`@Ops` 全权编写维护 `infra/` 与分环境配置文件，`@Developer` 不碰 `infra/`）**：
+   - 多角色协作下，`_sdlc/deploy/infra/**`（含 `dockerfiles/` 与各 `<env>/`）及旧环境脚本归档 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/**` 统一由拥有目标环境访问权限的 **`@Ops`** 编写维护并在 `{x.y.z}` 分支提交推送（Hook 硬门禁禁止 `@Developer` 与 `@QA` 修改 `infra/`；活跃子项目内的分环境配置文件如 `.env.<env>`、`application-<env>.yml`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env` 允许 `@Ops` 直接维护，免与 `@Developer` 来回打回）。
+   - **配置入库中立与缺凭证零盲试**：插件对项目各环境配置/密码（含非生产与 `prd`）是否入库 Git 保持 100% 中立；若项目采用外置未入库配置且目标环境缺失或 SSH/Registry 鉴权失败，`@Ops` 严禁交互输密码、猜口令或编造假密钥，0 重试即刻置 `⚠️ 待PO裁决` 直报人类 PO。
    - **换环境归档纪律**：当项目迁入新环境、下线旧环境或切换部署形态（如从 Docker Compose 迁往 K8s）时，`@Ops` 先执行 `mkdir -p _sdlc/_archived/<YYYYMMDD>/deploy/infra && git mv _sdlc/deploy/infra/<old_env> _sdlc/_archived/<YYYYMMDD>/deploy/infra/<old_env>` 归档旧脚本，再直连新环境探测并编写新编排脚本，确保活跃 `infra/<env>/` 零新旧混放。
 2. **扁平化目录下的「首次全套初始化 vs 日常迭代精准增量」机制**：
    - 将环境资源按职责拆分为独立幂等文件（如 K8s 拆为 `namespace.yaml`、`configmap.yaml`、`service.yaml`、`ingress.yaml`、`deployment.yaml` + `deploy.sh`）：

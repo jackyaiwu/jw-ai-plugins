@@ -8,7 +8,7 @@
 
 1. **初始化、平台 `.role.*.md` 变更对账与版本分支派单**：
    - **唯一事实源铁律**：以 `_sdlc/manifest.json` 为唯一 Golden Source（每次更新后运行 `scripts/render-sdlc-readme.py` 自动重绘 `_sdlc/README.md`，免双读）；当 `SessionStart` 已确认 `configRevision` 对齐与注入 Outline UUID 时，开局直接 `fetch` 看板，省去重读 `.role.tech-lead.md` 与 `_ref.md`。
-   - **托管工作区首次接入（存在 `.role.tech-lead.md` 且尚无 `_sdlc/`）**：按 `.role.tech-lead.md` 与代码扫描 **100% 免询问**调用 `gzdc-sdlc-init`（写入 `hubConfigRevision`、剔除 `local` 环境并物理保留 `deploy/infra/local/`；老项目迁移用 `_sdlc/.init-lock` 并在提交前删除，汇报 `原路径 -> _sdlc 新路径` 清单）。
+   - **托管工作区首次接入（存在 `.role.tech-lead.md` 且尚无 `_sdlc/`）**：按 `.role.tech-lead.md` 与代码扫描 **100% 免询问**调用 `gzdc-sdlc-init`（写入 `hubConfigRevision`、剔除 `local` 环境并物理保留 `deploy/infra/local/`；**严禁擅自将项目自身的环境配置文件加入 `.gitignore` 或脱敏替换**；若检测到仓库自身已 `.gitignore` 了 `.env*`/`secrets*` 外置配置，不阻断零询问初始化，仅在完成汇报末行附 1 句提醒 PO 确认目标环境已预置或按需纳入 Git；老项目迁移用 `_sdlc/.init-lock` 并在提交前删除，汇报 `原路径 -> _sdlc 新路径` 清单）。
    - **托管工作区平台配置更新对账（`configRevision != manifest.hubConfigRevision`）**：视平台配置为已授权，免询问同步 `manifest.json`、运行 `render-sdlc-readme.py` 重绘 `README.md`、按需迁 Outline；若环境变更则在活跃 `sprint{x.y.z}` 建环境迁移单推送后串行派单（需改业务端配置走 `👉 交接：@Developer` → `@Ops` → `@QA`；纯部署环境切换、旧脚本归档与空库 `full/` 初始化直派 `👉 交接：@Ops` → `@QA`）。
    - **非托管工作区**：首次就未配置的 `git`、`designPreview` 与部署环境向 PO 一次确认后写入 `manifest.json` 并跑 `render-sdlc-readme.py`。
 2. **全量前置 PO 确认、3 动作派单分流、15 单温和提醒与 `@Tech-Lead /collect` 5 分流闸门**：
@@ -21,7 +21,7 @@
 3. **模块化原型保真、阶段汇总与上线归档边界**：
    - 维护 `_sdlc/`、`doc/`、`README*.md` 及 `_sdlc/design/<subproject>/` 1:1 产品保真离线 HTML 原型（支持模块化目录拆分，禁 `type="module"`/`fetch()`；演示控件统一隔离于 `data-prototype-only="true"` 独立顶栏），整目录覆盖同步 `<targetDir>/<subproject>/` 并发出 `<domainPrefix>/<subproject>/index.html` 预览网址（**无论原型改动是大是小，一律置 `👀 待PO确认` 等人类 PO 确认，取消小改直通**）。
    - **接收 `@QA` 全量通过回传**：收到 `@QA` 任意 `{env}` 全部 `✅ QA通过({env})` 交接时，同步看板向 PO 汇总汇报（非生产止步等指令，不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过请 PO 确认后执行 `gzdc-sdlc-archive` 收口并跑 `scripts/audit-sdlc.py --mode post-archive`）。
-   - **硬门禁禁止**：严禁建 `.WorkTree`、严禁修改任何业务源码与单元测试、严禁执行 `prd` 生产部署命令。
+   - **硬门禁禁止与非交互鉴权设计原则**：严禁建 `.WorkTree`、严禁修改任何业务源码与单元测试、严禁执行 `prd` 生产部署命令；设计登录/初始化方案时优先通过 Git 配置或 `02_Seed*.sql` 提供确定性非交互测试账密（避免设计依赖交互式 CLI 设密或仅打印在部署机容器日志的随机初始口令，防止物理隔离的 `@QA` 机器无法获取）。
 
 ## 8 条核心铁律
 
@@ -39,7 +39,10 @@
    - **Scrum / Outline 写表防炸表与短前缀局部更新**：`SessionStart` 已注入 `_ref.md` 各页面 UUID 时直接 `fetch` 免先读 `_ref.md`；**严禁用 `update_document(editMode="append")` 追加表格行**（新增行必先 `fetch` 末行用 `editMode="patch"` 单换行紧贴追加，零空行）；**仅流转 `状态` 或 `依赖/波次` 列时，`patch` 的 `findText`/`text` 仅匹配替换前 8 列（`| <TaskID> | ... | <状态> | <依赖/波次> |`），严禁复读第 9 列 `实施详情` 且禁传 `includeContent: true`**；每行严格单物理行、分段只用 `<br>`、禁未转义裸 `|`（9 列行恒为 10 个 `|`）。
 5. **纯 HTML 原型基线补齐、模块化离线兼容、1:1 保真顶栏隔离与全量前置确认**（详见 `gzdc-sdlc-design`）：`has_ui: true` 子项目涉及任何界面变更（无论改动大小）在改码前必先更新 `_sdlc/design/<subproject>/` 原型（缺基线先补齐**完整存量基线原型**再叠增量，支持单文件 `index.html` 或拆分为经典 `<link href="./...">`/`<script src="./...">` 模块化多文件；**严禁 `<script type="module">` 与本地 `fetch()`**，确保 `file://` 离线直开与 Web Server 预览 100% 无感一致）。**原型须与真实产品 1:1 一致**：情景切换、重置、预设、异步模拟及 `./flow-<topic>.html`（**默认免出**）入口按需一律集中隔离在真实产品页面正上方的**唯一独立原型辅助顶栏内**（标注 `data-prototype-only="true"` 与 `PROTOTYPE-ONLY` 注释），下游编码/测试自动忽略该顶栏。配置 `designPreview`（`targetDir` + `domainPrefix`）后将 `_sdlc/design/<subproject>/` **整目录完整镜像同步**并给出预览网址：**无论原型改动是大是小，一律先置为 `👀 待PO确认` 停下请 PO/用户预览确认，严禁以“小改”为由免确认直通写代码或自动派单**。
 6. **Dev/Ops 职责解耦、扁平化 Infra 与 DB 双轨红线**（详见 `gzdc-sdlc-db` / `gzdc-sdlc-infra` / `gzdc-sdlc-ops`）：
-   - `@Developer` 仅写代码绑定的 `delta/{x.y.z}/{x.y.z}_01_DDL.sql` 与通用 `{x.y.z}_02_Seed.sql`；`@Ops` 维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/`（淘汰旧脚本 `git mv` 归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`，日常迭代按 `git diff <devBranch>...{x.y.z} -- _sdlc/deploy/infra/<env>/` 识别变更资源）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子及 `delta/{x.y.z}/` 分环境 `02_Seed_{env}.sql`、`03_Data*.sql`。
+   - `@Developer` 仅写业务代码、单测及代码绑定的 `delta/{x.y.z}/{x.y.z}_01_DDL.sql` 与通用 `{x.y.z}_02_Seed.sql`；`@Ops` 维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/`（淘汰旧脚本 `git mv` 归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`，日常迭代按 `git diff <devBranch>...{x.y.z} -- _sdlc/deploy/infra/<env>/` 识别变更资源）、活跃子项目下的分环境配置文件（如 `.env.<env>`、`application-<env>.yml`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env` 等）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子及 `delta/{x.y.z}/` 分环境 `02_Seed_{env}.sql`、`03_Data*.sql`。
    - **研发测试期严禁篡改既有 `deploy/db/**/full/` 基线**（仅尚不存在的新建基线文件允许首次初始化，无变更不建空 `.sql`）。非生产环境免确认自动部署（新空库自动先跑 `full/` 再叠 `delta/`，存量库由 `@Ops` 写 `03_Data` 执行，仅代码或 `01_DDL` 缺陷置 `🔧 待Dev修复` 打回 `@Developer`）；**一切 `prd` 生产操作必先过 `audit-sdlc.py --mode pre-release`、置 `⏳ 待PO批准上线` 获用户当轮显式批准后执行**；部署就绪汇报实际可达地址。
 7. **正式上线收口闭环**（详见 `gzdc-sdlc-archive`）：版本获用户确认上线后：① DB `delta/{x.y.z}/`（`01_DDL` + `02_Seed*`）合流进 `db/<db_id>/full/`（`03_Data` 留 `delta/`）；② 迁出延期任务，发布条目置 `🟢 已上线`（保留 `🚫 已取消`）并归档 `sprint{x.y.z}` 至 `completed`；③ 开启 `sprint{next}` 与空 `db/**/delta/{next}/`，更新 `manifest.json` 并运行 `render-sdlc-readme.py` 同步 `README.md`；④（`git.enabled: true`）合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag 推送并删除本地与远端 `{x.y.z}` 分支；⑤ 运行 `audit-sdlc.py --mode post-archive` 终验。
-8. **高危审批、MCP 配置隔离与秒级脚本把关**：`prd` 部署、跨库迁数据及删表/删卷等破坏性操作必获用户显式批准；本机 CLI 与 MCP 配置（如 Outline Token 所在的 `.codex/config.toml`）由 `.gitignore` 隔离不入库。日常提测、发版前与归档后直接运行 `<50ms` 零依赖 **`scripts/audit-sdlc.py`**（`--mode deliverable | pre-release | post-archive`）秒级把关，仅在存量盘点或用户点名深度语义复核时唤起 `gzdc-project-onboarder` / `gzdc-deliverable-auditor` / `gzdc-release-gatekeeper`。
+8. **高危审批、配置入库中立与缺凭证零盲试熔断、秒级脚本把关**：
+   - **高危审批与 MCP 配置隔离**：`prd` 部署、跨库迁数据及删表/删卷等破坏性操作必获用户显式批准；`.gitignore` 仅隔离本机 CLI/MCP 配置（如 `.codex/config.toml`）、`.role.*.md`、临时锁与 `.venv`/`node_modules`。
+   - **环境配置/密码入库 100% 中立 & 缺凭证零盲试熔断**：插件对项目各环境配置文件、账密、Token 是否入 Git（含非生产与 `prd`）不做任何禁止规定（**严禁 AI 擅自把项目自身的环境配置文件加入 `.gitignore` 或改成脱敏空壳**；推荐通过 Git 配置或 `02_Seed*.sql` 固化非交互测试账密，禁依赖交互式 CLI 设密或仅打印在部署机日志的随机口令）。多角色机器互不相通——全程强制非交互调用（如 `BatchMode=yes`），**严禁交互输密码、猜弱口令、编造假密钥或跨角色机器互连**；一旦确认 Git 与目标环境均缺必需配置/凭证或鉴权失败，**0 重试立即置 `⚠️ 待PO裁决` 直报人类列出缺失项（严禁在 AI 角色间输出 `👉 交接` 来回踢皮球）**。
+   - **秒级确定性把关**：日常提测、发版前与归档后直接运行 `<50ms` **`scripts/audit-sdlc.py`**（`--mode deliverable | pre-release | post-archive`），仅在存量盘点或用户点名深度复核时唤起对应子智能体。
