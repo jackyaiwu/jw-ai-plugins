@@ -55,6 +55,14 @@ TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
 QA_ALLOWED_QA_PATH_RE = re.compile(
     r"^(?:(?!_sdlc/)(?:[a-zA-Z0-9._-]+/)*)(?:(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?|(?:playwright|cypress|vitest\.e2e)\.config\.[a-zA-Z0-9]+)$"
 )
+QA_ALLOWED_DOC_BASENAME_RE = re.compile(
+    r"^(?:README(?:[._-][A-Za-z0-9_-]+)?|CHANGELOG|CONTRIBUTING)\.md$",
+    re.IGNORECASE,
+)
+QA_FORBIDDEN_INSTRUCTION_DOC_BASENAMES = frozenset(
+    {"agents.md", "claude.md", "gemini.md", "skill.md"}
+)
+QA_DOC_DIR_NAMES = frozenset({"doc", "docs"})
 PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.([a-zA-Z0-9_-]+)\.md$")
 PROTECTED_HOOK_TAMPER_RE = re.compile(
     r"^(?:(?:.+/)?hooks\.json|\.(?:agents|codex|qwen|claude)/(?:.+/)?(?:gzdc-sdlc[^/]*(?:/.*)?|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context|render-sdlc-readme|audit-sdlc|_guard_cmd_core|_guard_paths_core|_session_ctx_core)\.py))$"
@@ -528,14 +536,15 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
         if (
             ACTIVE_SPRINT_FILE_RE.match(clean)
             or QA_ALLOWED_QA_PATH_RE.match(clean)
+            or is_qa_allowed_doc_path(root, clean)
             or clean in WORKSPACE_CLI_CONFIG_EXACT
             or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
         ):
             return ""
         return (
-            f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署/数据库脚本 `{clean}`"
-            "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 CLI 配置目录）。"
-            "发现问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置为 `🔧 待Dev修复`、`prd` 置为 `⚠️ 待PO裁决`；严重缺陷将原任务置为 `❌ QA未通过({env})`，小问题将原任务置为 `✅ QA通过({env})`）。"
+            f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、运行/示例配置文件、原型或部署/数据库脚本 `{clean}`"
+            "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、非生产纯说明文档 `README*.md` / `CHANGELOG.md` / `CONTRIBUTING.md` / `doc/**/*.md` / `docs/**/*.md` 就地纠偏、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 CLI 配置目录）。"
+            "发现业务代码、运行/示例配置或部署脚本问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置为 `🔧 待Dev修复`、`prd` 置为 `⚠️ 待PO裁决`；严重缺陷将原任务置为 `❌ QA未通过({env})`，小问题将原任务置为 `✅ QA通过({env})`）。"
         )
 
     return ""
@@ -964,6 +973,59 @@ def is_ops_allowed_env_config(root: str, rel_posix: str) -> bool:
         prefix, env_part = m.group(1), m.group(2)
         if prefix in OPS_NAMED_ENV_CONFIG_STEMS and env_part in allowed_envs:
             return True
+
+    return False
+
+
+def is_qa_allowed_doc_dir(root: str, rel_posix: str) -> bool:
+    """Allow `@QA` `mkdir -p` on `doc/` or `docs/` directories in active subprojects (never `_sdlc/`, hidden dirs, or frozen paths)."""
+    clean = strip_leading_dot_slash(rel_posix)
+    if not clean or clean == "." or clean == "_sdlc" or clean.startswith("_sdlc/"):
+        return False
+    parts = [p for p in clean.split("/") if p]
+    if not parts:
+        return False
+    if any(p.startswith(".") or p in ("node_modules", "venv") or any(ch in p for ch in "*?[") for p in parts):
+        return False
+    policy_root = resolve_policy_root(root) if root else ""
+    if policy_root:
+        manifest = load_manifest(policy_root)
+        if any(matches_sdlc_pattern(clean, pat) for pat in get_frozen_patterns(manifest)):
+            return False
+    return any(p.lower() in QA_DOC_DIR_NAMES for p in parts)
+
+
+def is_qa_allowed_doc_path(root: str, rel_posix: str) -> bool:
+    """Allow `@QA` to directly fix pure project documentation Markdown files (`README*.md`, `CHANGELOG.md`,
+    `CONTRIBUTING.md`, `doc/**/*.md`, `docs/**/*.md`) without bouncing back to `@Developer`, while strictly
+    blocking `_sdlc/**`, AI instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`), hidden dirs,
+    `.env.example`/config templates, non-Markdown files, and `frozenPaths`.
+    """
+    clean = strip_leading_dot_slash(rel_posix)
+    if not clean or clean == "." or clean == "_sdlc" or clean.startswith("_sdlc/"):
+        return False
+    parts = [p for p in clean.split("/") if p]
+    if not parts:
+        return False
+    if any(p.startswith(".") or p in ("node_modules", "venv") for p in parts):
+        return False
+
+    policy_root = resolve_policy_root(root) if root else ""
+    if policy_root:
+        manifest = load_manifest(policy_root)
+        if any(matches_sdlc_pattern(clean, pat) for pat in get_frozen_patterns(manifest)):
+            return False
+
+    bname = parts[-1]
+    bname_low = bname.lower()
+    if bname_low in QA_FORBIDDEN_INSTRUCTION_DOC_BASENAMES:
+        return False
+
+    if QA_ALLOWED_DOC_BASENAME_RE.match(bname):
+        return True
+
+    if any(seg.lower() in QA_DOC_DIR_NAMES for seg in parts[:-1]) and bname_low.endswith((".md", ".mdx")):
+        return True
 
     return False
 

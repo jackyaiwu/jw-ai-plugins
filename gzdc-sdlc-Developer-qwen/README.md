@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.10.4)
+# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.10.5)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **Qwen Code** 专用插件：在 `{x.y.z}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在项目同级 `../.WorkTree` 中并行隔离开发，串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。
 

@@ -5,6 +5,13 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.5] - 2026-12-30
+
+### Changed
+- **放开 `@QA` 非生产纯说明文档就地直修门禁，消除文档笔误/漏同步跨角色打回空转（全 20 目标同步）**：
+  - `_sdlc_utils.py`（`is_qa_allowed_doc_path` / `is_qa_allowed_doc_dir`）、`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 放行 `@QA` 对根目录及活跃子项目纯说明文档（`README*.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`doc/**/*.md`、`docs/**/*.md`）的写操作与 `mkdir -p doc/...`：非生产环境验收发现纯说明文档笔误、命令参数滞后或与已实现代码事实漏同步时，`@QA` 直接就地修改并在版本分支 `git commit & push`，免建 `🐛 缺陷` 任务、免打回 `@Developer` / `@Ops`（`prd` 生产冒烟阶段保持全仓 100% 只读）。
+  - 继续硬拦截 `@QA` 修改一切业务源码、开发单测、运行与示例配置文件（含 `.env*`、`.env.example`、`.env.sample`、`config.*`）、`doc/` 下的非 Markdown 脚本/配置、AI 指令与角色契约（`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md`、`.role.*.md`）、`_sdlc/manifest.json`、`_sdlc/README.md`、`_sdlc/design/**` 产品原型、`_sdlc/deploy/**` 脚本及 `frozenPaths` 冻结子项目。
+
 ## [2.10.4] - 2026-12-30
 
 ### Changed
