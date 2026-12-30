@@ -627,7 +627,7 @@ class TestSessionContextHook(unittest.TestCase):
                 qa_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "qa"]
             )["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("git fetch origin --prune", msg_qa)
-            self.assertIn("对比 `develop...1.0.3` 独立审查", msg_qa)
+            self.assertIn("按单增量审查待测改动", msg_qa)
             self.assertIn("新增 `🐛 缺陷` 任务", msg_qa)
             self.assertIn("不建 worktree、不改业务源码", msg_qa)
 
@@ -2598,7 +2598,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.10.2")
+        self.assertEqual(m_claude["version"], "2.10.3")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2625,7 +2625,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.10.2")
+                self.assertEqual(pjson["version"], "2.10.3")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -3268,6 +3268,67 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
             res_post_tag = audit_sdlc_mod.run_audit(str(root), "deliverable")
             self.assertFalse(res_post_tag["ok"])
             self.assertTrue(any("full_02_Seed_dev.sql" in b for b in res_post_tag["blockers"]))
+
+
+class TestV2103QaDeduplicationAndPrdGate(unittest.TestCase):
+    def test_qa_5_point_deduplication_rules_and_prd_qa_status_gate(self) -> None:
+        for host in HOSTS:
+            qa_dir = REPO_ROOT / f"gzdc-sdlc-QA-{host}"
+            qa_skill = (qa_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("免重复运行 `audit-sdlc.py`", qa_skill)
+            self.assertIn("直接采信 `@Ops` 基础设施与 `/health` 探针", qa_skill)
+            self.assertIn("跨环境同 Commit 晋级豁免", qa_skill)
+            self.assertIn("跳过读取 `_sdlc/design/`", qa_skill)
+            self.assertIn("跳过代码风格、import 顺序及编译器已覆盖的常规静态类型细节", qa_skill)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "projectName": "demo",
+                    "projectCode": "DM",
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["api"],
+                    "subprojects": [{"id": "api", "path": "api/", "type": "backend", "status": "active", "has_ui": False}],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": [],
+                    "scrum": {"mode": "local", "target": "_sdlc/scrum/"},
+                    "git": {"enabled": False},
+                    "designPreview": {"mode": "none"},
+                    "environments": {
+                        "uat": {"kind": "docker", "host": "10.0.0.2"},
+                        "prd": {"kind": "k8s", "kube_context": "prod"},
+                    },
+                },
+            )
+            renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+            subprocess.run([sys.executable, str(renderer), str(root)], check=True, capture_output=True)
+            (root / "_sdlc" / "deploy" / "infra" / "prd").mkdir(parents=True, exist_ok=True)
+            (root / "_sdlc" / "deploy" / "infra" / "prd" / "deploy.yaml").write_text("kind: Deployment\n", encoding="utf-8")
+            scrum_file = root / "_sdlc" / "scrum" / "sprint1.0.0.md"
+            scrum_file.parent.mkdir(parents=True, exist_ok=True)
+
+            # Non-prod `🔵 待QA验收(uat)` must still block `pre-release`
+            scrum_file.write_text(
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+                "| DM-S1.0.0-001 | ✨ 需求 | T1 | api | m | 🔷 正常 | 🔵 待QA验收(uat) | - | 1.a<br>2.b<br>3.c<br>4.d |\n",
+                encoding="utf-8",
+            )
+            res_uat_pending = audit_sdlc_mod.run_audit(str(root), "pre-release")
+            self.assertFalse(res_uat_pending["ok"])
+            self.assertEqual(res_uat_pending["verdict"], "NO-GO")
+
+            # Post-prd deploy `🔵 待QA验收(prd)` must NOT false-block `pre-release`
+            scrum_file.write_text(
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+                "| DM-S1.0.0-001 | ✨ 需求 | T1 | api | m | 🔷 正常 | 🔵 待QA验收(prd) | - | 1.a<br>2.b<br>3.c<br>4.d |\n",
+                encoding="utf-8",
+            )
+            res_prd_smoke = audit_sdlc_mod.run_audit(str(root), "pre-release")
+            self.assertTrue(res_prd_smoke["ok"], msg=res_prd_smoke)
+            self.assertEqual(res_prd_smoke["verdict"], "GO")
 
 
 if __name__ == "__main__":

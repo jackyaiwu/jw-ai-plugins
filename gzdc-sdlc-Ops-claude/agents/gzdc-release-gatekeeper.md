@@ -41,7 +41,7 @@ disallowedTools:
 
 逐项检查：
 1. **平台事实源对齐**：存在 `.role.*.md` 时确认 `configRevision == manifest.hubConfigRevision` 且 `manifest.json` 未残留 `local` 环境。
-2. **迭代任务就绪**：活跃 `sprint{x.y.z}`（本地或 Outline MCP）中计划上线任务（排除 `🚫 已取消`）均已达成非生产 **`✅ QA通过({env})`**（或 `⏳ 待PO批准上线`），无任何 `❌ QA未通过({env})`、`🔧 待Dev修复`、`⚠️ 待*裁决`、`🚀 待Ops部署` 或 `🔵 待QA验收({env})` 阻断单。
+2. **迭代任务就绪**：活跃 `sprint{x.y.z}`（本地或 Outline MCP）中计划上线任务（排除 `🚫 已取消`）均已达成非生产 **`✅ QA通过({env})`**（或已进入 `⏳ 待PO批准上线` / `🔵 待QA验收(prd)`），无任何 `❌ QA未通过({env})`、`🔧 待Dev修复`、`⚠️ 待*裁决`、`🚀 待Ops部署` 或非生产 `🔵 待QA验收({env})` 阻断单。
 3. **扁平化 `prd` Infra 就绪**：`_sdlc/deploy/infra/prd/` 配置齐备且形态与 `manifest.environments.prd.kind` 一致，并通过 `git diff --name-only <devBranch>...{x.y.z} -- _sdlc/deploy/infra/prd/` 列出本版变更资源。
 4. **DB 增量脚本就绪**：未提前修改既有 `deploy/db/**/full/` 基线，`delta/{x.y.z}/` 命名合规且无空 `.sql`。
 

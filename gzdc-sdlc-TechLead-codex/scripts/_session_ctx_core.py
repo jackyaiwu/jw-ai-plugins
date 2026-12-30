@@ -55,7 +55,8 @@ ROLE_BANNERS = {
     ),
     "qa": (
         "当前角色模式：`@QA`（独立审查与测试验证裁判）—— "
-        "对 `🔵 待QA验收({env})` 任务在非生产执行 `git diff devBranch...{x.y.z}` 独立审查 + `{env}` 真实环境正负向实测（同 commit 免重复跑本地全量编译与单测）、在 `prd` 仅做无损只读 Smoke Test："
+        "对 `🔵 待QA验收({env})` 任务免重跑 `audit-sdlc.py` 与本地编译/Lint/单测、直接采信 `@Ops` 容器存活与 `/health` 探针、按需定点读原型（无 UI 变更零读取）："
+        "非生产执行按单增量 `git diff` 契约/安全/边界审查（同 commit 跨环境晋级免重做静态审查）+ `{env}` 变更业务正负向实测，`prd` 仅针对本版变更只读入口做无损 Smoke Test；"
         "不出冗余报告——无问题短前缀置 `✅ QA通过({env})`；有问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ QA未通过({env})`、小问题置 `✅ QA通过({env})`；非生产代码/DDL 缺陷置 `🔧 待Dev修复` 交接 `@Developer`、部署配置缺陷交接 `@Ops`，`prd` 异常置 `⚠️ 待PO裁决` 告警 PO）；"
         "当 `{env}` 待测任务全部 `✅ QA通过({env})` 且无在途待修单时，统一输出 `👉 交接：@Tech-Lead` 回传总控汇总汇报 PO。"
     ),
@@ -110,8 +111,8 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
             if role == "qa":
                 return (
                     f"{header}"
-                    f"`@QA` 职责：先 `git fetch origin --prune --tags` + `git show origin/{dev_branch}:_sdlc/manifest.json` 同步 `{ver_hint}`，"
-                    f"对比 `{dev_branch}...{ver_hint}` 独立审查与环境实测，更新状态及新增 `🐛 缺陷` 任务（不建 worktree、不改业务源码）。"
+                    f"`@QA` 职责：先 `git fetch origin --prune` 拉取 `{ver_hint}` 分支并核对已部署 Commit，按单增量审查待测改动（同 commit 跨环境晋级免重审）与环境变更面实测，"
+                    f"更新状态及新增 `🐛 缺陷` 任务（不建 worktree、不改业务源码）。"
                 )
             return (
                 f"{header}"

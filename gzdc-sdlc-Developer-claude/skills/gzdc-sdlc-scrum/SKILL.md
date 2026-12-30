@@ -57,7 +57,7 @@ description: >-
 ### 关卡 B：整 Sprint 开工前全量预检与全自动接力
 1. **第 1 步：全量 Tasks 预检（必查他人补录单）**：`fetch` 最新 `sprint{x.y.z}`，逐条核查全部活跃 Tasks（排除 `🟢 已上线` 与 `🚫 已取消`）是否存在 `📝 待TL设计` / `👀 待PO确认`、未锁定 4 段式详情，或**后面由其他人直接添加进 Sprint、还没有 `实施详情` 的 Task**。
 2. **第 2 步：未锁单严禁开写/派单**：凡存在任何未锁定 Task，立即暂停派单（`@Developer` 领单发现亦须暂停请 `@Tech-Lead` 介入），由 `@Tech-Lead` 先补齐原型与技术方案置为 `👀 待PO确认` 并**集中向人类 PO 确认原型与技术细节**，全部锁死为 `⚪ 待Dev开发` 后再 `git push` 派单。
-3. **第 3 步：全链路自动连续流转**：锁单后按第 2 节完成编码提测（`🚀 待Ops部署` → `👉 交接：@Ops`）→ `@Ops` 部署就绪汇报可达地址（`🔵 待QA验收({env})` → `👉 交接：@QA`；仅 `prd` 需先过 `audit-sdlc.py --mode pre-release` 置 `⏳ 待PO批准上线` 获 PO 当轮批准）→ `@QA` 免重跑同 commit 本地构建单测，执行 `git diff` 审查与 `{env}` 实测（全部 `✅ QA通过({env})` 且无在途待修单时统一输出 `👉 交接：@Tech-Lead` 由总控汇总汇报 PO；`prd` 冒烟通过经 PO 确认后执行 `gzdc-sdlc-archive` 置为 `🟢 已上线`）。
+3. **第 3 步：全链路自动连续流转**：锁单后按第 2 节完成编码提测（`🚀 待Ops部署` → `👉 交接：@Ops`）→ `@Ops` 部署就绪汇报可达地址（`🔵 待QA验收({env})` → `👉 交接：@QA`；仅 `prd` 需先过 `audit-sdlc.py --mode pre-release` 置 `⏳ 待PO批准上线` 获 PO 当轮批准）→ `@QA` 免重跑 `audit-sdlc.py`/同 commit 本地构建单测并直接采信 `@Ops` `/health` 探针，执行按单增量 `git diff` 审查（同 commit 跨环境晋级免重审、无 UI 变更免读原型）与 `{env}` 变更业务实测（全部 `✅ QA通过({env})` 且无在途待修单时统一输出 `👉 交接：@Tech-Lead` 由总控汇总汇报 PO；`prd` 冒烟通过经 PO 确认后执行 `gzdc-sdlc-archive` 置为 `🟢 已上线`）。
 
 ---
 

@@ -483,7 +483,11 @@ def validate_scrum_table(
                 )
 
             if mode == "pre-release" and not is_archived_doc:
-                if status != "🚫 已取消" and status not in ("⏳ 待PO批准上线", "🟢 已上线") and not status.startswith("✅ QA通过("):
+                if (
+                    status != "🚫 已取消"
+                    and status not in ("⏳ 待PO批准上线", "🔵 待QA验收(prd)", "🟢 已上线")
+                    and not status.startswith("✅ QA通过(")
+                ):
                     blockers.append(
                         f"{label}:L{lineno} (`{task_id}`) `pre-release` 阻断：任务尚未达成非生产 `✅ QA通过({{env}})`（当前：`{status}`）"
                     )
