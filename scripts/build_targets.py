@@ -76,7 +76,7 @@ ROLE_CONFIGS: dict[str, dict] = {
         "description_tpl": (
             "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: "
             "scrum/ (9-column Wave-aware Sprint & 8-column Backlog 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, strict zero-overlap parallel gzdc-task-coder .WorkTree execution, plus {migrate_cmd}), "
-            "design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, graded confirmation, and default-exempt flow-*.html), and deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments "
+            "design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, mandatory pre-coding PO confirmation, and default-exempt flow-*.html), and deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments "
             "with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references)."
         ),
         "skills": ALL_SKILLS,
@@ -99,7 +99,7 @@ ROLE_CONFIGS: dict[str, dict] = {
             "confirms Git devBranch, local Web Server directory + domainPrefix, and actual environments/IPs (e.g. dev+prd or uat+prd) with PO, "
             "cuts Sprint {{x.y.z}} branch, designs 1:1 product-faithful _sdlc/design/ offline HTML prototypes (isolating all prototype-only switchers/resets/presets/flow links into a dual-labeled top bar above the real product page) and shares direct preview URLs with PO, audits all Sprint tasks before development starts "
             "(confirming prototypes & technical details with PO via '📝 待TL设计' -> '👀 待PO确认' -> '⚪ 待Dev开发' for any newly added tasks missing '实施详情'), locks concrete 9-column Wave-aware 4-type 15-state Scrum contracts (via local markdown or Outline MCP / {migrate_cmd}), "
-            "dispatches via git push, summarizes stage completion to PO whenever @QA hands back all-'✅ QA通过({{env}})', and executes post-release archive merge/tag/push/branch-cleanup after PO confirmation — strictly blocked from creating .WorkTree, editing business source code, or running prd deployments."
+            "dispatches to @Developer only per PO's chosen action (default register-only into Sprint, targeted single-task dispatch with undeveloped prerequisites, or full-Sprint dispatch after pre-check), summarizes stage completion to PO whenever @QA hands back all-'✅ QA通过({{env}})', and executes post-release archive merge/tag/push/branch-cleanup after PO confirmation — strictly blocked from creating .WorkTree, editing business source code, or running prd deployments."
         ),
         "skills": (
             "gzdc-sdlc-init",
@@ -115,7 +115,7 @@ ROLE_CONFIGS: dict[str, dict] = {
         ),
         "suggested_prompts": [
             "按 gzdc-sdlc 规范初始化当前项目（确认 Git 开发分支 devBranch、本机 Web Server 目录与域名前缀、实际环境与 IP 清单），或从 devBranch 切出当前版本分支并锁死本迭代任务技术方案后 git push 派单",
-            "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（自动同步至本机 Web Server 目录并拼接域名前缀预览网址发给 PO；既有页明确小改同步直通，新页面/大幅改版确认后回填任务单并推送版本分支派单）",
+            "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（自动同步至本机 Web Server 目录并拼接域名前缀预览网址发给 PO 置为 👀 待PO确认；获 PO 确认后按指令仅登记锁单或派单开发）",
             "人类 PO 已确认当前版本在 Prd 部署与 Smoke Test 通过正式上线，请拉取最新版本分支，执行发版收口归档（合流 full、归档 Sprint、合并回 devBranch、打版本 Tag、推送远端并删除本地版本分支）",
         ],
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计）** 角色的 **{host_display}** 专用插件：专注与人类 PO 对齐需求、设计离线 HTML 产品原型（自动同步本机 Web Server 目录并拼接域名前缀预览网址发给 PO）与技术/实施方案，完成项目初始化（确认 Git 基准分支、实际环境及对应 IP 清单）、任务契约锁定派单与上线归档合流打 Tag（可维护 `_sdlc/` 与 `doc/` 架构文档），**Hook 硬门禁物理禁止下场修改业务源码或越权执行生产部署**。",

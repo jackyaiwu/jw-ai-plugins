@@ -238,8 +238,9 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("统一挂载顶部原型辅助栏", design_md)
                     self.assertIn("严禁侵入下方真实产品界面", design_md)
                     self.assertIn("状态保持的原位双向回跳", design_md)
-                    self.assertIn("免打断直通", design_md)
+                    self.assertIn("全量前置确认", design_md)
                     self.assertIn("必须前置确认", design_md)
+                    self.assertNotIn("免打断直通", design_md)
                     self.assertIn("原型预览 Web Server", design_md)
                     self.assertIn("designPreview", design_md)
 
@@ -1656,8 +1657,17 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             self.assertIn("技术 Leader", tl_rules)
             self.assertIn("产品原型与技术方案设计", tl_rules)
             self.assertIn("先和人类 PO 确认原型与技术细节", tl_rules)
+            self.assertIn("仅登记任务", tl_rules)
+            self.assertIn("开发当前任务", tl_rules)
+            self.assertIn("执行整个 Sprint", tl_rules)
+            self.assertNotIn("小改原型免打断", tl_rules)
             self.assertNotIn("PM + 系统架构师", tl_rules)
             self.assertNotIn("PM + 系统架构师", tl_readme)
+
+            dev_dir = REPO_ROOT / f"gzdc-sdlc-Developer-{host}"
+            dev_rules = (dev_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("精准单任务/指定清单模式", dev_rules)
+            self.assertIn("无关 `⚪ 待Dev开发`", dev_rules)
 
             scrum_md = (tl_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("后面由其他人直接添加进 Sprint", scrum_md)

@@ -33,8 +33,8 @@ sequenceDiagram
     Note over User,Sub: 阶段 2：从 devBranch 切出版本分支 {x.y.z}、锁死「实施详情」列（及前置依赖）与 HTML 原型
     User->>Main: 添加条目 (需求/缺陷/优化/安全) / 提出修改 / 或指令"开始做整个 Sprint"
     Main->>Main: (git.enabled 时) 从 devBranch 切出 1.2.3 版本分支；预检待办条目「实施详情」并同步更新 index.html 原型
-    Main->>User: 对 📝 待TL设计 条目置为 👀 待PO确认 询问拍板 (+ 新功能/新页/大幅改版/复杂 flow-*.html 请用户预览确认；既有页明确小改免打断直通)
-    User-->>Main: 拍板确认 (如命中前置确认门槛)
+    Main->>User: 对待办条目置为 👀 待PO确认，发送同步后的 HTML 原型预览链接与技术方案请用户/PO 拍板确认（无论原型改动大小一律先经确认，严禁直通写码）
+    User-->>Main: 拍板确认原型与技术方案（多角色模式下选择「仅登记任务 / 开发当前任务 / 执行整个 Sprint」）
     Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3「实施详情」列（顺手标注「依赖/波次」前置依赖）并置为 ⚪ 待Dev开发（在 1.2.3 分支提交干净基线）
 
     Note over User,Sub: 阶段 3：严格零重叠分波并行（gzdc-task-coder）或单树 ../.WorkTree 隔离开发、串行合并回 {x.y.z} 并清理 Worktree
