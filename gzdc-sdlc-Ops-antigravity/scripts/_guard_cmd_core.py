@@ -11,6 +11,7 @@ import sys
 from typing import Any
 
 from _sdlc_utils import (
+    OPS_ALLOWED_DB_FULL_DIR_RE,
     PRD_DEPLOY_LOCK_REL,
     PRD_DEPLOY_LOCK_RELS,
     build_pre_tool_decision,
@@ -27,6 +28,7 @@ from _sdlc_utils import (
     has_active_archive_lock,
     has_active_init_lock,
     has_active_prd_deploy_lock,
+    is_ops_initial_full_env_seed,
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
@@ -2340,9 +2342,15 @@ def check_workspace_path_bypasses(
         if not matched_root or not rel_w:
             continue
 
+        clean_rel_w = strip_leading_dot_slash(rel_w)
+        if role == "ops" and wverb == "mkdir" and OPS_ALLOWED_DB_FULL_DIR_RE.match(clean_rel_w):
+            continue
+
         manifest = get_cached_manifest(matched_root)
         for pat in get_protected_full_patterns(manifest):
             if matches_sdlc_pattern(rel_w, pat):
+                if role == "ops" and is_ops_initial_full_env_seed(matched_root, rel_w):
+                    break
                 if role in ("developer", "ops", "qa"):
                     hard_reasons.append(f"角色 `{role}` 严禁通过 Shell 写入/修改生产全量基线 (`{rel_w}`)")
                 elif not (has_active_init_lock(matched_root) or has_active_archive_lock(matched_root, manifest)):

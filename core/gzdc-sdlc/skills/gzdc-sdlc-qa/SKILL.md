@@ -29,7 +29,7 @@ description: >-
 ## 第 2 步：秒级门禁、独立 `git diff` 审查与 `{env}` 真实环境实测
 
 ### 场景 A：`local` / `dev` / `test` / `uat` / `cs` 非生产环境审查与实测
-1. **秒级确定性合规核验（`<50ms`）**：直接运行 `python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`（免默认冷启动 `gzdc-deliverable-auditor` 子智能体），秒级核查 `manifest.json`/`README.md` 同步、冻结端零触碰、`db/**/full/` 只读、原型相对链接完整性与机密脱敏。
+1. **秒级确定性合规核验（`<50ms`）**：直接运行 `python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`（免默认冷启动 `gzdc-deliverable-auditor` 子智能体），秒级核查 `manifest.json`/`README.md` 同步、冻结端零触碰、`db/**/full/` 只读与原型相对链接完整性。
 2. **独立挑刺 Code Review**（直接对比 `git diff <devBranch>...{x.y.z}`）：
    - **契约与原型 1:1 一致性**：表结构/增量 SQL、API 字段、状态机及 UI 交互是否与「实施详情」列和 HTML 原型中的**真实产品界面区** 100% 一致（**审阅原型时自动忽略页面正上方 `data-prototype-only="true"` / `PROTOTYPE-ONLY` 原型演示辅助栏；同时核查真实前端代码是否误把演示切换/重置/预设按钮写进了真实产品界面，若有按缺陷建单**）；
    - **健壮性、安全性与单测质量审阅**：审查 diff 中的空值/越界/并发/幂等异常边界、鉴权越权、SQL 注入/XSS/敏感日志脱敏，以及开发在 diff 中新增的单测是否覆盖真实异常分支。

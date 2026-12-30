@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.10.1)
+# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.10.2)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Claude Code** 专用插件：在 `@Ops` 已部署就绪的环境 `{env}` 上执行独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 
@@ -62,7 +62,7 @@
 | :--- | :--- | :--- | :--- |
 | **独立审查、实测/冒烟与缺陷建单** | `/gzdc-sdlc-qa-claude:gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({env}) 任务做 git diff 审查与实测（或对 Prd 做无损只读 Smoke Test）` | 不出冗余报告：无问题置 `✅ QA通过({env})`（全量通过且无待修缺陷时交接 `@Tech-Lead` 汇总汇报）；发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回 `@Developer`、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({env})`，小问题置 `✅ QA通过({env})`）。 |
 | **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |
-| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ QA通过({env})`（无 `❌ QA未通过({env})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排与 `delta/` 增量脚本完整无明文密钥。 |
+| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ QA通过({env})`（无 `❌ QA未通过({env})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |
 
 ---
 

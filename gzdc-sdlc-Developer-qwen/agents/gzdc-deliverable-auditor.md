@@ -23,7 +23,7 @@ disallowedTools:
 
 ## 核验前必做第 0 步：先执行确定性门禁 `scripts/audit-sdlc.py`（自动忽略 `_sdlc/_archived/**`）
 1. 若项目尚未初始化 `_sdlc/`，直接返回 `SKIPPED`。
-2. 优先运行插件内置 `<50ms` 确定性脚本：`python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`（若已通过 `outline` MCP 拉取活跃 `sprint{x.y.z}` 文本，可写入 `/tmp` 并附带 `--scrum-text-file` 一并校验），一次性完成 `manifest.json` <-> `README.md` 同步、`.role.*.md` `configRevision` 对账、Worktree/锁文件残留、`frozenPaths` 零改动、`db/**/full/` 只读、SQL 命名、原型本地断链与明文密钥扫描。
+2. 优先运行插件内置 `<50ms` 确定性脚本：`python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`（若已通过 `outline` MCP 拉取活跃 `sprint{x.y.z}` 文本，可写入 `/tmp` 并附带 `--scrum-text-file` 一并校验），一次性完成 `manifest.json` <-> `README.md` 同步、`.role.*.md` `configRevision` 对账、Worktree/锁文件残留、`frozenPaths` 零改动、`db/**/full/` 只读、SQL 命名与原型本地断链校验。
 3. **除检查 `git diff` 是否误碰 `inactive` 冻结子项目外，严禁读取冻结子项目内部源码**。
 
 ---
@@ -41,9 +41,9 @@ disallowedTools:
    - 对涉及 UI 改动的 `has_ui: true` 子项目，确认 `_sdlc/design/<subproject>/index.html`（单文件或经典 `<link href="./...">`/`<script src="./...">` 模块化目录，禁用 `type="module"` 与本地 `fetch()`）100% 兼容 `file://` 离线直开、具备所属模块的**完整存量页面骨架**并已回填至「实施详情」列；
    - 确认所有原型辅助控件统一隔离在真实产品根节点正上方带 `data-prototype-only="true"` 与 `PROTOTYPE-ONLY` 标记的**唯一独立顶栏内**，真实产品界面与业务代码零原型元素混入；
    - 按拓扑准则双向核验 `flow-*.html`（对单向线性序列、浅层确定性分流等免出拓扑禁冗余产出；对命中深层嵌套决策拓扑、有环状态机或异步编排的必出拓扑确认挂顶栏并带锚点原位回跳）。
-4. **扁平化 Infra 拓扑对齐、DB 双轨纪律与机密脱敏 (`_sdlc/deploy/{db,infra}/`)**
-   - 确认研发期未修改 `deploy/db/**/full/` 基线，`delta/{x.y.z}/` 命名合规且无空 `.sql` 文件；
-   - 确认 `_sdlc/deploy/infra/` 保持扁平化（无 `full/` 或 `delta/` 子目录）、无残留临时锁文件，且无明文生产密码、私钥或真实 API Key。
+4. **扁平化 Infra 拓扑对齐与 DB 双轨纪律 (`_sdlc/deploy/{db,infra}/`)**
+   - 确认研发期未修改既有 `deploy/db/**/full/` 基线，`delta/{x.y.z}/` 命名合规且无空 `.sql` 文件；
+   - 确认 `_sdlc/deploy/infra/` 保持扁平化（无 `full/` 或 `delta/` 子目录）且无残留临时锁文件。
 
 ---
 

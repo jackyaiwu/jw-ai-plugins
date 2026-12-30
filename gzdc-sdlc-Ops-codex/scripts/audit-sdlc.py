@@ -10,7 +10,6 @@ with instant deterministic checks across:
   5. DB `delta/{x.y.z}/` SQL naming, non-empty SQL files, and `post-archive` `full/` merge completeness
   6. Scrum 8/9-column table integrity, zero blank-line split, and 15-state lifecycle rules (local or `--scrum-text-file`)
   7. HTML prototype `file://` compatibility (no `<script type="module">`, dual `data-prototype-only="true"` + `PROTOTYPE-ONLY` markers, and unbroken relative `.css`/`.js`/`.html` links)
-  8. High-confidence plaintext private key / live token scan (globally ignoring `_sdlc/_archived/**`)
 
 Usage:
   python3 audit-sdlc.py --mode deliverable [--root <dir>] [--scrum-text-file <file>] [--json]
@@ -55,6 +54,9 @@ from _sdlc_utils import (
 
 PURE_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 VALID_SPRINT_FILE_RE = re.compile(r"^sprint(\d+\.\d+\.\d+)\.md$")
+VALID_BOOTSTRAP_FULL_SQL_RE = re.compile(
+    r"^_sdlc/deploy/db/[^/]+/full/full_(?:01_DDL|02_Seed(?:_([A-Za-z0-9_-]+))?)\.sql$"
+)
 UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 VALID_TASK_TYPES = frozenset({"✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"})
 EXACT_SPRINT_STATES = frozenset(
@@ -87,24 +89,7 @@ HTML_ASSET_LINK_RE = re.compile(
     re.IGNORECASE,
 )
 _MD_CELL_UNESCAPE_RE = re.compile(r"\\([-\[\]_*`~<>()#+.!])")
-
-_SKIP_SECRET_BASENAMES = frozenset({"uv.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "poetry.lock"})
-_SKIP_SECRET_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".pdf", ".zip", ".pyc")
-
-SECRET_CHECKS: tuple[tuple[str, re.Pattern[str], str], ...] = (
-    (
-        "PRIVATE KEY-----",
-        re.compile(
-            r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PRIVATE )?PRIVATE KEY-----[ \t]*\r?\n(?:[A-Za-z0-9+/=]{60,}[ \t]*\r?\n){2,}"
-        ),
-        "PEM 明文私钥 (PRIVATE KEY)",
-    ),
-    ("ghp_", re.compile(r"\bghp_[A-Za-z0-9]{36}\b"), "GitHub Personal Access Token (ghp_*)"),
-    ("github_pat_", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{50,}\b"), "GitHub Fine-Grained PAT (github_pat_*)"),
-    ("sk-", re.compile(r"\bsk-(?:live|proj)-[A-Za-z0-9_-]{24,}\b"), "OpenAI/Stripe Live Secret Key (sk-live/proj-*)"),
-    ("AKIA", re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS Access Key ID (AKIA*)"),
-    ("ol_api_", re.compile(r"\bol_api_[A-Za-z0-9]{24,}\b"), "Outline API Token (ol_api_*)"),
-)
+_LEGACY_README_SECRET_SUFFIX = "严禁写入任何明文密码、私钥或真实 API Key。"
 
 _RENDERER_MOD: Any = None
 
@@ -178,40 +163,76 @@ def _git_ref_exists(common_git_dir: str, ref_rel: str) -> bool:
     return bool(_read_git_ref_sha(common_git_dir, ref_rel))
 
 
-def _collect_git_changed_files(root: str, common_git_dir: str, dev_branch: str, cur_branch: str) -> list[str]:
+def _has_any_semver_release_tag(common_git_dir: str) -> bool:
     if not common_git_dir:
-        return []
+        return False
+    tags_dir = os.path.join(common_git_dir, "refs", "tags")
+    if os.path.isdir(tags_dir):
+        try:
+            for fn in os.listdir(tags_dir):
+                cand = fn[1:] if fn.startswith("v") else fn
+                if PURE_SEMVER_RE.match(cand):
+                    return True
+        except Exception:
+            pass
+    packed = os.path.join(common_git_dir, "packed-refs")
+    if os.path.isfile(packed):
+        try:
+            with open(packed, "r", encoding="utf-8", errors="ignore") as pf:
+                for line in pf:
+                    clean = line.strip()
+                    if not clean or clean.startswith(("#", "^")):
+                        continue
+                    parts = clean.split(" ", 1)
+                    if len(parts) == 2 and parts[1].startswith("refs/tags/"):
+                        tname = parts[1][len("refs/tags/") :].strip()
+                        cand = tname[1:] if tname.startswith("v") else tname
+                        if PURE_SEMVER_RE.match(cand):
+                            return True
+        except Exception:
+            pass
+    return False
+
+
+def _resolve_git_base_ref(root: str, common_git_dir: str, dev_branch: str, cur_branch: str) -> str:
+    if not (common_git_dir and dev_branch and cur_branch != dev_branch):
+        return ""
+    cur_sha = _read_git_ref_sha(common_git_dir, f"refs/heads/{cur_branch}") if cur_branch else ""
+    local_sha = _read_git_ref_sha(common_git_dir, f"refs/heads/{dev_branch}")
+    remote_sha = _read_git_ref_sha(common_git_dir, f"refs/remotes/origin/{dev_branch}")
+    chosen_ref = ""
+    chosen_sha = ""
+    if local_sha and remote_sha and local_sha != remote_sha:
+        # Under zero-checkout `git fetch`, local `<devBranch>` may lag behind `origin/<devBranch>`.
+        local_behind_remote, _ = _run_git(root, ["merge-base", "--is-ancestor", local_sha, remote_sha])
+        if local_behind_remote:
+            chosen_ref, chosen_sha = f"origin/{dev_branch}", remote_sha
+        else:
+            remote_behind_local, _ = _run_git(root, ["merge-base", "--is-ancestor", remote_sha, local_sha])
+            if remote_behind_local:
+                chosen_ref, chosen_sha = dev_branch, local_sha
+            else:
+                remote_anc_head, _ = _run_git(root, ["merge-base", "--is-ancestor", remote_sha, "HEAD"])
+                if remote_anc_head:
+                    chosen_ref, chosen_sha = f"origin/{dev_branch}", remote_sha
+                else:
+                    chosen_ref, chosen_sha = dev_branch, local_sha
+    elif local_sha:
+        chosen_ref, chosen_sha = dev_branch, local_sha
+    elif remote_sha:
+        chosen_ref, chosen_sha = f"origin/{dev_branch}", remote_sha
+    if chosen_ref and chosen_sha and (not cur_sha or cur_sha != chosen_sha):
+        return chosen_ref
+    return ""
+
+
+def _collect_git_changed_files(root: str, common_git_dir: str, dev_branch: str, cur_branch: str) -> tuple[list[str], str]:
+    if not common_git_dir:
+        return [], ""
     import subprocess
 
     changed: list[str] = []
-    base_ref = ""
-    if dev_branch and cur_branch != dev_branch:
-        cur_sha = _read_git_ref_sha(common_git_dir, f"refs/heads/{cur_branch}") if cur_branch else ""
-        local_sha = _read_git_ref_sha(common_git_dir, f"refs/heads/{dev_branch}")
-        remote_sha = _read_git_ref_sha(common_git_dir, f"refs/remotes/origin/{dev_branch}")
-        chosen_ref = ""
-        chosen_sha = ""
-        if local_sha and remote_sha and local_sha != remote_sha:
-            # Under zero-checkout `git fetch`, local `<devBranch>` may lag behind `origin/<devBranch>`.
-            local_behind_remote, _ = _run_git(root, ["merge-base", "--is-ancestor", local_sha, remote_sha])
-            if local_behind_remote:
-                chosen_ref, chosen_sha = f"origin/{dev_branch}", remote_sha
-            else:
-                remote_behind_local, _ = _run_git(root, ["merge-base", "--is-ancestor", remote_sha, local_sha])
-                if remote_behind_local:
-                    chosen_ref, chosen_sha = dev_branch, local_sha
-                else:
-                    remote_anc_head, _ = _run_git(root, ["merge-base", "--is-ancestor", remote_sha, "HEAD"])
-                    if remote_anc_head:
-                        chosen_ref, chosen_sha = f"origin/{dev_branch}", remote_sha
-                    else:
-                        chosen_ref, chosen_sha = dev_branch, local_sha
-        elif local_sha:
-            chosen_ref, chosen_sha = dev_branch, local_sha
-        elif remote_sha:
-            chosen_ref, chosen_sha = f"origin/{dev_branch}", remote_sha
-        if chosen_ref and chosen_sha and (not cur_sha or cur_sha != chosen_sha):
-            base_ref = chosen_ref
+    base_ref = _resolve_git_base_ref(root, common_git_dir, dev_branch, cur_branch)
 
     # Run status and branch diff concurrently when both are needed (~18ms total instead of ~38ms sequential)
     try:
@@ -266,7 +287,7 @@ def _collect_git_changed_files(root: str, common_git_dir: str, dev_branch: str, 
             if cp:
                 changed.append(cp)
 
-    return list(dict.fromkeys(changed))
+    return list(dict.fromkeys(changed)), base_ref
 
 
 def _check_residual_worktrees(root: str, common_git_dir: str, manifest: dict[str, Any]) -> list[str]:
@@ -581,56 +602,6 @@ def _audit_html_prototypes(root: str, renderer_mod: Any, manifest: dict[str, Any
     return blockers, warnings
 
 
-def _is_test_or_archived_path(rel_posix: str) -> bool:
-    clean = strip_leading_dot_slash(rel_posix)
-    if clean == "_sdlc/_archived" or clean.startswith("_sdlc/_archived/"):
-        return True
-    parts = clean.split("/")
-    if any(p in ("tests", "test", "__tests__", "fixtures", "__pycache__") for p in parts[:-1]):
-        return True
-    bname = parts[-1]
-    if bname.startswith("test_") or bname.endswith(("_test.py", ".test.ts", ".test.tsx", ".spec.ts")):
-        return True
-    return False
-
-
-def _scan_secrets(root: str, candidate_rels: list[str]) -> list[str]:
-    blockers: list[str] = []
-    seen: set[str] = set()
-
-    deploy_dir = os.path.join(root, "_sdlc", "deploy")
-    all_rels = list(candidate_rels)
-    if os.path.isdir(deploy_dir):
-        for wroot, dirs, files in os.walk(deploy_dir):
-            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
-            for fn in sorted(files):
-                rel = os.path.relpath(os.path.join(wroot, fn), root).replace("\\", "/")
-                all_rels.append(rel)
-
-    for rel in all_rels:
-        clean = strip_leading_dot_slash(rel)
-        if not clean or clean in seen or _is_test_or_archived_path(clean):
-            continue
-        seen.add(clean)
-        bname = os.path.basename(clean)
-        if bname in _SKIP_SECRET_BASENAMES or bname.lower().endswith(_SKIP_SECRET_EXTS):
-            continue
-        abs_p = os.path.join(root, *clean.split("/"))
-        if not os.path.isfile(abs_p):
-            continue
-        try:
-            if os.path.getsize(abs_p) > 2 * 1024 * 1024:
-                continue
-            with open(abs_p, "r", encoding="utf-8", errors="ignore") as f:
-                content = f.read()
-        except Exception:
-            continue
-        for fast_tok, rx, label in SECRET_CHECKS:
-            if fast_tok in content and rx.search(content):
-                blockers.append(f"文件 `{clean}` 疑似包含明文密钥/私钥（命中：{label}）")
-    return blockers
-
-
 def _has_substantive_sql(abs_path: str) -> bool:
     if not os.path.isfile(abs_path):
         return False
@@ -803,7 +774,10 @@ def run_audit(
     else:
         with open(readme_path, "r", encoding="utf-8") as rf:
             actual_readme = rf.read()
-        if actual_readme != expected_readme:
+        if (
+            actual_readme != expected_readme
+            and actual_readme.replace(_LEGACY_README_SECRET_SUFFIX, "") != expected_readme
+        ):
             msg = "`_sdlc/README.md` 与唯一事实源 `_sdlc/manifest.json` 不同步（请运行 `render-sdlc-readme.py` 重绘）"
             if norm_mode == "deliverable" and role == "developer":
                 warnings.append(f"{msg}［@Developer 无权改 README.md，提醒 @Tech-Lead 同步］")
@@ -848,16 +822,20 @@ def run_audit(
             checked.append("零残留 Task Worktree 与临时锁")
 
     # 4. Frozen paths & protected DB `full/` baseline immutability + flat `deploy/infra/`
-    changed_files = _collect_git_changed_files(root, common_git_dir, dev_branch, cur_branch) if common_git_dir else []
+    changed_files, base_ref = (
+        _collect_git_changed_files(root, common_git_dir, dev_branch, cur_branch) if common_git_dir else ([], "")
+    )
     frozen_patterns = get_frozen_patterns(manifest)
     protected_full = get_protected_full_patterns(manifest)
 
     has_prior_manifest_commit = True
+    has_release_tag = False
     if common_git_dir and norm_mode in ("deliverable", "pre-release"):
-        # Only query git log if a protected full/ path actually appears in changed_files
+        # Only query git log / tags if a protected full/ path actually appears in changed_files
         if any(any(matches_sdlc_pattern(cf, pat) for pat in protected_full) for cf in changed_files):
             ok_log, sha = _run_git(root, ["log", "-n", "1", "--format=%H", "--", "_sdlc/manifest.json"])
             has_prior_manifest_commit = bool(ok_log and sha.strip())
+            has_release_tag = _has_any_semver_release_tag(common_git_dir)
 
     for cf in changed_files:
         if cf.startswith("_sdlc/_archived/"):
@@ -868,7 +846,27 @@ def run_audit(
         if norm_mode in ("deliverable", "pre-release") and has_prior_manifest_commit:
             for pat in protected_full:
                 if matches_sdlc_pattern(cf, pat):
+                    m_full = VALID_BOOTSTRAP_FULL_SQL_RE.match(cf)
+                    abs_cf = os.path.join(root, *cf.split("/"))
+                    if m_full and os.path.isfile(abs_cf):
+                        check_ref = base_ref or "HEAD"
+                        existed_in_base, _ = _run_git(root, ["cat-file", "-e", f"{check_ref}:{cf}"])
+                        if not existed_in_base:
+                            try:
+                                with open(abs_cf, "r", encoding="utf-8", errors="ignore") as f_sql:
+                                    if not f_sql.read().strip():
+                                        blockers.append(f"严禁提交空 SQL 基线脚本：`{cf}`")
+                            except Exception:
+                                blockers.append(f"无法读取 SQL 基线脚本：`{cf}`")
+                            break
+                        env_tag = (m_full.group(1) or "").lower()
+                        if env_tag and env_tag != "prd" and not has_release_tag:
+                            warnings.append(
+                                f"项目首次发版打 Tag 前调整了非生产环境初始种子 `{cf}`（首个版本正式上线打 Tag 后将锁定只读，后续变更请统一走 `delta/`）"
+                            )
+                            break
                     blockers.append(f"研发/预发布期严禁修改生产全量基线 `{cf}`（`full/` 仅在上线后 `gzdc-sdlc-archive` 合流）")
+                    break
 
     infra_root = os.path.join(sdlc_dir, "deploy", "infra")
     if os.path.isdir(infra_root) and not os.path.isfile(os.path.join(infra_root, "_ref.md")):
@@ -1080,12 +1078,6 @@ def run_audit(
     warnings.extend(proto_w)
     if not proto_b:
         checked.append("HTML 原型离线直开与本地相对引用完整性通过")
-
-    # 8. High-confidence secret scan
-    sec_b = _scan_secrets(root, changed_files)
-    blockers.extend(sec_b)
-    if not sec_b:
-        checked.append("机密与明文私钥扫描通过")
 
     ok = len(blockers) == 0
     if norm_mode == "pre-release":

@@ -72,6 +72,12 @@ OPS_ALLOWED_DB_DELTA_FILE_RE = re.compile(
 OPS_ALLOWED_DB_DELTA_DIR_RE = re.compile(
     r"^_sdlc/deploy/db(?:/[^/]+(?:/delta(?:/[^/]+)?)?)?$"
 )
+OPS_ALLOWED_DB_FULL_ENV_SEED_RE = re.compile(
+    r"^_sdlc/deploy/db/[^/]+/full/full_02_Seed_[A-Za-z0-9_-]+\.sql$"
+)
+OPS_ALLOWED_DB_FULL_DIR_RE = re.compile(
+    r"^_sdlc/deploy/db(?:/[^/]+(?:/full)?)?$"
+)
 OPS_ALLOWED_ARCHIVE_RE = re.compile(
     r"^_sdlc/_archived(?:/[A-Za-z0-9._-]+(?:/deploy(?:/.*)?)?)?$"
 )
@@ -454,6 +460,13 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
                     f"[gzdc-sdlc · Ops 角色门禁] 当前为 `agent-hub` AI 团队托管工作区，不存在 `local` 本机部署环境，"
                     f"严禁 @Ops 修改或部署仅供人类个人电脑调试的 `{clean}`。"
                 )
+        if OPS_ALLOWED_DB_FULL_ENV_SEED_RE.match(clean):
+            if is_ops_initial_full_env_seed(root, clean):
+                return ""
+            return (
+                f"[gzdc-sdlc · Ops 角色门禁] 分环境初始种子基线 `{clean}` 已在基准分支落盘锁定，"
+                "后续迭代严禁直接覆写既有 `full/` 基线，请改写增量脚本 `delta/{x.y.z}/{x.y.z}_02_Seed_{env}.sql`（正式上线归档时由 @Tech-Lead 合流）。"
+            )
         if (
             ACTIVE_SPRINT_FILE_RE.match(clean)
             or clean == ALT_PRD_DEPLOY_LOCK_REL
@@ -467,8 +480,8 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
         ):
             return ""
         return (
-            f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（基础设施编排、数据迁移与多环境部署负责人），严禁修改业务源码、单元测试、原型、`manifest.json`、`db/**/full/` 基线或 `01_DDL.sql` / 通用 `02_Seed.sql`（目标 `{clean}` 被拦截；"
-            "可写范围仅限 `_sdlc/deploy/infra/` 部署编排脚本、`_sdlc/_archived/<YYYYMMDD>/deploy/` 旧环境归档、分环境 `02_Seed_{env}.sql` 与 `03_Data*.sql` 数据迁移脚本、活跃 `sprint{x.y.z}.md` 任务状态列、单次生产部署锁、本机 CLI 配置目录及 `/tmp/`）。"
+            f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（基础设施编排、数据迁移与多环境部署负责人），严禁修改业务源码、单元测试、原型、`manifest.json`、既有 `db/**/full/` 基线或 `01_DDL.sql` / 通用 `02_Seed.sql`（目标 `{clean}` 被拦截；"
+            "可写范围仅限 `_sdlc/deploy/infra/` 部署编排脚本、`_sdlc/_archived/<YYYYMMDD>/deploy/` 旧环境归档、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子、`delta/{x.y.z}/` 分环境 `02_Seed_{env}.sql` 与 `03_Data*.sql` 数据迁移脚本、活跃 `sprint{x.y.z}.md` 任务状态列、单次生产部署锁、本机 CLI 配置目录及 `/tmp/`）。"
             "若发现业务源码或 `01_DDL.sql` 模型自身缺陷，请将任务置为 `🔧 待Dev修复` 并在末尾交接 `@Developer`。"
         )
 
@@ -770,6 +783,48 @@ def has_active_prd_deploy_lock(root: str) -> bool:
                     return True
             except Exception:
                 continue
+    return False
+
+
+def is_ops_initial_full_env_seed(root: str, rel_posix: str) -> bool:
+    """Allow `@Ops` to bootstrap a brand-new `db/<db_id>/full/full_02_Seed_{env}.sql` when it does not yet
+    exist on disk, is untracked, or was newly added on the current Sprint branch (absent from `<devBranch>`).
+    Once committed on `<devBranch>`, `full_02_Seed_{env}.sql` is locked read-only and future changes use `delta/`.
+    """
+    clean = strip_leading_dot_slash(rel_posix)
+    if not OPS_ALLOWED_DB_FULL_ENV_SEED_RE.match(clean) or not root:
+        return False
+
+    abs_target = os.path.join(root, *clean.split("/"))
+    if not os.path.exists(abs_target):
+        return True
+
+    ok_repo, is_wt = _run_git(root, ["rev-parse", "--is-inside-work-tree"])
+    if not (ok_repo and is_wt.lower() == "true"):
+        return False
+
+    ok_tracked, _ = _run_git(root, ["ls-files", "--error-unmatch", "--", clean])
+    if not ok_tracked:
+        return True
+
+    policy_root = resolve_policy_root(root)
+    manifest = load_manifest(policy_root)
+    git_cfg = manifest.get("git") if isinstance(manifest.get("git"), dict) else {}
+    dev_branch = str(git_cfg.get("devBranch") or "").strip()
+    cur_branch = read_git_head_branch(root)
+    if dev_branch and cur_branch and cur_branch != dev_branch:
+        base_ref = ""
+        ok_rem, _ = _run_git(root, ["rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{dev_branch}"])
+        if ok_rem:
+            base_ref = f"origin/{dev_branch}"
+        else:
+            ok_loc, _ = _run_git(root, ["rev-parse", "--verify", "--quiet", f"refs/heads/{dev_branch}"])
+            if ok_loc:
+                base_ref = dev_branch
+        if base_ref:
+            ok_in_base, _ = _run_git(root, ["cat-file", "-e", f"{base_ref}:{clean}"])
+            if not ok_in_base:
+                return True
     return False
 
 

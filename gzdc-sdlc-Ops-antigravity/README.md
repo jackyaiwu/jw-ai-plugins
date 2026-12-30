@@ -1,6 +1,6 @@
-# GZDC SDLC (Ops) — Antigravity 版 (`gzdc-sdlc-Ops-antigravity` · `gzdc-sdlc-ops-antigravity` v2.10.1)
+# GZDC SDLC (Ops) — Antigravity 版 (`gzdc-sdlc-Ops-antigravity` · `gzdc-sdlc-ops-antigravity` v2.10.2)
 
-面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（基础设施编排、存量数据迁移与远端多环境部署负责人）** 角色的 **Antigravity** 专用插件：负责编写维护扁平化 `_sdlc/deploy/infra/` 部署脚本（旧环境淘汰脚本统一归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）与分环境 `02_Seed_{env}.sql`、`03_Data*.sql` 数据迁移脚本，执行 `dev / test / uat / cs` 免确认自动部署（新空库自动跑 `full/` + `delta/`，`agent-hub` 模式硬拦截 `local` 本机部署）与 `prd` 审批部署（必经 `⏳ 待PO批准上线` PO 确认），完成后汇报实际可达地址并置为 `🔵 待QA验收({env})` 交接 `@QA`，**Hook 全局锁定业务代码、原型、`manifest.json`、`db/**/full/` 与 `01_DDL` 只读**。
+面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（基础设施编排、存量数据迁移与远端多环境部署负责人）** 角色的 **Antigravity** 专用插件：负责编写维护扁平化 `_sdlc/deploy/infra/` 部署脚本（旧环境淘汰脚本统一归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子及 `delta/` 分环境 `02_Seed_{env}.sql`、`03_Data*.sql` 数据迁移脚本，执行 `dev / test / uat / cs` 免确认自动部署（新空库自动跑 `full/` + `delta/`，`agent-hub` 模式硬拦截 `local` 本机部署）与 `prd` 审批部署（必经 `⏳ 待PO批准上线` PO 确认），完成后汇报实际可达地址并置为 `🔵 待QA验收({env})` 交接 `@QA`，**Hook 全局锁定业务代码、原型、`manifest.json`、既有 `db/**/full/` 基线与 `01_DDL` 只读**。
 
 ---
 
@@ -15,10 +15,10 @@
 2. **扁平化部署编排、旧环境归档与数据库全量/增量迁移**：
    - **全权维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/` 与归档**：日常迭代按 `git diff --name-only <devBranch>...{x.y.z} -- _sdlc/deploy/infra/<env>/` 识别变更资源随镜像滚动更新执行；换环境或切换部署形态时用 `git mv` 将淘汰脚本归档至 **`_sdlc/_archived/<YYYYMMDD>/deploy/infra/<旧环境>/`**，编写新脚本（首次落新环境跑全套基线）并在 `{x.y.z}` 提交推送。
    - **数据库分级执行**：
-     - **`dev / test / uat / cs`（非生产 · 免确认自动执行）**：新空库自动先跑 `db/<db_id>/full/` 再叠 `delta/{x.y.z}/`；存量库需迁移或分环境种子由 `@Ops` 直接写 `delta/{x.y.z}/{x.y.z}_02_Seed_{env}.sql` / `{x.y.z}_03_Data[_{env}].sql` 执行并推送 `{x.y.z}`；仅当业务代码崩溃或 `01_DDL.sql` 模型自身缺陷时短前缀置 **`🔧 待Dev修复`** 并输出 `👉 交接：@Developer`（连续 2 次未闭环置 `⚠️ 待PO裁决` 通知 PO）。
+     - **`dev / test / uat / cs`（非生产 · 免确认自动执行）**：新空库自动先跑 `db/<db_id>/full/` 再叠 `delta/{x.y.z}/`（若目标环境的 `full/full_02_Seed_{env}.sql` 初始种子在基准分支尚不存在，允许 `@Ops` 首次新建；一旦在基准分支落盘锁定则改走 `delta/`）；存量库需迁移或分环境种子由 `@Ops` 直接写 `delta/{x.y.z}/{x.y.z}_02_Seed_{env}.sql` / `{x.y.z}_03_Data[_{env}].sql` 执行并推送 `{x.y.z}`；仅当业务代码崩溃或 `01_DDL.sql` 模型自身缺陷时短前缀置 **`🔧 待Dev修复`** 并输出 `👉 交接：@Developer`（连续 2 次未闭环置 `⚠️ 待PO裁决` 通知 PO）。
      - **`prd`（生产环境 · 必经 PO 当轮显式批准）**：先运行 `python3 <plugin_root>/scripts/audit-sdlc.py --mode pre-release` 并只读探查 `prd` 库与集群，完成脚本准备后短前缀置 **`⏳ 待PO批准上线`** 汇报完整执行清单等待拍板；获 PO 当轮确认后建单次短效锁 `_sdlc/.prd-deploy-lock`（或 `.agents/.prd-deploy-lock`）执行并在完成后**立即删锁**（报错即删锁置 `⚠️ 待PO裁决` 通知 PO）。
    - **就绪汇报与交接**：按实际可达地址（如宿主机 IP:端口或已映射域名）汇报，确认脚本改动已 `git push origin {x.y.z}`，短前缀（仅前 8 列、禁 `includeContent: true`）更新为 **`🔵 待QA验收({env})`** 并在末尾输出 **`👉 交接：@QA`**。
-   - **硬门禁禁止**：严禁建 `.WorkTree` 或执行归档合并；严禁修改业务源码、单元测试、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、`db/**/full/` 及 `01_DDL.sql` / 通用 `02_Seed.sql`。
+   - **硬门禁禁止**：严禁建 `.WorkTree` 或执行归档合并；严禁修改业务源码、单元测试、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、已在基准分支落盘的既有 `db/**/full/` 基线及 `01_DDL.sql` / 通用 `02_Seed.sql`。
 
 ---
 
@@ -61,7 +61,7 @@
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
 | **存量数据核查与多环境部署** | `/gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO；仅 `prd` 需 `pre-release` + `⏳ 待PO批准上线` PO 确认，异常置 `⚠️ 待PO裁决` 即刻通知 PO），部署 `{env}` 完成后置为 `🔵 待QA验收({env})` 交接 `@QA`。 |
-| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ QA通过({env})`（无 `❌ QA未通过({env})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排与 `delta/` 增量脚本完整无明文密钥。 |
+| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ QA通过({env})`（无 `❌ QA未通过({env})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |
 
 ---
 

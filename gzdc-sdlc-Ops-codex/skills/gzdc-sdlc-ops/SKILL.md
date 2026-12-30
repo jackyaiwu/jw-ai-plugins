@@ -10,7 +10,7 @@ description: >-
 本技能用于按照唯一事实源 `_sdlc/manifest.json` 登记的目标环境（`agent-hub` 托管模式下为远端 `dev / test / uat / cs / prd`，**不含 `local`**；个人 `solo` 可含 `local`），维护扁平化 `_sdlc/deploy/infra/` 部署编排、处理数据库全新 `full/` 初始化或存量 `03_Data` 数据迁移，并将版本 `{x.y.z}` 部署至 `{env}`。
 
 > **运维角色（`@Ops`）权责边界与安全红线**：
-> 1. **拥有部署编排与存量迁移编写权，业务代码与 `01_DDL` 严格只读**：`@Ops` 可读写并推送 `_sdlc/deploy/infra/**`、`_sdlc/_archived/<YYYYMMDD>/deploy/**`、以及 `delta/{x.y.z}/` 下的分环境 `{x.y.z}_02_Seed_{env}.sql` 与 `{x.y.z}_03_Data*.sql`；对业务源码、单测、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、`db/**/full/` 及 `{x.y.z}_01_DDL.sql` / 通用 `02_Seed.sql` **100% 只读**。
+> 1. **拥有部署编排、首次环境初始种子新建与存量迁移编写权，业务代码与 `01_DDL` 严格只读**：`@Ops` 可读写并推送 `_sdlc/deploy/infra/**`、`_sdlc/_archived/<YYYYMMDD>/deploy/**`、首次新建在基准分支尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子，以及 `delta/{x.y.z}/` 下的分环境 `{x.y.z}_02_Seed_{env}.sql` 与 `{x.y.z}_03_Data*.sql`；对业务源码、单测、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、已在基准分支落盘的既有 `db/**/full/` 基线及 `{x.y.z}_01_DDL.sql` / 通用 `02_Seed.sql` **100% 只读**。
 > 2. **`agent-hub` 严禁部署 `local` 本机环境**：存在 `.role.*.md` 时 Hook 硬拦截执行 `infra/local/`。
 > 3. **环境审批分级**：非生产免确认自动执行（新空库自动跑 `full/` + `delta/`，存量库直接写 `03_Data` 执行；仅代码崩溃或 `01_DDL` 缺陷置 `🔧 待Dev修复` 打回 `@Developer`，同一问题修改 2 次未闭环置 `⚠️ 待PO裁决` 通知 PO）；`prd` 未获 PO 当轮批准前只做只读预检与脚本准备，置 `⏳ 待PO批准上线` 等拍板。
 
@@ -36,7 +36,7 @@ description: >-
 
 当 `databases` 非空时，先只读连接 `{env}` 数据库探查：
 1. **情形 A：全新空库**：
-   - **非生产**：免确认自动按序跑 `full/full_01_DDL.sql` → `full/full_02_Seed[.sql|_{env}.sql]` → 本版 `delta/{x.y.z}/`（仅 PO 显式要求时才跨库搬历史数据）；
+   - **非生产**：若该环境的 `full/full_02_Seed_{env}.sql` 初始种子尚不存在，可由 `@Ops` 按需首次新建；免确认自动按序跑存在的 `full/full_01_DDL.sql` → `full/full_02_Seed[.sql|_{env}.sql]` → 本版 `delta/{x.y.z}/`（仅 PO 显式要求时才跨库搬历史数据）；
    - **`prd` 生产**：严禁擅自建库导数，先置 `⏳ 待PO批准上线` 向 PO 汇报执行计划等拍板。
 2. **情形 B：已有存量表与数据**：
    - 需分环境种子或存量清洗迁移时，由 `@Ops` 直接编写 `delta/{x.y.z}/{x.y.z}_02_Seed_{env}.sql` 或 `{x.y.z}_03_Data[_{env}].sql`；

@@ -55,7 +55,7 @@ description: >-
        }
      }
      ```
-   - **机密与依赖软链隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **本地配置与依赖软链 `.gitignore` 隔离**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地 MCP 配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；Outline API Token 仅存于上述 MCP 配置文件，不写入 `_sdlc/scrum/_ref.md`。
    - *(若本次是新写入 `.qwen/settings.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户刷新或重开 Qwen Code 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*
    - *(注：`agent-hub` `.role.*.md` 环境下 `outline` MCP 已由平台自动注入，直接按 `outlineRootFolder` 定位或幂等创建 `<项目名>` -> `迭代管理` -> `Backlog` / `sprint{x.y.z}` / `completed`，本地仅写 `_sdlc/scrum/_ref.md`，严禁双写实体 `.md`。)*
 3. **生成 `_sdlc/` 目录、写入唯一事实源 `manifest.json` 并由脚本生成 `_sdlc/README.md`**：

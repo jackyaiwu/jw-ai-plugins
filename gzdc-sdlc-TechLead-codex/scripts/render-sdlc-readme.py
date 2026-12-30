@@ -292,7 +292,7 @@ def render_readme_markdown(root: str, manifest: dict[str, Any], custom_notes: st
     lines: list[str] = [
         "# 项目 SDLC 总指引 (`_sdlc/README.md`)",
         "",
-        "> **自动生成视图（请勿手工双写）**：项目的唯一机器事实源（Golden Source）为同目录下的 **`_sdlc/manifest.json`**。变更版本、环境、子项目或配置后，请运行插件 `scripts/render-sdlc-readme.py` 自动重绘本文件。严禁写入任何明文密码、私钥或真实 API Key。",
+        "> **自动生成视图（请勿手工双写）**：项目的唯一机器事实源（Golden Source）为同目录下的 **`_sdlc/manifest.json`**。变更版本、环境、子项目或配置后，请运行插件 `scripts/render-sdlc-readme.py` 自动重绘本文件。",
         "",
         "---",
         "",

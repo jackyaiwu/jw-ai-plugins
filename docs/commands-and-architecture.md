@@ -43,7 +43,7 @@
 | :--- | :--- | :--- | :--- |
 | **`gzdc-project-onboarder`** | `solo`, `tech-lead` | 读写权限（`discover` 阶段严格只读） | **老项目接入管家**：两阶段工作——`discover` 只读盘点代码子项目、数据库、存量资产与全仓引用脚本；`apply` 统一将存量 SQL/部署/原型物理迁入 `_sdlc/`、同步全仓引用并返回精确的 `原路径 -> _sdlc 新路径` 对照表。 |
 | **`gzdc-task-coder`** | `solo`, `developer` | **Worktree 隔离读写**（禁用 `outline` MCP 与嵌套子智能体） | **单任务 Worktree 并行编码员**：由主控在严格零重叠分波后并发唤起，仅在各自专属 `../.WorkTree/<repo>/<TaskID>`（`task/<TaskID>` 分支）内遵守 `SiblingReservedFiles` 同波禁改文件围栏完成编码、定向轻量单测与本地 commit。 |
-| **`gzdc-deliverable-auditor`** | `solo`, `tech-lead`, `developer`, `qa` | **纯只读工具**（禁用一切写文件工具） | **交付物合规审计员**：提测或提交前只读核验 `_sdlc/README.md` ↔ `manifest.json` 一致性、冻结端零触碰、Sprint 15 态与纯净契约同步、离线 HTML 原型完整基线与 1:1 产品保真顶栏隔离及 `flow-*.html` 合规性、`full/` 基线未篡改及无明文密钥泄露。 |
+| **`gzdc-deliverable-auditor`** | `solo`, `tech-lead`, `developer`, `qa` | **纯只读工具**（禁用一切写文件工具） | **交付物合规审计员**：提测或提交前只读核验 `_sdlc/README.md` ↔ `manifest.json` 一致性、冻结端零触碰、Sprint 15 态与纯净契约同步、离线 HTML 原型完整基线与 1:1 产品保真顶栏隔离及 `flow-*.html` 合规性，以及既有 `full/` 基线未篡改。 |
 | **`gzdc-release-gatekeeper`** | `solo`, `tech-lead`, `ops`, `qa` | **纯只读工具**（禁用一切写文件工具） | **发版双模式守门官**：`pre-release` 输出发版前 `GO / NO-GO` 检查单（确保上线任务全量 `✅ QA通过({env})` 且无 `❌ QA未通过({env})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）；`post-release` 复核上线归档合流、延期迁出与 Git 分支/Tag 收口完整性（`ARCHIVE PASS`）。 |
 
 ---
