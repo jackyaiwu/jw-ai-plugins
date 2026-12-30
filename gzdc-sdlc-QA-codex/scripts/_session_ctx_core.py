@@ -48,7 +48,7 @@ ROLE_BANNERS = {
     ),
     "ops": (
         "当前角色模式：`@Ops`（基础设施编排、数据迁移与远端多环境部署负责人）—— "
-        "`agent-hub` 模式下严禁部署 `local` 本机环境；全权维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/`（淘汰旧脚本 `git mv` 归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`，迭代按 `git diff <devBranch>...{x.y.z}` 识别变更资源）及分环境 `02_Seed_{env}.sql`、`03_Data*.sql`："
+        "`agent-hub` 模式下严禁部署 `local` 本机环境；全权维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/`（淘汰旧脚本 `git mv` 归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`，迭代按 `git diff <devBranch>...{x.y.z}` 识别变更资源）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子及 `delta/{x.y.z}/` 分环境 `02_Seed_{env}.sql`、`03_Data*.sql`："
         "`dev/test/uat/cs` 免确认自动部署（新空库自动跑 `full/` + `delta/`，存量库写 `03_Data` 执行推送；仅业务代码或 `01_DDL` 缺陷置 `🔧 待Dev修复` 打回 `@Developer`）；"
         "`prd` 先跑 `audit-sdlc.py --mode pre-release` 与只读预检，置 `⏳ 待PO批准上线` 等 PO 当轮批准后用单次 `.prd-deploy-lock` 执行即删；"
         "就绪后汇报实际可达地址，短前缀置 `🔵 待QA验收({env})` 并输出 `👉 交接：@QA`。"

@@ -5,6 +5,15 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.2] - 2026-12-30
+
+### Changed
+- **开放新项目 / 新环境 `@Ops` 首次新建 `full/full_02_Seed_{env}.sql` 环境初始种子与 `audit-sdlc.py` 首次建基线豁免（全 20 目标同步）**：
+  - `guard-sdlc-paths.py`、`guard-dangerous-cmd.py` 与 `_sdlc_utils.py`（`is_ops_initial_full_env_seed`）新增新项目/新环境初始种子冷启动放行：当 `_sdlc/deploy/db/<db_id>/full/full_02_Seed_{env}.sql` 在本地尚不存在、未追踪或为当前版本分支 `{x.y.z}` 首次新增（尚未落入 `<devBranch>` 基准分支）时，允许 `@Ops` 首次创建并在当期分支内调优（含 `mkdir -p _sdlc/deploy/db/<db_id>/full` 与 Shell 重定向写入）；一旦合入 `<devBranch>` 落定基线后即自动锁定只读，后续变更严格走 `delta/{x.y.z}/{x.y.z}_02_Seed_{env}.sql`，且继续硬拦截 `@Ops` 修改 `full_01_DDL.sql` 或跨环境通用 `full_02_Seed.sql`。
+  - `scripts/audit-sdlc.py`（`--mode deliverable | pre-release`）对相对 `<devBranch>` 首次新建的非空 `full_01_DDL.sql` / `full_02_Seed[_{env}].sql` 基线脚本自动豁免阻断（空文件仍拦截），并在仓库尚未产生任何已发版语义化 Git Tag 前将非 `prd` 环境 `full_02_Seed_{env}.sql` 调整降级为 `Warning` 提醒（发版打 Tag 后及对既有 `full_01_DDL.sql` / `full_02_Seed_prd.sql` 的修改保持 `Blocker` 硬阻断）。
+- **移除插件中「禁止向 Git 仓库提交明文密码/密钥」的规定与 `audit-sdlc.py` 明文密钥扫描拦截（适配企业内网私有 Git 仓库）**：
+  - 移除 `rules/AGENTS.md`、`gzdc-sdlc-{db,infra,qa,archive}`、`gzdc-deliverable-auditor`、`gzdc-release-gatekeeper` 及 `render-sdlc-readme.py` 中禁止向 Git SQL/部署脚本写入明文密码、私钥或 API Key 的规则限制，并移除 `audit-sdlc.py` 中的 `_scan_secrets` 密钥阻断扫描（同时向下兼容旧版已渲染 `_sdlc/README.md` 的提示行，保留本机 `.gitignore` 对 CLI/MCP 配置文件的隔离约定）。
+
 ## [2.10.1] - 2026-12-30
 
 ### Changed

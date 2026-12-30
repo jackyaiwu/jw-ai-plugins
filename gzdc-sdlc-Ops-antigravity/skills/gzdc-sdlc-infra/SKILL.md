@@ -56,7 +56,6 @@ _sdlc/
 3. **部署环境与业务域名解耦**：
    - 平台环境配置只定义部署宿主机 IP 或 K8s Context，不绑定域名；默认部署完成后直接以实际可达地址（如 `http://<宿主机IP>:<端口>` 或集群入口地址）交付验证并汇报 PO；
    - 仅当人类 PO 在群内明确要求为项目/子项目绑定业务域名时，才将域名写入对应 `<env>/` 部署脚本（如 Ingress / Nginx）并在 `manifest.json` 的 `environments.<env>.domains` 中登记。
-4. **`local` 禁令、`prd` 审批与机密红线**：
+4. **`local` 禁令与 `prd` 审批红线**：
    - 存在 `.role.*.md`（`agent-hub` 模式）时，Hook 硬拦截执行 `infra/local/` 部署；
-   - 严禁在纳入 Git 的脚本或 YAML 中硬编码明文密码、私钥或 API Key；
    - 任何针对 `prd/` 的真实部署执行或高危资源删除（生产 `kubectl delete`、`helm uninstall`、云资源销毁、数据卷删除）必须由 `@Ops`（或 `solo`）先汇报影响面并获人类 PO 当轮显式批准。

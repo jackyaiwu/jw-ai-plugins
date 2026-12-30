@@ -21,6 +21,7 @@ from _sdlc_utils import (
     get_protected_full_patterns,
     has_active_archive_lock,
     has_active_init_lock,
+    is_ops_initial_full_env_seed,
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
@@ -339,6 +340,8 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
         protected_patterns = get_protected_full_patterns(manifest)
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):
+                continue
+            if role == "ops" and is_ops_initial_full_env_seed(root, rel_posix):
                 continue
             if role in ("developer", "ops", "qa"):
                 return build_pre_tool_decision(

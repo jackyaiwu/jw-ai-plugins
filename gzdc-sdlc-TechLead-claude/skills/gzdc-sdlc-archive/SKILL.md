@@ -13,7 +13,7 @@ description: >-
 
 ## 阶段 A：发版前秒级把关（Pre-Release）
 
-正式发布 `prd` 前，直接运行 `<50ms` **`python3 <plugin_root>/scripts/audit-sdlc.py --mode pre-release`**（Outline 模式可传 `--scrum-text-file`）核验活跃 `sprint{x.y.z}` 非取消任务均已达成非生产 **`✅ QA通过({env})`**、`infra/prd/` 齐备、`delta/{x.y.z}/` 命名合规无空文件且无明文密钥。
+正式发布 `prd` 前，直接运行 `<50ms` **`python3 <plugin_root>/scripts/audit-sdlc.py --mode pre-release`**（Outline 模式可传 `--scrum-text-file`）核验活跃 `sprint{x.y.z}` 非取消任务均已达成非生产 **`✅ QA通过({env})`**、`infra/prd/` 齐备且 `delta/{x.y.z}/` 命名合规无空文件。
 
 ---
 

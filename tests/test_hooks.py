@@ -2598,7 +2598,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.10.1")
+        self.assertEqual(m_claude["version"], "2.10.2")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2625,7 +2625,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.10.1")
+                self.assertEqual(pjson["version"], "2.10.2")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -2876,13 +2876,6 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
             )
             (root / "legacy").mkdir(exist_ok=True)
             (root / "legacy" / "touched.py").write_text("x = 1\n", encoding="utf-8")
-            (root / "api").mkdir(exist_ok=True)
-            (root / "api" / "leak.pem").write_text(
-                "-----BEGIN RSA PRIVATE KEY-----\n"
-                + ("MIIEpAIBAAKCAQEA0123456789abcdef0123456789abcdef0123456789abcdef\n" * 3)
-                + "-----END RSA PRIVATE KEY-----\n",
-                encoding="utf-8",
-            )
             (full_dir / "full_01_DDL.sql").write_text("CREATE TABLE base(id INT);\n-- illegal edit\n", encoding="utf-8")
             (scrum / "sprint0.2.0.md").write_text(
                 (scrum / "sprint0.2.0.md").read_text(encoding="utf-8")
@@ -2897,7 +2890,6 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
             self.assertIn("legacy/touched.py", joined_b)
             self.assertIn("full_01_DDL.sql", joined_b)
             self.assertIn("脱表", joined_b)
-            self.assertIn("PRIVATE KEY", joined_b)
 
             # 4. Post-archive mode: INCOMPLETE before full/ merge, tag & branch cleanup (even without --archived-version!), ARCHIVE PASS once completed
             subprocess.run(["git", "checkout", "--", "."], cwd=root, check=True, capture_output=True)
@@ -3143,6 +3135,139 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
             )
             parsed_ref = _sdlc_utils.parse_scrum_outline_ref(str(ref_file))
             self.assertEqual(parsed_ref["active_sprint_title"], "sprint0.8.6")
+
+    def test_ops_initial_full_env_seed_bootstrap_and_audit_pre_tag_exemption(self) -> None:
+        renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+        ops_codex = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "greenfield"
+            manifest = {
+                "projectName": "greenfield",
+                "projectCode": "GRN",
+                "currentVersion": "0.1.0",
+                "databases": ["main"],
+                "subprojects": [
+                    {"id": "backend", "path": "backend/", "type": "backend", "status": "active", "has_ui": False, "description": "Backend"},
+                ],
+                "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                "designPreview": {"mode": "none"},
+                "environments": {"dev": "10.0.0.11", "prd": "10.0.0.22"},
+            }
+            create_sdlc_repo(root, manifest=manifest)
+            subprocess.run([sys.executable, str(renderer), str(root)], check=True, capture_output=True)
+
+            scrum = root / "_sdlc" / "scrum"
+            scrum.mkdir(parents=True)
+            (scrum / "sprint0.1.0.md").write_text(
+                "# Sprint 0.1.0\n\n"
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| GRN-S0.1.0-001 | ✨ 需求 | 首次部署 | backend | 核心 | 🔷 正常 | 🚀 待Ops部署 | Wave 1 | 1. 无UI<br>2. 初始化DB<br>3. backend/app.py<br>4. pytest |\n",
+                encoding="utf-8",
+            )
+            (root / "_sdlc" / "deploy" / "db" / "main" / "delta" / "0.1.0").mkdir(parents=True)
+            full_dir = root / "_sdlc" / "deploy" / "db" / "main" / "full"
+            full_dir.mkdir(parents=True)
+            (full_dir / "full_01_DDL.sql").write_text("CREATE TABLE users(id INT PRIMARY KEY);\n", encoding="utf-8")
+
+            subprocess.run(["git", "init", "-b", "dev"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init sdlc"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "0.1.0"], cwd=root, check=True, capture_output=True)
+
+            # 1. @Ops creating non-existent `full/full_02_Seed_dev.sql` via tool & shell -> ALLOWED
+            seed_rel = "_sdlc/deploy/db/main/full/full_02_Seed_dev.sql"
+            add_patch = f"*** Begin Patch\n*** Add File: {seed_rel}\n+INSERT INTO users VALUES (1);\n*** End Patch\n"
+            res_add = run_hook(
+                ops_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"command": add_patch}},
+                ["--host", "codex", "--role", "ops", "--mode", "write"],
+            )
+            self.assertEqual(res_add, {}, f"Ops must be allowed to create missing {seed_rel}")
+
+            res_shell_create = run_hook(
+                ops_codex,
+                "guard-dangerous-cmd.py",
+                {
+                    "cwd": str(root),
+                    "tool_name": "Bash",
+                    "tool_input": {
+                        "command": f"mkdir -p _sdlc/deploy/db/main/full && echo 'INSERT INTO users VALUES (1);' > {seed_rel}"
+                    },
+                },
+                ["--host", "codex", "--role", "ops"],
+            )
+            self.assertEqual(res_shell_create, {}, "Ops shell bootstrap of missing full_02_Seed_dev.sql should pass")
+
+            # 2. Still HARD-DENIED for @Ops on `full_01_DDL.sql` and universal `full_02_Seed.sql` (even if non-existent)
+            for forbidden_full in (
+                "_sdlc/deploy/db/main/full/full_01_DDL.sql",
+                "_sdlc/deploy/db/main/full/full_02_Seed.sql",
+            ):
+                bad_patch = f"*** Begin Patch\n*** Add File: {forbidden_full}\n+SELECT 1;\n*** End Patch\n"
+                res_bad_ops = run_hook(
+                    ops_agy,
+                    "guard-sdlc-paths.py",
+                    {
+                        "cwd": str(root),
+                        "toolCall": {"name": "write_file", "args": {"Path": str(root / forbidden_full), "Content": "SELECT 1;\n"}},
+                    },
+                    ["--host", "antigravity", "--role", "ops", "--mode", "write"],
+                )
+                self.assertEqual(res_bad_ops["decision"], "deny", f"Ops must still block {forbidden_full}")
+
+            # 3. Write & commit `full_02_Seed_dev.sql` (even containing plaintext internal DB/admin password comments) on `0.1.0`:
+            #    @Ops can refine it on `0.1.0`, and `audit-sdlc.py --mode deliverable` PASSES cleanly!
+            seed_path = root / seed_rel
+            seed_path.write_text(
+                "-- ADMIN_PASSWORD=internal_dev_pw\nINSERT INTO users VALUES (1) ON CONFLICT DO NOTHING;\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", seed_rel], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "ops: bootstrap dev seed"], cwd=root, check=True, capture_output=True)
+
+            upd_patch = f"*** Begin Patch\n*** Update File: {seed_rel}\n@@\n+INSERT INTO users VALUES (2) ON CONFLICT DO NOTHING;\n*** End Patch\n"
+            res_refine_on_branch = run_hook(
+                ops_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"command": upd_patch}},
+                ["--host", "codex", "--role", "ops", "--mode", "write"],
+            )
+            self.assertEqual(res_refine_on_branch, {}, "Ops should be able to refine newly added seed before dev merge")
+
+            res_audit_new = audit_sdlc_mod.run_audit(str(root), "deliverable", role="ops")
+            self.assertTrue(res_audit_new["ok"], msg=res_audit_new)
+
+            # 4. Once merged into `dev`, `full_02_Seed_dev.sql` is locked read-only for @Ops on next branch `0.1.1`!
+            subprocess.run(["git", "checkout", "dev"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "merge", "--no-ff", "0.1.0", "-m", "merge 0.1.0"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "0.1.1"], cwd=root, check=True, capture_output=True)
+
+            res_locked_ops = run_hook(
+                ops_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"command": upd_patch}},
+                ["--host", "codex", "--role", "ops", "--mode", "write"],
+            )
+            self.assertEqual(res_locked_ops["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # Pre-first-tag edit of existing non-prd `full_02_Seed_dev.sql` (e.g., by PO/TL) emits Warning rather than Blocker;
+            # once a release tag (`0.1.0`) exists, modifying it becomes a hard Blocker.
+            seed_path.write_text("INSERT INTO users VALUES (1), (2) ON CONFLICT DO NOTHING;\n", encoding="utf-8")
+            res_pre_tag = audit_sdlc_mod.run_audit(str(root), "deliverable")
+            self.assertTrue(res_pre_tag["ok"], msg=res_pre_tag)
+            self.assertTrue(any("full_02_Seed_dev.sql" in w for w in res_pre_tag["warnings"]))
+
+            subprocess.run(["git", "tag", "0.1.0", "dev"], cwd=root, check=True, capture_output=True)
+            res_post_tag = audit_sdlc_mod.run_audit(str(root), "deliverable")
+            self.assertFalse(res_post_tag["ok"])
+            self.assertTrue(any("full_02_Seed_dev.sql" in b for b in res_post_tag["blockers"]))
 
 
 if __name__ == "__main__":
