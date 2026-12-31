@@ -17,11 +17,11 @@
      - **`dev / test / uat / cs`（非生产 · 免确认自动执行）**：新空库自动先跑 `db/<db_id>/full/` 再叠 `delta/{x.y.z}/`（若目标环境的 `full/full_02_Seed_{env}.sql` 初始种子在基准分支尚不存在，允许 `@Ops` 首次新建固化初始/测试账密；一旦在基准分支落盘锁定则改走 `delta/`）；存量库需迁移或分环境种子由 `@Ops` 直接写 `delta/{x.y.z}/{x.y.z}_02_Seed_{env}.sql` / `{x.y.z}_03_Data[_{env}].sql` 执行并推送 `{x.y.z}`；仅当业务代码崩溃或 `01_DDL.sql` 模型自身缺陷时短前缀置 **`🔧 待Dev修复`** 并输出 `👉 交接：@Developer`（连续 2 次未闭环置 `⚠️ 待PO裁决` 通知 PO）。
      - **`prd`（生产环境 · 必经 PO 当轮显式批准）**：先运行 `python3 <plugin_root>/scripts/audit-sdlc.py --mode pre-release` 并只读探查 `prd` 库与集群，完成脚本准备后短前缀置 **`⏳ 待PO批准上线`** 汇报完整执行清单等待拍板；获 PO 当轮确认后建单次短效锁 `_sdlc/.prd-deploy-lock`（或 `.agents/.prd-deploy-lock`）执行并在完成后**立即删锁**（报错即删锁置 `⚠️ 待PO裁决` 通知 PO）。
    - **就绪汇报与交接**：按实际可达地址（如宿主机 IP:端口或已映射域名）汇报，确认脚本与分环境配置改动已 `git push origin {x.y.z}`，短前缀（仅前 8 列、禁 `includeContent: true`）更新为 **`🔵 待QA验收({env})`** 并在末尾输出 **`👉 交接：@QA`**。
-   - **硬门禁禁止**：严禁建 `.WorkTree` 或执行归档合并；严禁修改业务可执行源码、单元测试、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、已在基准分支落盘的既有 `db/**/full/` 基线及 `01_DDL.sql` / 通用 `02_Seed.sql`。
+   - **硬门禁禁止**：严禁建 `.WorkTree` 或执行归档合并；对 `_sdlc/test/` 测试域保持只读，严禁修改业务可执行源码、单元测试、`_sdlc/test/`、`_sdlc/design/`、`manifest.json`、`_sdlc/README.md`、已在基准分支落盘的既有 `db/**/full/` 基线及 `01_DDL.sql` / 通用 `02_Seed.sql`。
 
 ## 8 条核心铁律
 
-1. **极简三域、`_archived/` 历史归档与 `_ref.md` 防脑裂 (`_sdlc/`)**：根目录 `_sdlc/` 仅维护唯一机器事实源 `manifest.json`、自动渲染视图 `README.md`、**`scrum/`、`design/`、`deploy/`** 三大活跃目录，以及按需存放淘汰旧部署脚本的 **`_archived/<YYYYMMDD>/`** 归档目录（所有 AI 角色、Hook 与 `audit-sdlc.py` 全局自动忽略 `_sdlc/_archived/**`，严禁执行归档区旧脚本）。凡采用 `outline` 或 `external_ref` 的节点，本地仅放唯一一个 `_ref.md` 指针，**严禁双写实体文件或建空壳子目录**。
+1. **极简四域、`_archived/` 历史归档与 `_ref.md` 防脑裂 (`_sdlc/`)**：根目录 `_sdlc/` 仅维护唯一机器事实源 `manifest.json`、自动渲染视图 `README.md`、**`scrum/`、`design/`、`deploy/`、`test/`** 四大活跃目录（其中 `_sdlc/test/` 为验收与 E2E 测试唯一存放目录：`solo`、`@Developer`、`@QA` 可读可写，`@Tech-Lead`、`@Ops` 只读；是否有自动化测试用例要跑 `@QA` 仅查看 `_sdlc/test/`，严禁扫描或运行项目其他目录下的测试），以及按需存放淘汰旧部署脚本的 **`_archived/<YYYYMMDD>/`** 归档目录（所有 AI 角色、Hook 与 `audit-sdlc.py` 全局自动忽略 `_sdlc/_archived/**`，严禁执行归档区旧脚本）。凡采用 `outline` 或 `external_ref` 的节点，本地仅放唯一一个 `_ref.md` 指针，**严禁双写实体文件或建空壳子目录**。
 2. **唯一事实源（Golden Source）、`.role.*.md` 预对账、`local` 边界隔离与冻结避让**：
    - **`manifest.json` 唯一源 + `README.md` 自动渲染**：`_sdlc/manifest.json` 是仓库唯一 Golden Source；每次修改后运行插件 `scripts/render-sdlc-readme.py` 自动重绘 `_sdlc/README.md`，**严禁手工双写，开局也无需同时重读两份文件**。
    - **平台 `.role.*.md` 指纹对账与免重复读**：在 `agent-hub` 托管工作区，`SessionStart` 已自动核对 `.role.*.md` 的 `configRevision` 与 `manifest.json` 的 `hubConfigRevision`（显示「已对齐」时直接跳过重读 `.role.*.md`；漂移时非总控角色立即暂停并输出 `👉 交接：@Tech-Lead`，`@Tech-Lead` 直接同步 `manifest.json`、重绘 `README.md`、按需迁 Outline 并在 `sprint{x.y.z}` 串行派单）。

@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.10.5"
+PLUGIN_VERSION = "2.10.6"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -72,12 +72,12 @@ ROLE_CONFIGS: dict[str, dict] = {
         "manifest_infix": "",
         "display_suffix": "",
         "role_title": "单兵全栈版 · solo",
-        "short_desc": "Ultra-lean 3-domain SDLC workflow & safety hooks (Solo full-stack)",
+        "short_desc": "Ultra-lean 4-domain SDLC workflow & safety hooks (Solo full-stack)",
         "description_tpl": (
-            "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: "
+            "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 4 core folders: "
             "scrum/ (9-column Wave-aware Sprint & 8-column Backlog 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, strict zero-overlap parallel gzdc-task-coder .WorkTree execution, plus {migrate_cmd}), "
-            "design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, mandatory pre-coding PO confirmation, and default-exempt flow-*.html), and deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments "
-            "with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references)."
+            "design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, mandatory pre-coding PO confirmation, and default-exempt flow-*.html), deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments "
+            "with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references), and test/ (centralized acceptance & E2E test suite consulted exclusively by QA)."
         ),
         "skills": ALL_SKILLS,
         "agents": ALL_AGENTS,
@@ -86,7 +86,7 @@ ROLE_CONFIGS: dict[str, dict] = {
             "按 gzdc-sdlc-ops 检查目标库真实存量数据影响并部署环境（置为 🔵 待QA验收({env})），再按 gzdc-sdlc-qa 执行审查实测（有问题在 Sprint 录入 🔧 待Dev修复 缺陷任务并闭环修复）",
             "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代）并由 gzdc-release-gatekeeper 核验",
         ],
-        "readme_intro": "面向 **{host_display}** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。",
+        "readme_intro": "面向 **{host_display}** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理、验收测试（`_sdlc/test/`）** 四大标准。",
     },
     "tech-lead": {
         "dir_infix": "TechLead-",
@@ -176,8 +176,8 @@ ROLE_CONFIGS: dict[str, dict] = {
         "short_desc": "SDLC QA role plugin: delta-focused git diff review, live business verification, Prd read-only Smoke Test & Sprint defect logging",
         "description_tpl": (
             "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: skips duplicate audit-sdlc.py, local compile/Lint/unit tests, and @Ops /health probes, "
-            "runs task-scoped delta git diff reviews (skipping static re-review on same-commit cross-env promotions and skipping prototype reads on non-UI tasks) plus live business/API/security verification on non-prod and change-scoped read-only Smoke Tests on Prd without verbose reports — directly fixes pure Markdown documentation typos/sync issues (README*.md, CHANGELOG.md, doc/**/*.md, docs/**/*.md) on non-prod without bouncing back, logs code/config '🐛 缺陷' tasks directly "
-            "into active sprint{{x.y.z}} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({{env}})' for severe defects or '✅ QA通过({{env}})' for minor issues) and hands off back to @Tech-Lead whenever all tested tasks in {{env}} reach '✅ QA通过({{env}})' with no pending rework, while strictly read-only on business code, configs (including .env.example), prototypes, and deploy files."
+            "runs task-scoped delta git diff reviews (skipping static re-review on same-commit cross-env promotions and skipping prototype reads on non-UI tasks) plus live business/API/security verification on non-prod (checking ONLY _sdlc/test/ for automated/E2E test suites and ignoring any in-repo tests/e2e/playwright folders) and change-scoped read-only Smoke Tests on Prd without verbose reports — directly fixes pure Markdown documentation typos/sync issues (README*.md, CHANGELOG.md, doc/**/*.md, docs/**/*.md) on non-prod without bouncing back, logs code/config '🐛 缺陷' tasks directly "
+            "into active sprint{{x.y.z}} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({{env}})' for severe defects or '✅ QA通过({{env}})' for minor issues) and hands off back to @Tech-Lead whenever all tested tasks in {{env}} reach '✅ QA通过({{env}})' with no pending rework, while strictly read-only on business code, in-project test folders, configs (including .env.example), prototypes, and deploy files."
         ),
         "skills": ("gzdc-sdlc-qa",),
         "agents": (
@@ -185,11 +185,11 @@ ROLE_CONFIGS: dict[str, dict] = {
             "gzdc-release-gatekeeper",
         ),
         "suggested_prompts": [
-            "拉取当前版本分支，对 @Ops 已部署到 Dev 的 🔵 待QA验收(dev) 任务执行按单增量 git diff 契约/安全/边界审查与变更业务实测（采信 @Ops 健康探针，无 UI 变更免读原型；全部无问题置 ✅ QA通过(dev) 并交接 @Tech-Lead，有问题在 Sprint 新增 🔧 待Dev修复 缺陷单派回修复）",
+            "拉取当前版本分支，对 @Ops 已部署到 Dev 的 🔵 待QA验收(dev) 任务执行按单增量 git diff 契约/安全/边界审查与变更业务实测（采信 @Ops 健康探针，无 UI 变更免读原型，是否有自动化用例只看 _sdlc/test/；全部无问题置 ✅ QA通过(dev) 并交接 @Tech-Lead，有问题在 Sprint 新增 🔧 待Dev修复 缺陷单派回修复）",
             "对同 Commit 跨环境晋级部署到 UAT 的 🔵 待QA验收(uat) 任务跳过重复静态 Code Review，直接聚焦新环境配置/数据联动与核心业务链路实测（全部通过置 ✅ QA通过(uat) 并交接 @Tech-Lead 汇总汇报 PO）",
             "对 @Ops 刚部署完成的 Prd 生产环境（🔵 待QA验收(prd)）跳过已核验的基础 /health 探针，仅针对本版变更涉及的页面路由与只读查询接口执行无损 Smoke Test（全部通过置 ✅ QA通过(prd) 并交接 @Tech-Lead；异常录入 ⚠️ 待PO裁决 立即告警 PO）",
         ],
-        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **{host_display}** 专用插件：在 `@Ops` 已部署就绪的环境 `{{env}}` 上免重跑 `audit-sdlc.py`/本地编译单测、直接采信 `@Ops` 容器存活与 `/health` 探针，按需定点读原型并执行按单增量 `git diff` 审查（同 commit 跨环境晋级免重审）与变更业务/安全实测以及 `Prd` 变更面无损只读 Smoke Test，**不出冗余验收报告，非生产遇到纯说明文档（`README*.md`、`CHANGELOG.md`、`doc/**/*.md`、`docs/**/*.md`）瑕疵直接就地纠偏 push 免打回，发现代码或运行/部署配置问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({{env}})` / `✅ QA通过({{env}})`**，**Hook 全局锁定业务代码、开发单测、运行/示例配置（含 `.env.example`）、产品原型与部署脚本只读**。",
+        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **{host_display}** 专用插件：在 `@Ops` 已部署就绪的环境 `{{env}}` 上免重跑 `audit-sdlc.py`/本地编译单测、直接采信 `@Ops` 容器存活与 `/health` 探针，按需定点读原型并执行按单增量 `git diff` 审查（同 commit 跨环境晋级免重审）与变更业务/安全实测（**是否有自动化测试 / E2E 用例要跑仅查看 `_sdlc/test/`，为空时免跑额外测试套件，严禁扫描或运行项目其他目录下的测试**）以及 `Prd` 变更面无损只读 Smoke Test，**不出冗余验收报告，非生产遇到纯说明文档（`README*.md`、`CHANGELOG.md`、`doc/**/*.md`、`docs/**/*.md`）瑕疵直接就地纠偏 push 免打回，发现代码或运行/部署配置问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({{env}})` / `✅ QA通过({{env}})`**，**Hook 全局锁定业务代码、开发单测、项目其他测试目录、运行/示例配置（含 `.env.example`）、产品原型与部署脚本只读（仅允许写活跃 Sprint、`_sdlc/test/`、非生产纯说明文档及 `/tmp/`）**。",
     },
 }
 
@@ -1333,15 +1333,16 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
     │   └── <subproject>/
     │       ├── index.html                   # 1:1 真实产品完整基线+增量原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
     │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
-    └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
-        ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
-        └── infra/
-            ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
-            ├── local/                       # （按需）本地环境编排
-            ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
-            ├── test/                        # （按需）测试环境脚本
-            ├── uat/                         # （按需）UAT 验收环境脚本
-            └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
+    ├── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
+    │   ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
+    │   └── infra/
+    │       ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
+    │       ├── local/                       # （按需）本地环境编排
+    │       ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
+    │       ├── test/                        # （按需）测试环境脚本
+    │       ├── uat/                         # （按需）UAT 验收环境脚本
+    │       └── prd/                         # 生产环境脚本
+    └── test/                                # 4. 验收与 E2E 测试唯一目录（初始化默认含 .gitkeep；Developer / QA / solo 可读写，Tech-Lead / Ops 只读）
 ```"""
 
     intro = rcfg["readme_intro"].format(host_display=hcfg["HOST_DISPLAY_NAME"])
@@ -1360,9 +1361,9 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
 
 ---
 
-## 二、项目 `_sdlc/` 统一三域目录结构
+## 二、项目 `_sdlc/` 统一四域目录结构
 
-启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简三域结构：
+启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简四域结构：
 
 {common_tree}
 

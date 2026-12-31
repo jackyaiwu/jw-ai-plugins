@@ -110,10 +110,10 @@ flowchart TD
 | 角色模式 | 允许写入范围 | Hook 硬门禁禁止（`hard_deny`） |
 | :--- | :--- | :--- |
 | **`Solo`（个人全栈版）** | 全仓可写（受冻结端、`_ref.md` 与 `full/` 基线保护） | 禁止触碰 `frozenPaths`、研发期禁改 `full/`、`prd` 部署必须经用户确认 |
-| **`@Tech-Lead`** | `_sdlc/**`、`doc/**`、`docs/**`、`README*.md`、`.gitignore`、本机 CLI 配置 | **禁写任何业务源码与测试代码、禁建 `.WorkTree`、禁执行 `prd` 部署** |
-| **`@Developer`** | 业务源码、单元测试、`deploy/db/**/delta/`、`deploy/infra/`（非 `full/`）、活跃 `sprint*.md` | **禁改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、禁强推分支、禁执行 `prd` 部署** |
-| **`@Ops`** | **仅限活跃 `sprint*.md` 状态列**、本机 CLI 隐藏配置目录与 `/tmp/`（仓库业务代码、原型与 `deploy/` 100% 只读） | **禁改仓库内任何代码/原型/SQL/部署脚本/`backlog.md`/`completed/`、禁建 `.WorkTree`**；`prd` 部署必经 PO 确认 |
-| **`@QA`** | 活跃 `sprint*.md`、独立黑盒测试目录（`e2e/`、`qa/`、`tests/{e2e,qa}/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`）、本机 CLI 配置与 `/tmp/` | **禁改业务源码、开发单测、`design/` 原型、`deploy/` SQL 与部署脚本、禁建 `.WorkTree`、禁执行 `prd` 部署** |
+| **`@Tech-Lead`** | `_sdlc/**`（其中 `_sdlc/test/` 日常只读，仅首次初始化允许建空 `_sdlc/test/.gitkeep`）、`doc/**`、`docs/**`、`README*.md`、`.gitignore`、本机 CLI 配置 | **禁写任何业务源码、单测及 `_sdlc/test/` 用例、禁建 `.WorkTree`、禁执行 `prd` 部署** |
+| **`@Developer`** | 业务源码、单元测试、`_sdlc/test/**`、`deploy/db/**/delta/`（`01_DDL`/`02_Seed`）、活跃 `sprint*.md` | **禁改 `_sdlc/design/` 原型、`deploy/infra/`、`03_Data`、`manifest.json`、`_sdlc/README.md`、`full/` 基线、禁强推分支、禁执行 `prd` 部署** |
+| **`@Ops`** | `_sdlc/deploy/infra/`、分环境配置文件、`03_Data`/`02_Seed_{env}`、活跃 `sprint*.md` 状态列、本机 CLI 配置与 `/tmp/` | **禁改业务源码、单测、`_sdlc/test/`、原型、`01_DDL`、既有 `full/` 基线、禁建 `.WorkTree`**；`prd` 部署必经 PO 确认 |
+| **`@QA`** | 活跃 `sprint*.md`、**`_sdlc/test/**` 验收与 E2E 测试域**、非生产纯说明文档（`README*.md`/`CHANGELOG.md`/`CONTRIBUTING.md`/`doc/**/*.md`/`docs/**/*.md`）、本机 CLI 配置与 `/tmp/` | **禁改业务源码、开发单测、项目内其他测试目录（如 `e2e/`、`qa/`、`playwright/`）、运行/示例配置、`design/` 原型、`deploy/` SQL 与部署脚本、禁建 `.WorkTree`、禁执行 `prd` 部署** |
 
 - **防越狱自保护**：所有非 `solo` 团队角色一律由 Hook 硬拦截篡改 `.role.*.md` 角色身份锚点、`hooks.json` 以及已安装的 `gzdc-sdlc*` 门禁脚本自身。
 - **高级环境变量**：

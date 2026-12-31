@@ -52,8 +52,9 @@ TECHLEAD_EXTRA_ALLOWED_EXACT = (
 TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
     r"^(?:README(?:[._-][a-zA-Z0-9_-]+)?|CHANGELOG|AGENTS|CLAUDE)\.md$"
 )
-QA_ALLOWED_QA_PATH_RE = re.compile(
-    r"^(?:(?!_sdlc/)(?:[a-zA-Z0-9._-]+/)*)(?:(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?|(?:playwright|cypress|vitest\.e2e)\.config\.[a-zA-Z0-9]+)$"
+SDLC_TEST_PATH_RE = re.compile(r"^_sdlc/test(?:/.*)?$")
+OPS_BLOCKED_TEST_PATH_RE = re.compile(
+    r"^(?:(?!_sdlc/)(?:[a-zA-Z0-9._-]+/)*)(?:(?:e2e|qa|tests|test|__tests__|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?|(?:playwright|cypress|vitest\.e2e)\.config\.[a-zA-Z0-9]+)$"
 )
 QA_ALLOWED_DOC_BASENAME_RE = re.compile(
     r"^(?:README(?:[._-][A-Za-z0-9_-]+)?|CHANGELOG|CONTRIBUTING)\.md$",
@@ -446,6 +447,13 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
     if role == "tech-lead":
         if root and has_active_init_lock(root):
             return ""
+        if SDLC_TEST_PATH_RE.match(clean):
+            if is_techlead_initial_sdlc_test_bootstrap(root, clean):
+                return ""
+            return (
+                f"[gzdc-sdlc · TechLead 角色门禁] 当前角色为 @Tech-Lead，对 `_sdlc/test/` 测试域保持只读（目标 `{clean}` 被拦截；"
+                "`_sdlc/test/` 测试用例与脚本仅由 @Developer、@QA 或 `solo` 维护；首次初始化期间仅允许创建初始空 `_sdlc/test/.gitkeep` 或先建立 `_sdlc/.init-lock`）。"
+            )
         if root:
             manifest = load_manifest(root)
             if has_active_archive_lock(root, manifest) and any(
@@ -535,15 +543,15 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
     if role == "qa":
         if (
             ACTIVE_SPRINT_FILE_RE.match(clean)
-            or QA_ALLOWED_QA_PATH_RE.match(clean)
+            or SDLC_TEST_PATH_RE.match(clean)
             or is_qa_allowed_doc_path(root, clean)
             or clean in WORKSPACE_CLI_CONFIG_EXACT
             or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
         ):
             return ""
         return (
-            f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、运行/示例配置文件、原型或部署/数据库脚本 `{clean}`"
-            "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、非生产纯说明文档 `README*.md` / `CHANGELOG.md` / `CONTRIBUTING.md` / `doc/**/*.md` / `docs/**/*.md` 就地纠偏、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 CLI 配置目录）。"
+            f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、项目内其他测试目录（如 `e2e/`、`qa/`、`playwright/`）、运行/示例配置文件、原型或部署/数据库脚本 `{clean}`"
+            "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、`_sdlc/test/` 验收与 E2E 测试域、非生产纯说明文档 `README*.md` / `CHANGELOG.md` / `CONTRIBUTING.md` / `doc/**/*.md` / `docs/**/*.md` 就地纠偏、系统 `/tmp/` 以及本机 CLI 配置目录）。"
             "发现业务代码、运行/示例配置或部署脚本问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置为 `🔧 待Dev修复`、`prd` 置为 `⚠️ 待PO裁决`；严重缺陷将原任务置为 `❌ QA未通过({env})`，小问题将原任务置为 `✅ QA通过({env})`）。"
         )
 
@@ -894,12 +902,33 @@ def _collect_ops_allowed_env_tokens(root: str) -> set[str]:
     return tokens
 
 
+def is_techlead_initial_sdlc_test_bootstrap(root: str, rel_posix: str) -> bool:
+    """Allow `@Tech-Lead` to bootstrap an empty `_sdlc/test/` or initial `_sdlc/test/.gitkeep` during initial setup
+    when `_sdlc/test/` does not yet contain any files; block all day-to-day `@Tech-Lead` edits to `_sdlc/test/**`.
+    """
+    clean = strip_leading_dot_slash(rel_posix)
+    if clean not in ("_sdlc/test", "_sdlc/test/.gitkeep"):
+        return False
+    if not root:
+        return False
+    policy_root = resolve_policy_root(root) or root
+    test_dir = os.path.join(policy_root, "_sdlc", "test")
+    if not os.path.exists(test_dir):
+        return True
+    if not os.path.isdir(test_dir):
+        return False
+    try:
+        return len(os.listdir(test_dir)) == 0
+    except Exception:
+        return False
+
+
 def is_ops_allowed_env_config_dir(root: str, rel_posix: str) -> bool:
-    """Allow `@Ops` `mkdir -p` on active subproject config directories (never under `_sdlc/`, QA dirs, or frozen paths)."""
+    """Allow `@Ops` `mkdir -p` on active subproject config directories (never under `_sdlc/`, test dirs, or frozen paths)."""
     clean = strip_leading_dot_slash(rel_posix)
     if not clean or clean == "." or clean == "_sdlc" or clean.startswith("_sdlc/") or clean.startswith(".git/"):
         return False
-    if QA_ALLOWED_QA_PATH_RE.match(clean):
+    if OPS_BLOCKED_TEST_PATH_RE.match(clean):
         return False
     policy_root = resolve_policy_root(root) if root else ""
     if policy_root:
@@ -914,12 +943,12 @@ def is_ops_allowed_env_config(root: str, rel_posix: str) -> bool:
     """Allow `@Ops` to create/edit environment-specific declarative config files in active subprojects
     (e.g. `.env.uat`, `hub-server/config/secrets_uat.env`, `application-uat.yml`, `config.uat.yaml`,
     `appsettings.Uat.json`, `config/uat.yaml`), while blocking `local` in `agent-hub` mode, frozen subprojects,
-    QA directories, `_sdlc/`, and executable source code.
+    test directories, `_sdlc/`, and executable source code.
     """
     clean = strip_leading_dot_slash(rel_posix)
     if not clean or clean == "." or clean == "_sdlc" or clean.startswith("_sdlc/") or clean.startswith(".git/"):
         return False
-    if QA_ALLOWED_QA_PATH_RE.match(clean):
+    if OPS_BLOCKED_TEST_PATH_RE.match(clean):
         return False
 
     policy_root = resolve_policy_root(root) if root else ""

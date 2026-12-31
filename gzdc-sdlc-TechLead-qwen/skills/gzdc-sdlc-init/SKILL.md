@@ -2,12 +2,12 @@
 name: gzdc-sdlc-init
 description: >-
   Initialize, onboard, or reconcile a workspace into `_sdlc/` (`manifest.json` Golden Source, rendered `README.md`,
-  `scrum/`, `design/`, `deploy/`), supporting zero-prompt `agent-hub` `.role.*.md` setup and Day-2 `configRevision` sync.
+  `scrum/`, `design/`, `deploy/`, `test/`), supporting zero-prompt `agent-hub` `.role.*.md` setup and Day-2 `configRevision` sync.
 ---
 
 # GZDC SDLC 初始化、存量接入与平台配置变更对账 (`gzdc-sdlc-init`)
 
-用于将任意单体（源码在根目录 `.`）或多子项目（Monorepo）仓库接入极简 `_sdlc/` 体系（以 **`_sdlc/manifest.json` 为唯一 Golden Source**，`_sdlc/README.md` 由脚本自动渲染，配 `scrum/`、`design/`、`deploy/` 三大目录与按需归档旧部署脚本的 `_archived/`），并在 `agent-hub` 平台 `.role.*.md` 配置发生更新时完成 Day-2 对账与迁移派单。
+用于将任意单体（源码在根目录 `.`）或多子项目（Monorepo）仓库接入极简 `_sdlc/` 体系（以 **`_sdlc/manifest.json` 为唯一 Golden Source**，`_sdlc/README.md` 由脚本自动渲染，配 `scrum/`、`design/`、`deploy/`、`test/` 四大目录与按需归档旧部署脚本的 `_archived/`），并在 `agent-hub` 平台 `.role.*.md` 配置发生更新时完成 Day-2 对账与迁移派单。
 
 ---
 
@@ -60,7 +60,7 @@ description: >-
    - *(注：`agent-hub` `.role.*.md` 环境下 `outline` MCP 已由平台自动注入，直接按 `outlineRootFolder` 定位或幂等创建 `<项目名>` -> `迭代管理` -> `Backlog` / `sprint{x.y.z}` / `completed`，本地仅写 `_sdlc/scrum/_ref.md`，严禁双写实体 `.md`。)*
 3. **生成 `_sdlc/` 目录、写入唯一事实源 `manifest.json` 并由脚本生成 `_sdlc/README.md`**：
    - 幂等补齐 `.gitignore`（**仅限本机 AI CLI/MCP 配置、角色锚点、临时锁及不带末尾 `/` 的依赖目录**：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`；**严禁擅自将项目自身的环境配置文件［如 `.env*`、`config.*`、`application-*`、`secrets*`］加入 `.gitignore` 或替换为脱敏空壳**，完全尊重项目自身的配置入库安排）；
-   - 按 `resources/manifest.json.tpl` 写入结构化 `_sdlc/manifest.json`（`protectedFullPaths` 设为 `["_sdlc/deploy/db/**/full/"]`，`deploy/infra/` 采用扁平化 `dockerfiles/` + 各 `<env>/` 目录，不设 `infra/**/full`）；
+   - 按 `resources/manifest.json.tpl` 写入结构化 `_sdlc/manifest.json`（`protectedFullPaths` 设为 `["_sdlc/deploy/db/**/full/"]`，`deploy/infra/` 采用扁平化 `dockerfiles/` + 各 `<env>/` 目录，不设 `infra/**/full`），并默认创建空 **`_sdlc/test/.gitkeep`** 以便 Git 入库追踪（不自动搬迁项目内原有的 `tests/`、`e2e/` 等测试目录）；
    - **运行插件内置渲染器 `python3 <plugin_root>/scripts/render-sdlc-readme.py <project_root>` 自动生成 `_sdlc/README.md`**（严禁手工双写 `README.md`）；
    - 老项目迁移前先建 `_sdlc/.init-lock`、调用 `gzdc-project-onboarder (apply)` 迁入并同步全仓引用，**提交前立即执行 `rm -f _sdlc/.init-lock`**，随后在 `<devBranch>` commit & `git push -u origin <devBranch>`，并向用户输出生效配置及**完整存量文件迁移对照清单（`原路径 -> _sdlc 新路径`）**；*(若扫描发现项目自身已对 `.env*` / `secrets*` 启用 `.gitignore` 外置配置［仓库仅存 `.example` 模板］，**绝不阻断零询问初始化**，仅在完成汇报末行附 1 句提醒 PO：确认各目标环境已预置对应外置配置与免密/MCP 通道，或按需将内网环境配置纳入 Git，避免后续部署/验收缺凭证触发 `⚠️ 待PO裁决` 停机。)*
 

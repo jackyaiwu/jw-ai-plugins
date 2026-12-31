@@ -360,13 +360,14 @@ def render_readme_markdown(root: str, manifest: dict[str, Any], custom_notes: st
     scrum_mode, scrum_target = _resolve_scrum_hosting(root, manifest)
     design_mode, design_target = _resolve_module_hosting(root, "_sdlc/design")
     infra_mode, infra_target = _resolve_module_hosting(root, "_sdlc/deploy/infra")
+    test_mode, test_target = _resolve_module_hosting(root, "_sdlc/test")
 
     lines.extend(
         [
             "",
             "---",
             "",
-            "## 4. 三大模块托管模式 (`native` / `outline` / `external_ref`)",
+            "## 4. 四大模块托管模式 (`native` / `outline` / `external_ref`)",
             "",
             "> 采用 `outline` 或 `external_ref` 的节点内**仅放唯一一个 `_ref.md` 指针文件**，严禁双写实体文件；历史淘汰脚本统一收归 `_sdlc/_archived/<YYYYMMDD>/` 并由 AI 全局忽略。",
             "",
@@ -385,6 +386,9 @@ def render_readme_markdown(root: str, manifest: dict[str, Any], custom_notes: st
     else:
         lines.append("| `_sdlc/deploy/db/` | `none` | 无数据库实例 |")
     lines.append(f"| `_sdlc/deploy/infra/` | `{infra_mode}` | `{infra_target}`（扁平化：`dockerfiles/` + 各 `<env>/`） |")
+    lines.append(
+        f"| `_sdlc/test/` | `{test_mode}` | `{test_target}`（验收与 E2E 测试唯一目录；为空时 `@QA` 免跑额外测试套件） |"
+    )
 
     if custom_notes:
         lines.extend(["", "---", "", custom_notes])

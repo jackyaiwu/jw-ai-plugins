@@ -1,6 +1,6 @@
-# GZDC SDLC — Claude Code 版 (`gzdc-sdlc-claude` · `gzdc-sdlc-claude` v2.10.5)
+# GZDC SDLC — Claude Code 版 (`gzdc-sdlc-claude` · `gzdc-sdlc-claude` v2.10.6)
 
-面向 **Claude Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
+面向 **Claude Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理、验收测试（`_sdlc/test/`）** 四大标准。
 
 ---
 
@@ -11,14 +11,14 @@
 - 适用于 **1 名开发者 + AI 全流程辅助开发**（支持本机 `local` 与远端环境，与多角色保持完全同构 15 态闭环，零多机器人平台噪音）：
   1. **规划、唯一事实源与模块化原型全量前置确认**：以 `_sdlc/manifest.json` 为唯一 Golden Source（修改后跑 `scripts/render-sdlc-readme.py` 重绘 `_sdlc/README.md`，免同时读两份文件），确认 `devBranch`；在改码前先行维护 1:1 产品保真离线 HTML 原型（支持模块化拆分，整目录同步预览目录；**无论原型改动大小一律先置 `👀 待PO确认` 停下请用户确认原型与方案，严禁小改免打断直通**），获确认后锁死完整 4 段式「实施详情」列（置 `⚪ 待Dev开发`；超 15 单时温和提示封版归档）。
   2. **按波并发阈值开发**：从 `devBranch` 切出 `{x.y.z}` 分支——单任务或严格零重叠拆波后当波仅 1 单（`len == 1`）直接在 `{x.y.z}` 热上下文直通完成；**仅当同一波次内实际并发零重叠任务 `>= 2` 时**建 `../.WorkTree` 并发唤起 `gzdc-task-coder`，串行合并即删 worktree，统一跑 1 次全量测试构建 + `scripts/audit-sdlc.py --mode deliverable` 秒级门禁后短前缀置为 `🚀 待Ops部署`。
-  3. **部署、去重增量验收与归档**：按 `gzdc-sdlc-ops` 部署 `{env}`（非生产免确认自动部署，`prd` 经用户确认后部署，就绪置 `🔵 待QA验收({env})`；遇到外置配置/凭证缺失或鉴权失败时 0 盲试即刻置 `⚠️ 待PO裁决` 请用户补齐，不交互卡死、不猜弱口令）；按 `gzdc-sdlc-qa` 免重跑 `audit-sdlc.py`/本地编译单测、采信部署 `/health` 探针并按需读原型，直接做按单增量 `git diff` 独立审查（同 commit 跨环境晋级免重审，尊重项目入 Git 的环境配置账密不误报缺陷）+ `{env}` 变更业务实测（无问题置 `✅ QA通过({env})`，有问题在 Sprint 新增 `🐛 缺陷` 任务闭环）；上线确认后合流 DB `full/`、归档为 `🟢 已上线`、更新 `manifest.json` 重绘 `README.md`、合入 `devBranch` 打 `{x.y.z}` Tag 删 `{x.y.z}` 分支并跑 `audit-sdlc.py --mode post-archive`。
+  3. **部署、去重增量验收与归档**：按 `gzdc-sdlc-ops` 部署 `{env}`（非生产免确认自动部署，`prd` 经用户确认后部署，就绪置 `🔵 待QA验收({env})`；遇到外置配置/凭证缺失或鉴权失败时 0 盲试即刻置 `⚠️ 待PO裁决` 请用户补齐，不交互卡死、不猜弱口令）；按 `gzdc-sdlc-qa` 免重跑 `audit-sdlc.py`/本地编译单测、采信部署 `/health` 探针并按需读原型，直接做按单增量 `git diff` 独立审查（同 commit 跨环境晋级免重审，尊重项目入 Git 的环境配置账密不误报缺陷）+ `{env}` 变更业务实测（是否有自动化测试 / E2E 用例要跑仅查看 `_sdlc/test/`，为空时免跑额外测试套件；无问题置 `✅ QA通过({env})`，有问题在 Sprint 新增 `🐛 缺陷` 任务闭环）；上线确认后合流 DB `full/`、归档为 `🟢 已上线`、更新 `manifest.json` 重绘 `README.md`、合入 `devBranch` 打 `{x.y.z}` Tag 删 `{x.y.z}` 分支并跑 `audit-sdlc.py --mode post-archive`。
 - *(如需在本地临时验证多角色门禁边界，可设置环境变量 `GZDC_SDLC_ROLE=tech-lead|developer|ops|qa`。)*
 
 ---
 
-## 二、项目 `_sdlc/` 统一三域目录结构
+## 二、项目 `_sdlc/` 统一四域目录结构
 
-启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简三域结构：
+启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简四域结构：
 
 ```text
 ../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
@@ -35,15 +35,16 @@
     │   └── <subproject>/
     │       ├── index.html                   # 1:1 真实产品完整基线+增量原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
     │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
-    └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
-        ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
-        └── infra/
-            ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
-            ├── local/                       # （按需）本地环境编排
-            ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
-            ├── test/                        # （按需）测试环境脚本
-            ├── uat/                         # （按需）UAT 验收环境脚本
-            └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
+    ├── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
+    │   ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
+    │   └── infra/
+    │       ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
+    │       ├── local/                       # （按需）本地环境编排
+    │       ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
+    │       ├── test/                        # （按需）测试环境脚本
+    │       ├── uat/                         # （按需）UAT 验收环境脚本
+    │       └── prd/                         # 生产环境脚本
+    └── test/                                # 4. 验收与 E2E 测试唯一目录（初始化默认含 .gitkeep；Developer / QA / solo 可读写，Tech-Lead / Ops 只读）
 ```
 
 > 完整的四层组件参考与端到端实战指南请见 **[`docs/commands-and-architecture.md`](https://github.com/jackyaiwu/jw-ai-plugins/blob/main/docs/commands-and-architecture.md)**。

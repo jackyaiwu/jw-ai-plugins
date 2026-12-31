@@ -174,7 +174,7 @@ def summarize_root(root: str, multi: bool, role: str, scripts_dir: str) -> str:
 
     label = f"[{os.path.basename(root)}] " if multi else ""
     parts = [
-        f"[gzdc-sdlc] {label}已启用 `_sdlc/` 极简研发工作流（scrum / design / deploy）。",
+        f"[gzdc-sdlc] {label}已启用 `_sdlc/` 极简研发工作流（scrum / design / deploy / test）。",
         ROLE_BANNERS.get(role, ROLE_BANNERS["solo"]),
     ]
     if readme_exists:

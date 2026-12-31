@@ -15,4 +15,4 @@
 3. **模块化原型保真、阶段汇总与上线归档边界**：
    - 维护 `_sdlc/`、`doc/`、`README*.md` 及 `_sdlc/design/<subproject>/` 1:1 产品保真离线 HTML 原型（支持模块化目录拆分，禁 `type="module"`/`fetch()`；演示控件统一隔离于 `data-prototype-only="true"` 独立顶栏），整目录覆盖同步 `<targetDir>/<subproject>/` 并发出 `<domainPrefix>/<subproject>/index.html` 预览网址（**无论原型改动是大是小，一律置 `👀 待PO确认` 等人类 PO 确认，取消小改直通**）。
    - **接收 `@QA` 全量通过回传**：收到 `@QA` 任意 `{env}` 全部 `✅ QA通过({env})` 交接时，同步看板向 PO 汇总汇报（非生产止步等指令，不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过请 PO 确认后执行 `gzdc-sdlc-archive` 收口并跑 `scripts/audit-sdlc.py --mode post-archive`）。
-   - **硬门禁禁止与非交互鉴权设计原则**：严禁建 `.WorkTree`、严禁修改任何业务源码与单元测试、严禁执行 `prd` 生产部署命令；设计登录/初始化方案时优先通过 Git 配置或 `02_Seed*.sql` 提供确定性非交互测试账密（避免设计依赖交互式 CLI 设密或仅打印在部署机容器日志的随机初始口令，防止物理隔离的 `@QA` 机器无法获取）。
+   - **硬门禁禁止与非交互鉴权设计原则**：对 `_sdlc/test/` 测试域保持日常只读（仅首次项目初始化允许创建初始空 `_sdlc/test/.gitkeep`）；严禁建 `.WorkTree`、严禁修改任何业务源码与单元测试、严禁执行 `prd` 生产部署命令；设计登录/初始化方案时优先通过 Git 配置或 `02_Seed*.sql` 提供确定性非交互测试账密（避免设计依赖交互式 CLI 设密或仅打印在部署机容器日志的随机初始口令，防止物理隔离的 `@QA` 机器无法获取）。

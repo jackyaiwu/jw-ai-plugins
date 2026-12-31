@@ -1,4 +1,4 @@
-# `_sdlc/` 极简三域规范与全流程机制详解
+# `_sdlc/` 极简四域规范与全流程机制详解
 
 [← 返回项目主页 (`README.md`)](../README.md) · [命令大全与 Hook 安全门禁 →](./commands-and-architecture.md) · [多 AI 角色组团指南 →](../README_TEAM.md)
 
@@ -6,9 +6,9 @@
 
 ---
 
-## 一、`_sdlc/` 极简三域目录结构与配置说明
+## 一、`_sdlc/` 极简四域目录结构与配置说明
 
-启用本插件后，项目根目录只维护一个极简的 **`_sdlc/`** 目录，砍掉冗余的形式主义文档目录（不在 `_sdlc/` 内建架构图、部署说明文档或冗长测试报告目录），仅聚焦研发交付最核心的三件事：**迭代计划 (`scrum/`)**、**产品原型 (`design/`)**、**数据库与环境部署 (`deploy/`)**。
+启用本插件后，项目根目录只维护一个极简的 **`_sdlc/`** 目录，砍掉冗余的形式主义文档目录（不在 `_sdlc/` 内建架构图、部署说明文档或冗长测试报告目录），仅聚焦研发交付最核心的四件事：**迭代计划 (`scrum/`)**、**产品原型 (`design/`)**、**数据库与环境部署 (`deploy/`)**、**验收与 E2E 测试 (`test/`)**。
 
 ```text
 ../.WorkTree/<项目目录名>/<TaskID>/          # 【启用 Git 时】项目同级 Task 隔离开发 worktree（合并回版本分支后即刻删除）
@@ -28,17 +28,19 @@
     │       ├── index.html                   #    1:1 真实产品完整基线 + 增量静态交互原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
     │       └── flow-checkout.html           #    （默认免出，仅高复杂拓扑按需产出）业务流程图 HTML（锚点原位返回 ./index.html#checkout）
     │
-    └── deploy/                              # 3. 部署管理（仅分 db 数据脚本 + infra 基础设施两块）
-        ├── db/<db_id>/                      #    默认 main/（无数据库项目记 none，不建此目录）
-        │   ├── full/                        #    已上线生产全量基线（full_01_DDL.sql + full_02_Seed_{env}.sql，研发期物理禁改）
-        │   └── delta/0.1.0/                 #    本迭代增量脚本（01_DDL / 通用或分环境 02_Seed / 03_Data 存量迁移修补）
-        └── infra/
-            ├── dockerfiles/                 #    跨环境共用镜像构建：<子项目>.Dockerfile
-            ├── local/                       #    （按实际拥有环境建，不强求全套）本地开发联调编排（如 docker-compose.yml）
-            ├── dev/                         #    （按需）开发环境部署脚本与配置
-            ├── test/                        #    （按需）测试环境部署脚本与配置
-            ├── uat/                         #    （按需）UAT 预发验收环境部署脚本与配置
-            └── prd/                         #    生产环境部署配置（如 Compose / K8s 清单，按需启用 full/ + delta/{x.y.z}/ 双轨）
+    ├── deploy/                              # 3. 部署管理（仅分 db 数据脚本 + infra 基础设施两块）
+    │   ├── db/<db_id>/                      #    默认 main/（无数据库项目记 none，不建此目录）
+    │   │   ├── full/                        #    已上线生产全量基线（full_01_DDL.sql + full_02_Seed_{env}.sql，研发期物理禁改）
+    │   │   └── delta/0.1.0/                 #    本迭代增量脚本（01_DDL / 通用或分环境 02_Seed / 03_Data 存量迁移修补）
+    │   └── infra/
+    │       ├── dockerfiles/                 #    跨环境共用镜像构建：<子项目>.Dockerfile
+    │       ├── local/                       #    （按实际拥有环境建，不强求全套）本地开发联调编排（如 docker-compose.yml）
+    │       ├── dev/                         #    （按需）开发环境部署脚本与配置
+    │       ├── test/                        #    （按需）测试环境部署脚本与配置
+    │       ├── uat/                         #    （按需）UAT 预发验收环境部署脚本与配置
+    │       └── prd/                         #    生产环境部署配置（如 Compose / K8s 清单）
+    │
+    └── test/                                # 4. 验收与 E2E 测试唯一目录（初始化默认含 .gitkeep；Developer / QA / solo 可读写，Tech-Lead / Ops 只读）
 ```
 
 ### `_sdlc/manifest.json` 极简配置示例
