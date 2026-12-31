@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — OpenAI Codex 版 (`gzdc-sdlc-Developer-codex` · `gzdc-sdlc-developer-codex` v2.10.5)
+# GZDC SDLC (Developer) — OpenAI Codex 版 (`gzdc-sdlc-Developer-codex` · `gzdc-sdlc-developer-codex` v2.10.7)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **OpenAI Codex** 专用插件：在 `{x.y.z}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在项目同级 `../.WorkTree` 中并行隔离开发，串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。
 
@@ -21,13 +21,13 @@
 2. **职责边界、非交互配置纪律与硬门禁红线**：
    - 读取 `_sdlc/design/` 原型时自动忽略正上方 `data-prototype-only="true"` / `[PROTOTYPE-ONLY]` 演示辅助顶栏，严禁把任何原型辅助控件或演示文案写进真实业务代码。
    - **配置入库中立与非交互初始化**：完全尊重项目对各环境配置/账密的入库安排（**严禁擅自将项目环境配置文件加入 `.gitignore` 或改成脱敏空壳**）；涉及登录鉴权初始化时优先通过配置文件或 `02_Seed.sql` 固化非交互默认测试账密，严禁设计必须靠部署机交互式 CLI 设密或仅打印在容器日志的随机初始口令。若因缺失外置配置/密钥且无法单测 Mock 而阻塞，0 重试即刻置 `⚠️ 待PO裁决` 直报人类 PO（严禁交互输密码、猜弱口令或跨角色机器探测）。
-   - **硬门禁禁止**：严禁修改 `_sdlc/deploy/infra/`、`_sdlc/_archived/`、分环境 `02_Seed_{env}.sql` 或 `03_Data*.sql`（均归 `@Ops` 负责；业务目录内的分环境配置文件双方均可按需维护）；严禁篡改 `manifest.json`、`_sdlc/README.md`、`_sdlc/design/` 原型、`deploy/db/**/full/` 基线、在 `agent-hub` 宿主机启动常驻 `local` 服务、强推共享分支或执行 `prd` 部署。
+   - **硬门禁禁止**：对 `_sdlc/test/` 验收测试域可读可写，但严禁修改 `_sdlc/deploy/infra/`、`_sdlc/_archived/`、分环境 `02_Seed_{env}.sql` 或 `03_Data*.sql`（均归 `@Ops` 负责；业务目录内的分环境配置文件双方均可按需维护）；严禁篡改 `manifest.json`、`_sdlc/README.md`、`_sdlc/design/` 原型、`deploy/db/**/full/` 基线、在 `agent-hub` 宿主机启动常驻 `local` 服务、强推共享分支或执行 `prd` 部署。
 
 ---
 
-## 二、项目 `_sdlc/` 统一三域目录结构
+## 二、项目 `_sdlc/` 统一四域目录结构
 
-启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简三域结构：
+启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简四域结构：
 
 ```text
 ../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
@@ -44,15 +44,16 @@
     │   └── <subproject>/
     │       ├── index.html                   # 1:1 真实产品完整基线+增量原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
     │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
-    └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
-        ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
-        └── infra/
-            ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
-            ├── local/                       # （按需）本地环境编排
-            ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
-            ├── test/                        # （按需）测试环境脚本
-            ├── uat/                         # （按需）UAT 验收环境脚本
-            └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
+    ├── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
+    │   ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
+    │   └── infra/
+    │       ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
+    │       ├── local/                       # （按需）本地环境编排
+    │       ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
+    │       ├── test/                        # （按需）测试环境脚本
+    │       ├── uat/                         # （按需）UAT 验收环境脚本
+    │       └── prd/                         # 生产环境脚本
+    └── test/                                # 4. 验收与 E2E 测试唯一目录（初始化默认含 .gitkeep；Developer / QA / solo 可读写，Tech-Lead / Ops 只读）
 ```
 
 > 完整的四层组件参考与端到端实战指南请见 **[`docs/commands-and-architecture.md`](https://github.com/jackyaiwu/jw-ai-plugins/blob/main/docs/commands-and-architecture.md)**。

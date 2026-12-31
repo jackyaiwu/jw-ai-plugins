@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-ops-antigravity",
   "displayName": "GZDC SDLC (Ops)",
-  "version": "2.10.5",
+  "version": "2.10.7",
   "description": "Role-isolated @Ops (Infra & Per-Env Config Author + DB Data Migrator + Multi-Env Deployer) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.ops.md configRevision parity against Golden Source _sdlc/manifest.json first (bouncing to @Tech-Lead on drift) and strictly blocks local deployment in agent-hub workspaces; authors and maintains flat _sdlc/deploy/infra/ scripts plus active-subproject per-env config files (.env.<env>, application-<env>.*, config.<env>.*, appsettings.<Env>.json, secrets_<env>.*), auto-runs full/ + delta/ on empty non-prod DBs and authors per-env 02_Seed_{env}.sql / 03_Data*.sql migrations directly on dev/test/uat/cs (halting 0-retry on '⚠️ 待PO裁决' directly to PO when external configs/credentials are missing without AI-to-AI ping-pong, and bouncing '🔧 待Dev修复' to @Developer only on app code or 01_DDL defects), gates all prd DB/Infra actions on '⏳ 待PO批准上线' PO confirmation, reports reachable deployed IP/address, marks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business executable code, prototypes, manifest.json & 01_DDL.",
   "author": {
     "name": "jackyaiwu",

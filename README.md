@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.10.2](https://img.shields.io/badge/Version-2.10.2-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.10.7](https://img.shields.io/badge/Version-2.10.7-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 **让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**
@@ -25,7 +25,7 @@
 
 ### 为什么它用起来不笨重？（4 个体验亮点）
 
-- **极简零形式主义**：只管研发真正落地的 **3 件事（迭代任务、HTML 原型、部署脚本）**，绝不在仓库里生成八股文架构说明或长篇验收报告（QA 测出问题直接在当期迭代建 `🐛 缺陷` 单闭环）。
+- **极简零形式主义**：只管研发真正落地的 **4 件事（迭代任务、HTML 原型、部署脚本、统一验收测试 `_sdlc/test/`）**，绝不在仓库里生成八股文架构说明或长篇验收报告（QA 测出问题直接在当期迭代建 `🐛 缺陷` 单闭环）。
 - **普通项目 0 打扰**：全局安装后，**只有在启用了 `_sdlc/` 的项目中才激活**；日常随便打开其他仓库写脚本、问问题，插件 100% 静默隐身。
 - **老项目一句话无感接入**：自动扫描代码识别子项目与数据库，自动将散落的存量 SQL、部署脚本与原型归口迁入 `_sdlc/`、同步更新全仓引用，并清晰汇报每一处 `原路径 -> _sdlc 新路径`。
 - **四大 AI 工具一套标准通吃**：无论你习惯用 Antigravity、Claude Code、Codex 还是 Qwen Code（甚至不同团队角色混搭不同工具），工作流与安全门禁 100% 一致。
@@ -44,17 +44,18 @@ flowchart LR
     D --> E["5. 上线一键归档<br/>增量合流基线 + Git 合分支打 Tag"]
 ```
 
-`_sdlc/` 内部只包含以下三块核心资产：
+`_sdlc/` 内部只包含以下四块核心资产：
 
 ```text
 <你的项目根目录>/_sdlc/
 ├── README.md & manifest.json    # 项目画像、Git 开发分支、原型预览域名、环境 IP 与安全门禁配置
 ├── scrum/                       # 1. 迭代管理：需求池、当前迭代任务表与历史归档（或连接 Outline 云端知识库）
 ├── design/                      # 2. 产品原型：双击直开的纯 HTML 完整交互原型（高复杂流程按需附流程图）
-└── deploy/                      # 3. 部署管理：数据库脚本 (db) + 多环境容器/K8s 部署脚本 (infra)，分 full 基线与 delta 增量
+├── deploy/                      # 3. 部署管理：数据库脚本 (db) + 多环境容器/K8s 部署脚本 (infra)
+└── test/                        # 4. 验收测试：验收与 E2E 测试唯一目录（初始化含 .gitkeep；QA 仅查此处决定是否有自动化用例要跑）
 ```
 
-> 📖 想看 `_sdlc/` 完整目录树、`manifest.json` 字段、15 态角色+多环境任务流转、Git `.WorkTree` 隔离机制及老项目自动迁入细则？请点击查看 👉 **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)**
+> 📖 想看 `_sdlc/` 完整目录树、`manifest.json` 字段、15 态角色+多环境任务流转、Git `.WorkTree` 隔离机制及老项目自动迁入细则？请点击查看 👉 **[《`_sdlc/` 极简四域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)**
 
 ---
 

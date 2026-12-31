@@ -5,6 +5,21 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.7] - 2026-12-31
+
+### Changed
+- **强化 `_sdlc/design/<subproject>/` 全功能同壳一体原型、可读纯源码与统一主入口交付规范（全 20 目标同步）**：
+  - **按真实产品架构对齐多文件拆分且强制同壳连通**：明确每个 UI 子项目对应一套全部功能集成在一起的完整产品原型（绝非单功能独立 HTML）——SPA / 管理后台默认采用「单 `index.html` 外壳 + `pages/*.js`」，多独立页站点可采用「多 `*.html` + 公共 `scripts/shell.js` 与 `styles/common.css`（通过 `sessionStorage` 保持跨页点击时的角色与演示数据状态连贯）」，严禁产出脱离全局产品导航外壳的孤立单功能页。
+  - **可读纯源码原则与演示顶栏双向隔离**：明确原型须为可直接跨迭代增量编辑的纯 HTML/CSS/JS 源码（严禁将前端框架编译压缩后的打包 minified bundle 拷入充当原型）；所有业务功能切换必走真实产品界面内的导航菜单/按钮，严禁将真实业务功能导航链接放进 `data-prototype-only="true"` 顶部原型辅助栏。
+  - **全量一体基线与统一主入口预览交付**：子项目首次建基线即还原完整全局导航与存量功能页面，后续迭代统一在此全量原型上叠加；提交 PO Review 与回填 Scrum「实施详情」时始终发送子项目统一主入口 `<domainPrefix>/<subproject>/index.html` 并注明产品内真实点击路径（保持 `scripts/audit-sdlc.py` 确定性校验纯粹零冗余）。
+
+## [2.10.6] - 2026-12-31
+
+### Added
+- **升格 `_sdlc/test/` 为极简四域第 4 域，并将 `@QA` 测试执行范围严格收敛至 `_sdlc/test/`（全 20 目标同步）**：
+  - `_sdlc/` 正式确立 `scrum/`、`design/`、`deploy/`、`test/` 四大活跃目录（初始化默认创建 `_sdlc/test/.gitkeep`；`solo`、`@Developer`、`@QA` 可读可写，`@Tech-Lead`、`@Ops` 日常只读）。
+  - `@QA` 是否有自动化 / E2E 测试用例要跑仅查看 `_sdlc/test/`（为空或仅含 `.gitkeep` 时仅做增量 `git diff` 审查与变更接口/路由直连核验，严禁扫描或运行项目其他目录下的 `tests/`、`e2e/`、`qa/`、`playwright/`、`pytest` 等，也严禁未获指令擅自新建测试脚本）。
+
 ## [2.10.5] - 2026-12-30
 
 ### Changed

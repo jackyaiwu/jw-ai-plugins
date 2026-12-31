@@ -31,6 +31,7 @@ from _sdlc_utils import (
     is_ops_allowed_env_config_dir,
     is_ops_initial_full_env_seed,
     is_qa_allowed_doc_dir,
+    is_techlead_initial_sdlc_test_bootstrap,
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
@@ -86,7 +87,6 @@ SAFE_EPHEMERAL_DIRS = frozenset(
         "htmlcov",
         "test-results",
         "playwright-report",
-        ".qa",
         "tmp",
         ".tmp",
         "temp",
@@ -2350,7 +2350,13 @@ def check_workspace_path_bypasses(
             or is_ops_allowed_env_config_dir(matched_root, clean_rel_w)
         ):
             continue
-        if role == "qa" and wverb == "mkdir" and is_qa_allowed_doc_dir(matched_root, clean_rel_w):
+        if role == "qa" and wverb == "mkdir" and (
+            clean_rel_w == "_sdlc/test"
+            or clean_rel_w.startswith("_sdlc/test/")
+            or is_qa_allowed_doc_dir(matched_root, clean_rel_w)
+        ):
+            continue
+        if role == "tech-lead" and wverb == "mkdir" and is_techlead_initial_sdlc_test_bootstrap(matched_root, clean_rel_w):
             continue
 
         manifest = get_cached_manifest(matched_root)

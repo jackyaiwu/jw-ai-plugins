@@ -243,6 +243,11 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertNotIn("免打断直通", design_md)
                     self.assertIn("原型预览 Web Server", design_md)
                     self.assertIn("designPreview", design_md)
+                    self.assertIn("可读可维护纯源码", design_md)
+                    self.assertIn("minified bundle", design_md)
+                    self.assertIn("sessionStorage", design_md)
+                    self.assertIn("演示顶栏严禁反向充当真实业务功能导航", design_md)
+                    self.assertIn("始终以统一主入口交付预览", design_md)
 
                 # Downstream QA anti-misread awareness (packaged in solo and qa)
                 if role in ("solo", "qa"):
@@ -883,14 +888,13 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
 
     def test_qa_role_strict_readonly_except_active_sprint_qa_dirs_and_tmp(self) -> None:
         qa_dir = REPO_ROOT / "gzdc-sdlc-QA-codex"
-        # Allowed: updating active sprint1.0.0.md (pass/fail + new 🐛 缺陷 tasks), standalone black-box QA/E2E dirs, workspace CLI configs, & /tmp scratch
+        # Allowed: updating active sprint1.0.0.md (pass/fail + new 🐛 缺陷 tasks), centralized _sdlc/test/ domain, workspace CLI configs, & /tmp scratch
         for allowed_rel in (
             "_sdlc/scrum/sprint1.0.0.md",
-            "e2e/login.spec.ts",
-            "tests/qa/api_smoke.py",
-            "web/playwright/checkout.spec.ts",
-            "test-results/summary.json",
-            ".qa/execution.log",
+            "_sdlc/test/.gitkeep",
+            "_sdlc/test/e2e/login.spec.ts",
+            "_sdlc/test/api_smoke.py",
+            "_sdlc/test/playwright.config.ts",
             ".agents/mcp_config.json",
             ".agents/skills/ssh-smoke/SKILL.md",
             ".agents/rules/local-test-env.md",
@@ -906,7 +910,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
                 ["--host", "codex", "--role", "qa", "--mode", "write"],
             )
-            self.assertEqual(res_ok, {}, f"QA should allow standalone QA/sprint write: {allowed_rel}")
+            self.assertEqual(res_ok, {}, f"QA should allow _sdlc/test or sprint write: {allowed_rel}")
 
         res_tmp = run_hook(
             qa_dir,
@@ -916,10 +920,16 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
         )
         self.assertEqual(res_tmp, {})
 
-        # Blocked: ANY business code, developer unit test, design HTML, or deploy delta/infra script
+        # Blocked: ANY business code, developer unit test, in-project legacy e2e/qa/playwright dirs, design HTML, or deploy delta/infra script
         for blocked_rel in (
             "server/order.py",
             "tests/test_order.py",
+            "tests/e2e/test_gateway.py",
+            "tests/qa/api_smoke.py",
+            "e2e/login.spec.ts",
+            "web/playwright/checkout.spec.ts",
+            "test-results/summary.json",
+            ".qa/execution.log",
             "server/tests/test_api.py",
             "_sdlc/design/web/index.html",
             "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
@@ -1404,11 +1414,10 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             )
             self.assertEqual(res["decision"], "deny", f"Ops missed hard-deny shell bypass: {cmd}")
 
-        # 4. Legitimate QA commands (test suites, E2E output, updating sprint1.0.0.md with 🐛 缺陷 tasks) -> ALLOWED
+        # 4. Legitimate QA commands (_sdlc/test/ suites, /tmp output, updating sprint1.0.0.md with 🐛 缺陷 tasks) -> ALLOWED
         safe_qa_cmds = [
             "git pull && git status",
-            "pytest server/tests/ 2>&1",
-            "mkdir -p test-results && pytest e2e/ > test-results/e2e.log 2>&1",
+            "mkdir -p _sdlc/test/e2e && pytest _sdlc/test/ > /tmp/qa_e2e.log 2>&1",
             "curl -s http://localhost:8080/health > /tmp/qa_health.json 2>&1",
             "git add _sdlc/scrum/sprint1.0.0.md && git commit -m 'qa: add bug task and mark pass' && git push",
         ]
@@ -1421,9 +1430,11 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             )
             self.assertEqual(res, {}, f"QA falsely blocked legitimate command: {cmd}")
 
-        # 5. QA shell bypasses (business code, deploy scripts, force push, prd deploy) -> HARD DENY
+        # 5. QA shell bypasses (business code, in-project test/e2e dirs, deploy scripts, force push, prd deploy) -> HARD DENY
         illegal_qa_cmds = [
             "echo 'patched' >> server/app.py",
+            "mkdir -p test-results && pytest e2e/ > test-results/e2e.log 2>&1",
+            "echo 'test' > e2e/smoke.spec.ts",
             "sed -i 's/foo/bar/' server/app.py",
             "rm server/app.py",
             "sed -i 's/8080/8081/' _sdlc/deploy/infra/dev/docker-compose.yml",
@@ -1933,16 +1944,30 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             )
             self.assertEqual(res_tl_scrum_rm["decision"], "allow")
 
-            # Multi-level Monorepo QA paths + playwright.config.ts -> ALLOWED
-            for qa_path in ("apps/web/e2e/auth.spec.ts", "packages/api/tests/qa/smoke.py", "apps/web/playwright.config.ts"):
-                patch_qa = f"*** Begin Patch\n*** Add File: {qa_path}\n+ok\n*** End Patch\n"
+            # Centralized `_sdlc/test/` -> ALLOWED for QA; in-repo Monorepo e2e/qa/playwright paths -> DENIED for QA
+            for sdlc_qa_path in ("_sdlc/test/e2e/auth.spec.ts", "_sdlc/test/playwright.config.ts"):
+                patch_qa_ok = f"*** Begin Patch\n*** Add File: {sdlc_qa_path}\n+ok\n*** End Patch\n"
+                res_qa_sdlc = run_hook(
+                    qa_codex,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(groot), "tool_name": "apply_patch", "tool_input": {"command": patch_qa_ok}},
+                    ["--host", "codex", "--role", "qa", "--mode", "write"],
+                )
+                self.assertEqual(res_qa_sdlc, {}, f"Centralized _sdlc/test path blocked: {sdlc_qa_path}")
+
+            for legacy_qa_path in ("apps/web/e2e/auth.spec.ts", "packages/api/tests/qa/smoke.py", "apps/web/playwright.config.ts"):
+                patch_qa = f"*** Begin Patch\n*** Add File: {legacy_qa_path}\n+ok\n*** End Patch\n"
                 res_qa_nested = run_hook(
                     qa_codex,
                     "guard-sdlc-paths.py",
                     {"cwd": str(groot), "tool_name": "apply_patch", "tool_input": {"command": patch_qa}},
                     ["--host", "codex", "--role", "qa", "--mode", "write"],
                 )
-                self.assertEqual(res_qa_nested, {}, f"Nested QA path blocked: {qa_path}")
+                self.assertEqual(
+                    res_qa_nested["hookSpecificOutput"]["permissionDecision"],
+                    "deny",
+                    f"Legacy in-project test path must be blocked for QA: {legacy_qa_path}",
+                )
 
             # `cd _sdlc/deploy/infra/prd && docker compose up -d` & `psql -h 10.0.0.99 -f ...` gated; read-only SELECT allowed; `.agents/.prd-deploy-lock` unlocks headless Ops
             res_ops_ro_prd = run_hook(
@@ -2598,7 +2623,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.10.5")
+        self.assertEqual(m_claude["version"], "2.10.7")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2625,7 +2650,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.10.5")
+                self.assertEqual(pjson["version"], "2.10.7")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -3541,6 +3566,118 @@ class TestV2104CredentialNeutralityOpsEnvConfigAndFailFast(unittest.TestCase):
                 qa_skill = (REPO_ROOT / f"gzdc-sdlc-QA-{host}" / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
                 self.assertIn("纯说明文档", qa_skill)
                 self.assertIn(".env.example", qa_skill)
+                self.assertIn("_sdlc/test/", qa_skill)
+
+    def test_v2106_four_domain_sdlc_test_role_matrix_and_readme_rendering(self) -> None:
+        solo_agy = REPO_ROOT / "gzdc-sdlc-antigravity"
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-antigravity"
+        renderer = solo_agy / "scripts" / "render-sdlc-readme.py"
+
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "four_domain_repo",
+                manifest={
+                    "projectName": "four-domain-demo",
+                    "projectCode": "FDD",
+                    "currentVersion": "1.0.0",
+                },
+            )
+
+            # 1. Tech-Lead initial bootstrap of empty `_sdlc/test/.gitkeep` succeeds when `_sdlc/test/` does not exist yet
+            res_tl_boot_cmd = run_hook(
+                tl_agy,
+                "guard-dangerous-cmd.py",
+                {
+                    "cwd": str(root),
+                    "toolCall": {"name": "run_command", "args": {"CommandLine": "mkdir -p _sdlc/test && touch _sdlc/test/.gitkeep"}},
+                },
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
+            self.assertEqual(res_tl_boot_cmd["decision"], "allow")
+
+            (root / "_sdlc" / "test").mkdir(parents=True, exist_ok=True)
+            res_tl_boot_file = run_hook(
+                tl_agy,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(root),
+                    "toolCall": {"name": "write_file", "args": {"Path": str(root / "_sdlc" / "test" / ".gitkeep"), "Content": ""}},
+                },
+                ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+            )
+            self.assertEqual(res_tl_boot_file["decision"], "allow")
+            (root / "_sdlc" / "test" / ".gitkeep").write_text("", encoding="utf-8")
+
+            # 2. Once `_sdlc/test/` is initialized, Tech-Lead and Ops are strictly READ-ONLY on `_sdlc/test/**`
+            for ro_role, ro_dir in (("tech-lead", tl_agy), ("ops", ops_agy)):
+                res_ro_write = run_hook(
+                    ro_dir,
+                    "guard-sdlc-paths.py",
+                    {
+                        "cwd": str(root),
+                        "toolCall": {
+                            "name": "write_file",
+                            "args": {"Path": str(root / "_sdlc" / "test" / "e2e" / "auth.spec.ts"), "Content": "test()"},
+                        },
+                    },
+                    ["--host", "antigravity", "--role", ro_role, "--mode", "write"],
+                )
+                self.assertEqual(res_ro_write["decision"], "deny", f"{ro_role} must be read-only on _sdlc/test/")
+
+                res_ro_shell = run_hook(
+                    ro_dir,
+                    "guard-dangerous-cmd.py",
+                    {
+                        "cwd": str(root),
+                        "toolCall": {"name": "run_command", "args": {"CommandLine": "echo 'x' > _sdlc/test/smoke.py"}},
+                    },
+                    ["--host", "antigravity", "--role", ro_role],
+                )
+                self.assertEqual(res_ro_shell["decision"], "deny", f"{ro_role} shell write to _sdlc/test/ must be denied")
+
+            # 3. Developer, QA, and Solo have READ/WRITE access to `_sdlc/test/**`
+            for rw_role, rw_dir in (("solo", solo_agy), ("developer", dev_agy), ("qa", qa_agy)):
+                res_rw_write = run_hook(
+                    rw_dir,
+                    "guard-sdlc-paths.py",
+                    {
+                        "cwd": str(root),
+                        "toolCall": {
+                            "name": "write_file",
+                            "args": {"Path": str(root / "_sdlc" / "test" / "e2e" / "auth.spec.ts"), "Content": "test()"},
+                        },
+                    },
+                    ["--host", "antigravity", "--role", rw_role, "--mode", "write"],
+                )
+                self.assertEqual(res_rw_write["decision"], "allow", f"{rw_role} must allow writing _sdlc/test/")
+
+                res_rw_shell = run_hook(
+                    rw_dir,
+                    "guard-dangerous-cmd.py",
+                    {
+                        "cwd": str(root),
+                        "toolCall": {
+                            "name": "run_command",
+                            "args": {"CommandLine": "mkdir -p _sdlc/test/e2e && echo 'ok' > _sdlc/test/e2e/run.sh"},
+                        },
+                    },
+                    ["--host", "antigravity", "--role", rw_role],
+                )
+                self.assertEqual(res_rw_shell["decision"], "allow", f"{rw_role} shell write to _sdlc/test/ must pass")
+
+            # 4. `render-sdlc-readme.py` always renders the 4th module `_sdlc/test/` (and supports `_ref.md`)
+            subprocess.run([sys.executable, "-B", str(renderer), str(root)], check=True, capture_output=True, text=True)
+            readme_txt = (root / "_sdlc" / "README.md").read_text(encoding="utf-8")
+            self.assertIn("## 4. 四大模块托管模式", readme_txt)
+            self.assertIn("| `_sdlc/test/` | `native` | `_sdlc/test/`", readme_txt)
+
+            (root / "_sdlc" / "test" / "_ref.md").write_text("# external test repo\n", encoding="utf-8")
+            subprocess.run([sys.executable, "-B", str(renderer), str(root)], check=True, capture_output=True, text=True)
+            readme_ext = (root / "_sdlc" / "README.md").read_text(encoding="utf-8")
+            self.assertIn("| `_sdlc/test/` | `external_ref` | `_sdlc/test/_ref.md`", readme_ext)
 
 
 if __name__ == "__main__":
