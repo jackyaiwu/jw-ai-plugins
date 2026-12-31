@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.10.6"
+PLUGIN_VERSION = "2.10.7"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -1154,7 +1154,7 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
 
     all_rows = {
         "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 自动扫描代码识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；`agent-hub`（`.role.*.md`）环境 **100% 零询问自动初始化**，个人 `solo` 模式仅一次确认未指定的 `devBranch`、短码、原型预览本机目录与域名前缀、实际环境与 IP、Scrum 后端；老项目存量 SQL/部署/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单。 |",
-        "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加 1:1 真实产品保真增量 `index.html`（情景切换/重置/预设及 `./flow-*.html` 入口按需统一置于真实页面正上方带双重标注的独立顶栏，真实产品区零原型污染），自动覆盖拷贝至本机 Web Server 目录并拼接域名前缀预览网址发给 PO（原功能改动或增加 CRUD 告知预览网址后直接往下，**新页面**/大改版/复杂 `flow-*.html` 等用户确认）。 |",
+        "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 维护子项目全功能集成同壳的可读纯 HTML/CSS/JS 原型（SPA 单壳 `index.html` + `pages/*.js` 或多页共享 `shell.js`，禁编译打包 bundle 与孤立无外壳页；情景切换/重置/预设及 `./flow-*.html` 入口按需统一置于真实页面正上方带双重标注的独立顶栏，禁放业务导航），整目录覆盖同步至本机 Web Server 并始终发送统一主入口 `index.html` + 产品内点击路径给 PO（无论改动大小一律先置 `👀 待PO确认` 等确认后再开发）。 |",
         "scrum_lead": f"| **全量预检方案与锁死实施详情派单** | `{cmd_prefix}gzdc-sdlc-scrum` | `PO 要求开始开发当前 sprint，请检查全部 tasks 的实施详情并派单` | 从 `devBranch` 切出/同步 `{{x.y.z}}` 分支，全量检查 `sprint{{x.y.z}}` 全部 Tasks；对 `📝 待TL设计` 或补录裸单拟定原型与方案置为 `👀 待PO确认` 与 PO 拍板，全部锁死（置为 `⚪ 待Dev开发`）后 `git push` 派单。 |",
         "scrum_solo": f"| **需求拆单与分波并行 `.WorkTree` 开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 从 `devBranch` 切出 `{{x.y.z}}` 分支，预检补齐「实施详情」（`⚪ 待Dev开发`）后按「严格零重叠分波」写入 `依赖/波次` 列，并发唤起 `gzdc-task-coder` 在项目同级 `../.WorkTree` 并行开发（`🟡 Dev开发中`）、串行合并回 `{{x.y.z}}` 并删除 worktree，置为 `🚀 待Ops部署`。 |",
         "scrum_dev": f"| **零重叠分波并行 `.WorkTree` 编码与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `切到当前版本分支 git pull，按严格零重叠分波在 ../.WorkTree 并行完成开发自测合并后置为 🚀 待Ops部署并 git push` | 同步 `{{x.y.z}}` 锁定契约（优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），多任务在单轮内算出严格零重叠 `Wave 1..K` 回填 `依赖/波次` 列并并发唤起 `gzdc-task-coder` 在多个 `../.WorkTree` 并行编码，串行合并回 `{{x.y.z}}` 删除 worktree 后统一跑 1 次全量测试构建，更新为 `🚀 待Ops部署` 并推送提测。 |",

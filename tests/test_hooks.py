@@ -243,6 +243,11 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertNotIn("免打断直通", design_md)
                     self.assertIn("原型预览 Web Server", design_md)
                     self.assertIn("designPreview", design_md)
+                    self.assertIn("可读可维护纯源码", design_md)
+                    self.assertIn("minified bundle", design_md)
+                    self.assertIn("sessionStorage", design_md)
+                    self.assertIn("演示顶栏严禁反向充当真实业务功能导航", design_md)
+                    self.assertIn("始终以统一主入口交付预览", design_md)
 
                 # Downstream QA anti-misread awareness (packaged in solo and qa)
                 if role in ("solo", "qa"):
@@ -2618,7 +2623,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.10.6")
+        self.assertEqual(m_claude["version"], "2.10.7")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2645,7 +2650,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.10.6")
+                self.assertEqual(pjson["version"], "2.10.7")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)

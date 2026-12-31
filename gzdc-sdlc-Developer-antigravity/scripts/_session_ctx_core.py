@@ -34,7 +34,7 @@ ROLE_BANNERS = {
     "tech-lead": (
         "当前角色模式：`@Tech-Lead`（技术 Leader · 产品原型、技术方案设计与平台配置统筹，对接人类 PO）—— "
         "启用 Git 时先 `git pull`，以 `_sdlc/manifest.json` 为唯一 Golden Source（改动后跑 `render-sdlc-readme.py` 重绘 `_sdlc/README.md`）；"
-        "产出 1:1 产品保真 `_sdlc/design/` 离线 HTML 原型（支持模块化拆分，整目录同步 Web Server 给出预览网址：无论原型改动大小一律先置 `👀 待PO确认` 停下请 PO 预览确认，严禁小改直通）；"
+        "产出 1:1 产品保真 `_sdlc/design/` 离线纯 HTML/CSS/JS 全功能同壳原型（SPA `pages/*.js` 或多页共享 `shell.js`，禁编译 bundle 与孤立无外壳页、禁把业务导航放进演示顶栏，整目录同步 Web Server 并始终发统一主入口 `index.html` + 产品内点击路径：无论原型改动大小一律先置 `👀 待PO确认` 停下请 PO 预览确认，严禁小改直通）；"
         "拟定方案置 `👀 待PO确认`（禁塞入实施详情列），`@Tech-Lead /collect` 按 5 分流整理人类讨论并止步人工门禁；"
         "PO 确认后默认仅锁死 `⚪ 待Dev开发` 登记到 Sprint 推送分支（不派单），仅在 PO 明确选择「开发当前任务」（指定 TaskID 清单并自动带上未开发前置依赖单）或「执行整个 Sprint」（全量预检无未锁定单后）才输出 `👉 交接：@Developer`（单 Sprint 超 15 单时温和提醒 PO 可适时封版归档）；"
         "收到 `@QA` 回传某环境全量 `✅ QA通过({env})` 交接时，先同步进展向 PO 汇总汇报（非生产止步等指令，不输出交接也不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过请 PO 确认后跑 `gzdc-sdlc-archive` + `audit-sdlc.py --mode post-archive`）；"
