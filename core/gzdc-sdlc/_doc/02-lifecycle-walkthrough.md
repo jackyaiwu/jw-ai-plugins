@@ -41,9 +41,9 @@ sequenceDiagram
     Main->>Sub: 先打卡置为 🟡 Dev开发中；1~2 个常规任务组直通写完，>= 3 个聚类组（或 2 个跨端重型组）加 _sdlc/.parallel-lock 后同目录并发唤起 gzdc-task-coder -> rm -f _sdlc/.parallel-lock 删锁合流 -> 统一跑 1 次全量测试构建 -> 批量置 🚀 待Ops部署并统一 commit & push
     Note right of Hook: 主仓与 ../.WorkTree 内均强制拦截：偷读/修改冻结端 · 误改 full/<br/>_ref.md 双写 · 角色越权写 · 免 TABLE TRUNCATE / Git 强推
 
-    Note over User,Sub: 阶段 4：提交前只读审计、多环境部署 (Ops) 与审查实测/冒烟 (QA)
-    Main->>Sub: 调用 gzdc-deliverable-auditor (合并删除 worktree 后校验双源一致性 / scrum 15 态 / HTML / deploy) -> PASS
-    Main->>Main: gzdc-sdlc-ops 核查目标环境 {env} 存量数据（需补 03_Data 则置 🔧 待Dev修复 回 .WorkTree 补齐）并免确认自动部署非生产环境 -> 置为 🔵 待QA验收({env})
+    Note over User,Sub: 阶段 4：提交前秒级合规自检、多环境部署 (Ops) 与审查实测/冒烟 (QA)
+    Main->>Sub: 运行 audit-sdlc.py --mode deliverable（校验双源一致性 / 零残留并发锁 / scrum 15 态 / HTML / deploy） -> PASS
+    Main->>Main: gzdc-sdlc-ops 核查目标环境 {env} 存量数据（按需补 03_Data；仅业务代码或 01_DDL 自身缺陷置 🔧 待Dev修复 打回 @Developer）并免确认自动部署非生产环境 -> 置为 🔵 待QA验收({env})
     Main->>Main: gzdc-sdlc-qa 在非生产环境 {env} 执行 git diff 审查与实测（无问题置 ✅ QA通过({env})；有问题在 sprint 新增 🔧 待Dev修复 缺陷单并标 ❌ QA未通过({env})/✅ QA通过({env}) 后修复）
     Main->>Sub: (部署 Prd 前) 调用 gzdc-release-gatekeeper (pre-release) -> 输出 GO（未获当轮批准前先置 ⏳ 待PO批准上线）
     Main->>Main: 经用户显式确认部署 Prd (🔵 待QA验收(prd)) -> gzdc-sdlc-qa 执行无损只读 Smoke Test 确认全量 ✅ QA通过(prd)

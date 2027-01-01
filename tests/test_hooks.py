@@ -2652,7 +2652,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.12.0")
+        self.assertEqual(m_claude["version"], "2.12.1")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2679,7 +2679,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.12.0")
+                self.assertEqual(pjson["version"], "2.12.1")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -4238,6 +4238,123 @@ class TestV2120SameDirParallelClusterAndUnified8ColumnScrum(unittest.TestCase):
             (scrum_d / "sprint0.1.0.md").write_text(tbl_8col, encoding="utf-8")
             res_leg = audit_sdlc_mod.run_audit(str(root), "deliverable")
             self.assertTrue(res_leg["ok"], f"Legacy README failed audit-sdlc.py: {res_leg['blockers']}")
+
+    def test_v2121_parallel_lock_subshell_nested_shell_and_mkdir_parent_hardening(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "v2121_repo",
+                manifest={
+                    "projectName": "v2121_repo",
+                    "projectCode": "HRD",
+                    "currentVersion": "0.2.0",
+                    "databases": ["main"],
+                    "subprojects": [{"id": "server", "path": "server/", "type": "backend", "status": "active", "has_ui": False, "description": "Server"}],
+                    "activeSubprojects": ["server"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": [],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                    "designPreview": {"mode": "none"},
+                    "environments": {"uat": "192.168.1.2"},
+                },
+            )
+            (root / "server" / "src" / "api" / "orders").mkdir(parents=True, exist_ok=True)
+            (root / "_sdlc" / ".parallel-lock").write_text(
+                json.dumps(
+                    {
+                        "protectedFiles": [
+                            "server/src/app.py",
+                            "server/src/api/__init__.py",
+                            "_sdlc/deploy/db/main/delta/**",
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            dev_dir = REPO_ROOT / "gzdc-sdlc-Developer-claude"
+
+            must_deny_cmds = [
+                '(git commit -m "subshell bypass")',
+                '{ git commit -m "brace bypass"; }',
+                "command git add .",
+                "env git add .",
+                'timeout 10 git commit -m "timeout bypass"',
+                'bash -c "git commit -m bypass"',
+                'sh -lc "rm -f _sdlc/.parallel-lock && git commit -m bypass"',
+                'sh -c "rm -f _sdlc/.parallel-lock" && cp a.py server/src/api/orders/x.py',
+                'eval "git add ."',
+                '(rm -f _sdlc/.parallel-lock) && git commit -m "bypass"',
+                "{ cp hacked.py server/src/app.py; }",
+                "cp /tmp/app.py server/src/",
+                "mv /tmp/app.py server/src/",
+                "rsync hacked.py server/src/app.py",
+                "rsync /tmp/app.py server/src/",
+                "patch server/src/app.py < fix.patch",
+                "patch -p1 < fix.patch",
+                'find _sdlc -name ".parallel-lock" -delete',
+                'find . -name "app.py" -exec rm {} +',
+                'find server/src -name "app.py" -delete',
+                'python3 -c \'import pathlib; p = pathlib.Path("server/src/app.py"); p.write_text("x")\'',
+                'python3 -c \'open("server/src/app.py", mode="w").write("x")\'',
+                "(git push --force origin main)",
+                "{ git push --force origin main; }",
+                "mkdir -p _sdlc/deploy/db/main/delta/0.2.0",
+            ]
+            for cmd in must_deny_cmds:
+                out = run_hook(
+                    dev_dir,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                    ["--host", "claude", "--role", "developer"],
+                )
+                self.assertEqual(
+                    out.get("hookSpecificOutput", {}).get("permissionDecision"),
+                    "deny",
+                    f"Expected deny for bypass command `{cmd}`, got {out}",
+                )
+
+            must_allow_cmds = [
+                "mkdir -p server/src/api",
+                "mkdir -p server/src/api/orders",
+                "cp /tmp/orders.py server/src/api/",
+                "rsync /tmp/orders.py server/src/api/",
+                "patch server/src/api/orders.py < fix.patch",
+                'find server/src/api/orders -name "*.pyc" -delete',
+                "command -v git",
+                "git status",
+                "(cd server && git diff)",
+                "rm -f _sdlc/.parallel-lock",
+                'python3 -c \'txt = open("server/src/app.py").read(); p = "server/src/api/orders.py"; open(p, mode="w").write(txt)\'',
+            ]
+            for cmd in must_allow_cmds:
+                out = run_hook(
+                    dev_dir,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                    ["--host", "claude", "--role", "developer"],
+                )
+                self.assertEqual(
+                    out.get("hookSpecificOutput", {}).get("permissionDecision"),
+                    "allow",
+                    f"Expected allow for legitimate command `{cmd}`, got {out}",
+                )
+
+            # Claude Code NotebookEdit (`notebook_path`) must also be enforced by guard-sdlc-paths.py
+            nb_out = run_hook(
+                dev_dir,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(root),
+                    "tool_name": "NotebookEdit",
+                    "tool_input": {"notebook_path": "server/src/app.py", "new_source": "x"},
+                },
+                ["--host", "claude", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(
+                nb_out.get("hookSpecificOutput", {}).get("permissionDecision"),
+                "deny",
+                f"Expected deny for NotebookEdit hitting protected file, got {nb_out}",
+            )
 
 
 if __name__ == "__main__":

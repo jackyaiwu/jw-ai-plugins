@@ -259,7 +259,7 @@ HEREDOC_START_RE = re.compile(
     r"<<(-?)\s*(?:'([A-Za-z0-9_]+)'|\"([A-Za-z0-9_]+)\"|\\([A-Za-z0-9_]+)|([A-Za-z0-9_]+))"
 )
 
-RM_PRECHECK_RE = re.compile(r"(?:^|[;&|(\n`]\s*|\bsudo\s+)rm\b")
+RM_PRECHECK_RE = re.compile(r"\brm\b")
 KUBECTL_DELETE_RE = re.compile(r"\bkubectl\b[^\n;|&]*\bdelete\b", re.IGNORECASE)
 
 SHELL_SEGMENT_SPLIT_RE = re.compile(r"(?:&&|\|\||[;|\n]|\$\(|`)")
@@ -269,10 +269,24 @@ REDIRECT_TARGET_RE = re.compile(
     r"""(?:^|[\s;|&()])(?:\d?>>?|&>>?|>\|)\s*(?!&)(?:'([^']+)'|"([^"]+)"|([^\s;|&'"`()]+))"""
 )
 INLINE_SCRIPT_WRITE_PATTERNS = (
-    re.compile(r"""open\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"][^'"]*[wa+]"""),
+    re.compile(r"""open\s*\(\s*['"]([^'"]+)['"]\s*,\s*(?:mode\s*=\s*)?['"][^'"]*[wa+x]"""),
     re.compile(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*write_(?:text|bytes)\s*\("""),
-    re.compile(r"""(?:writeFileSync|appendFileSync)\s*\(\s*['"]([^'"]+)['"]"""),
+    re.compile(r"""(?:writeFileSync|appendFileSync|writeFile|appendFile)\s*\(\s*['"]([^'"]+)['"]"""),
     re.compile(r"""(?:shutil\.(?:copy2?|copyfile|move)|os\.(?:replace|rename))\s*\(\s*['"][^'"]+['"]\s*,\s*['"]([^'"]+)['"]"""),
+)
+INLINE_SCRIPT_VAR_ASSIGN_PATTERNS = (
+    re.compile(r"""\b([A-Za-z_]\w*)\s*=\s*(?:[A-Za-z_][\w.]*\.)?Path\s*\(\s*['"]([^'"]+)['"]\s*\)"""),
+    re.compile(r"""\b([A-Za-z_]\w*)\s*=\s*['"]([^'"]+)['"]"""),
+)
+INLINE_SCRIPT_VAR_WRITE_PATTERNS = (
+    re.compile(r"""\b([A-Za-z_]\w*)\s*\.\s*write_(?:text|bytes)\s*\("""),
+    re.compile(r"""\bopen\s*\(\s*([A-Za-z_]\w*)\s*,\s*(?:mode\s*=\s*)?['"][^'"]*[wa+x]"""),
+    re.compile(r"""(?:writeFileSync|appendFileSync|writeFile|appendFile)\s*\(\s*([A-Za-z_]\w*)\s*[,)]"""),
+    re.compile(r"""(?:shutil\.(?:copy2?|copyfile|move)|os\.(?:replace|rename))\s*\([^,]+,\s*([A-Za-z_]\w*)\s*\)"""),
+)
+INLINE_SCRIPT_VAR_DELETE_PATTERNS = (
+    re.compile(r"""\b([A-Za-z_]\w*)\s*\.\s*unlink\s*\("""),
+    re.compile(r"""(?:os\.(?:remove|unlink)|shutil\.rmtree|unlinkSync|rmSync)\s*\(\s*([A-Za-z_]\w*)\s*[,)]"""),
 )
 INLINE_SCRIPT_DELETE_PATTERNS = (
     re.compile(r"""(?:os\.(?:remove|unlink)|shutil\.rmtree|unlinkSync|rmSync)\s*\(\s*['"]([^'"]+)['"]"""),
@@ -925,9 +939,18 @@ def resolve_cd_dir(current_cwd: str, target_dir: str) -> str:
     return os.path.abspath(os.path.join(current_cwd, target_dir)) if current_cwd else ""
 
 
+def _strip_subshell_and_braces(stage: str) -> str:
+    cleaned = stage.strip()
+    while cleaned.startswith("("):
+        cleaned = cleaned[1:].lstrip()
+    while cleaned.endswith(")") and not cleaned.endswith("\\)"):
+        cleaned = cleaned[:-1].rstrip()
+    return cleaned
+
+
 def parse_stage_verb_and_parts(stage: str) -> tuple[str, list[str], int, dict[str, str]]:
-    """Parse a single shell stage into (verb, parts, verb_idx, env_assignments)."""
-    cleaned = stage.strip().lstrip("(").rstrip(")").strip()
+    """Parse a single shell stage into (verb, parts, verb_idx, env_assignments), unwrapping subshells/braces/command prefixes."""
+    cleaned = _strip_subshell_and_braces(stage)
     if not cleaned:
         return "", [], 0, {}
     try:
@@ -937,12 +960,29 @@ def parse_stage_verb_and_parts(stage: str) -> tuple[str, list[str], int, dict[st
     if not parts:
         return "", [], 0, {}
 
+    while parts and parts[-1] == "}":
+        parts.pop()
+    while parts and parts[0] == "{":
+        parts = parts[1:]
+    if not parts:
+        return "", [], 0, {}
+
     env_map: dict[str, str] = {}
     idx = 0
     while idx < len(parts):
         tok = parts[idx]
-        if tok == "sudo":
+        b_tok = os.path.basename(tok)
+        if b_tok == "sudo":
             idx += 1
+            while idx < len(parts) and parts[idx].startswith("-"):
+                s_flag = parts[idx]
+                if s_flag == "--":
+                    idx += 1
+                    break
+                if s_flag in ("-u", "-g", "-C", "-D", "-R", "-T", "-p") and idx + 1 < len(parts):
+                    idx += 2
+                else:
+                    idx += 1
             continue
         if "=" in tok and not tok.startswith("-"):
             k, v = tok.split("=", 1)
@@ -950,11 +990,196 @@ def parse_stage_verb_and_parts(stage: str) -> tuple[str, list[str], int, dict[st
                 env_map[k] = v
                 idx += 1
                 continue
+        if b_tok == "env":
+            e_idx = idx + 1
+            while e_idx < len(parts):
+                et = parts[e_idx]
+                if et == "--":
+                    e_idx += 1
+                    break
+                if et in ("-u", "--unset", "-C", "--chdir", "-S", "--split-string") and e_idx + 1 < len(parts):
+                    e_idx += 2
+                    continue
+                if et.startswith("-"):
+                    e_idx += 1
+                    continue
+                if "=" in et:
+                    ek, ev = et.split("=", 1)
+                    if ek.isidentifier():
+                        env_map[ek] = ev
+                        e_idx += 1
+                        continue
+                break
+            if e_idx < len(parts):
+                idx = e_idx
+                continue
+            break
+        if b_tok == "command":
+            c_idx = idx + 1
+            is_lookup = False
+            while c_idx < len(parts) and parts[c_idx].startswith("-"):
+                cf = parts[c_idx]
+                if cf == "--":
+                    c_idx += 1
+                    break
+                if "v" in cf[1:] or "V" in cf[1:]:
+                    is_lookup = True
+                    break
+                c_idx += 1
+            if not is_lookup and c_idx < len(parts):
+                idx = c_idx
+                continue
+            break
+        if b_tok in ("builtin", "nohup"):
+            if idx + 1 < len(parts):
+                idx += 1
+                continue
+            break
+        if b_tok == "time":
+            t_idx = idx + 1
+            while t_idx < len(parts) and parts[t_idx] in ("-p", "--portability", "--"):
+                t_idx += 1
+                if parts[t_idx - 1] == "--":
+                    break
+            if t_idx < len(parts):
+                idx = t_idx
+                continue
+            break
+        if b_tok == "nice":
+            n_idx = idx + 1
+            while n_idx < len(parts) and parts[n_idx].startswith("-"):
+                if parts[n_idx] in ("-n", "--adjustment") and n_idx + 1 < len(parts):
+                    n_idx += 2
+                else:
+                    n_idx += 1
+            if n_idx < len(parts):
+                idx = n_idx
+                continue
+            break
+        if b_tok == "timeout":
+            to_idx = idx + 1
+            while to_idx < len(parts) and parts[to_idx].startswith("-"):
+                tf = parts[to_idx]
+                if tf == "--":
+                    to_idx += 1
+                    break
+                if tf in ("-k", "--kill-after", "-s", "--signal") and to_idx + 1 < len(parts):
+                    to_idx += 2
+                else:
+                    to_idx += 1
+            if to_idx + 1 < len(parts):
+                idx = to_idx + 1
+                continue
+            break
+        if b_tok == "stdbuf":
+            sb_idx = idx + 1
+            while sb_idx < len(parts) and parts[sb_idx].startswith("-"):
+                sf = parts[sb_idx]
+                if sf == "--":
+                    sb_idx += 1
+                    break
+                if sf in ("-i", "-o", "-e") and sb_idx + 1 < len(parts):
+                    sb_idx += 2
+                else:
+                    sb_idx += 1
+            if sb_idx < len(parts):
+                idx = sb_idx
+                continue
+            break
         break
 
     if idx >= len(parts):
         return "", parts, idx, env_map
     return os.path.basename(parts[idx]), parts, idx, env_map
+
+
+def expand_nested_shell_commands(
+    sanitized_cmd: str, base_dir: str, max_depth: int = 3
+) -> list[tuple[str, str]]:
+    """Return `(effective_cwd, sanitized_cmd)` plus recursively unwrapped local `sh/bash/zsh -c` and `eval` scripts."""
+    out: list[tuple[str, str]] = [(base_dir, sanitized_cmd)]
+    if max_depth <= 0:
+        return out
+
+    effective_cwd = base_dir
+    for pipe_seg in split_pipeline_list(sanitized_cmd):
+        seg_str = pipe_seg.strip()
+        if not seg_str:
+            continue
+        stages = split_pipe_stages(seg_str)
+        if len(stages) == 1:
+            verb_cd, parts_cd, idx_cd, _ = parse_stage_verb_and_parts(seg_str)
+            if verb_cd == "cd" and idx_cd + 1 < len(parts_cd):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts_cd[idx_cd + 1])
+                continue
+
+        sub_cwd = effective_cwd
+        for raw_sub in split_exec_subsegments(seg_str):
+            sub = raw_sub.strip()
+            if not sub:
+                continue
+            verb, parts, idx, _ = parse_stage_verb_and_parts(sub)
+            if not verb:
+                continue
+            if verb == "cd" and idx + 1 < len(parts):
+                sub_cwd = resolve_cd_dir(sub_cwd, parts[idx + 1])
+                continue
+            rest = parts[idx + 1 :]
+            if verb in ("sh", "bash", "zsh") and rest:
+                has_c = False
+                has_noexec = False
+                r_i = 0
+                while r_i < len(rest):
+                    tok = rest[r_i]
+                    if tok == "--":
+                        r_i += 1
+                        break
+                    if tok == "--noexec":
+                        has_noexec = True
+                        r_i += 1
+                        continue
+                    if tok in ("-o", "+o") and r_i + 1 < len(rest):
+                        if rest[r_i + 1] == "noexec":
+                            has_noexec = (tok == "-o")
+                        r_i += 2
+                        continue
+                    if tok.startswith("-") and not tok.startswith("--") and len(tok) > 1:
+                        flags = tok[1:]
+                        if "n" in flags:
+                            has_noexec = True
+                        if "c" in flags:
+                            has_c = True
+                            r_i += 1
+                            break
+                        r_i += 1
+                        continue
+                    if tok.startswith("+") and len(tok) > 1:
+                        r_i += 1
+                        continue
+                    break
+                if has_c and not has_noexec and r_i < len(rest):
+                    inner_raw = rest[r_i]
+                    if inner_raw.strip():
+                        inner_sanitized = expand_static_shell_vars(
+                            sanitize_cmd_for_pattern_scan(inner_raw)
+                        )
+                        out.extend(
+                            expand_nested_shell_commands(
+                                inner_sanitized, sub_cwd, max_depth=max_depth - 1
+                            )
+                        )
+            elif verb == "eval" and rest:
+                inner_raw = " ".join(rest).strip()
+                if inner_raw:
+                    inner_sanitized = expand_static_shell_vars(
+                        sanitize_cmd_for_pattern_scan(inner_raw)
+                    )
+                    out.extend(
+                        expand_nested_shell_commands(
+                            inner_sanitized, sub_cwd, max_depth=max_depth - 1
+                        )
+                    )
+    return out
 
 
 def is_readonly_search_or_view_pipeline(pipe_seg: str) -> bool:
@@ -1122,6 +1347,64 @@ def extract_candidate_tokens_with_cwd(cmd: str, base_dir: str) -> list[tuple[str
     return results
 
 
+def _extract_inline_script_var_targets(st: str) -> list[tuple[str, str]]:
+    """Resolve 1-hop variable assignments (`p = Path('...')` / `p = '...'`) used in inline script writes/deletes."""
+    var_paths: dict[str, str] = {}
+    for apat in INLINE_SCRIPT_VAR_ASSIGN_PATTERNS:
+        for am in apat.finditer(st):
+            vname, vpath = am.group(1), am.group(2).strip()
+            if vname and vpath and vpath != "/dev/null":
+                var_paths[vname] = vpath
+    if not var_paths:
+        return []
+    found: list[tuple[str, str]] = []
+    for wpat in INLINE_SCRIPT_VAR_WRITE_PATTERNS:
+        for wm in wpat.finditer(st):
+            dest = var_paths.get(wm.group(1), "")
+            if dest:
+                found.append((dest, "inline"))
+    for dpat in INLINE_SCRIPT_VAR_DELETE_PATTERNS:
+        for dm in dpat.finditer(st):
+            dest = var_paths.get(dm.group(1), "")
+            if dest:
+                found.append((dest, "inline-delete"))
+    return found
+
+
+def _expand_copy_dest_targets(
+    effective_cwd: str, srcs: list[str], dest: str, verb: str
+) -> list[tuple[str, str, str]]:
+    """Expand `cp`/`install`/`mv`/`rsync` targets, resolving `dest_dir/<basename(src)>` when copying into an existing/trailing-slash directory."""
+    if not dest or dest == "/dev/null":
+        return []
+    exp_d = os.path.expanduser(dest)
+    abs_d = (
+        os.path.abspath(exp_d)
+        if os.path.isabs(exp_d)
+        else (os.path.abspath(os.path.join(effective_cwd, exp_d)) if effective_cwd else "")
+    )
+    is_dir_dest = (
+        dest.endswith("/")
+        or dest in (".", "..")
+        or (bool(abs_d) and os.path.isdir(abs_d))
+    )
+    if is_dir_dest and srcs:
+        out: list[tuple[str, str, str]] = []
+        has_wild = False
+        for s in srcs:
+            s_clean = s.rstrip("/")
+            bname = os.path.basename(s_clean)
+            if not bname or bname in (".", "..") or any(ch in s for ch in "*?["):
+                has_wild = True
+                continue
+            joined = os.path.join(dest.rstrip("/") or ".", bname)
+            out.append((effective_cwd, joined, verb))
+        if has_wild or not out:
+            out.append((effective_cwd, dest, verb))
+        return out
+    return [(effective_cwd, dest, verb)]
+
+
 def extract_explicit_shell_write_targets_with_cwd_and_verbs(
     cmd: str, base_dir: str
 ) -> list[tuple[str, str, str]]:
@@ -1157,6 +1440,9 @@ def extract_explicit_shell_write_targets_with_cwd_and_verbs(
                     if dest and dest != "/dev/null":
                         targets.append((effective_cwd, dest, "inline-delete"))
 
+            for v_dest, v_kind in _extract_inline_script_var_targets(st):
+                targets.append((effective_cwd, v_dest, v_kind))
+
             verb, parts, idx, _ = parse_stage_verb_and_parts(st)
             if not verb:
                 continue
@@ -1174,20 +1460,155 @@ def extract_explicit_shell_write_targets_with_cwd_and_verbs(
                         targets.append((effective_cwd, p, verb))
             elif verb in ("cp", "install"):
                 t_dir = ""
+                skip_next = False
+                pos_args: list[str] = []
                 for a_i, arg in enumerate(raw_args):
+                    if skip_next:
+                        skip_next = False
+                        continue
                     if arg in ("-t", "--target-directory") and a_i + 1 < len(raw_args):
                         t_dir = raw_args[a_i + 1]
-                        break
+                        skip_next = True
+                        continue
                     if arg.startswith("--target-directory="):
                         t_dir = arg.split("=", 1)[1]
-                        break
+                        continue
+                    if arg.startswith("-"):
+                        continue
+                    pos_args.append(arg)
                 if t_dir:
-                    targets.append((effective_cwd, t_dir, verb))
-                elif len(non_flags) >= 2:
-                    targets.append((effective_cwd, non_flags[-1], verb))
+                    targets.extend(_expand_copy_dest_targets(effective_cwd, pos_args, t_dir, verb))
+                elif len(pos_args) >= 2:
+                    targets.extend(
+                        _expand_copy_dest_targets(effective_cwd, pos_args[:-1], pos_args[-1], verb)
+                    )
             elif verb == "mv" and len(non_flags) >= 2:
-                for p in non_flags:
-                    targets.append((effective_cwd, p, verb))
+                for p in non_flags[:-1]:
+                    targets.append((effective_cwd, p, "mv"))
+                targets.extend(
+                    _expand_copy_dest_targets(effective_cwd, non_flags[:-1], non_flags[-1], "mv")
+                )
+            elif verb == "rsync":
+                is_dry = any(
+                    a in ("--dry-run", "--list-only")
+                    or (a.startswith("-") and not a.startswith("--") and "n" in a[1:])
+                    for a in raw_args
+                )
+                if not is_dry and len(non_flags) >= 2:
+                    r_dest = non_flags[-1]
+                    colon_pos = r_dest.find(":")
+                    slash_pos = r_dest.find("/")
+                    is_remote_dest = colon_pos > 0 and (slash_pos == -1 or colon_pos < slash_pos)
+                    if not is_remote_dest:
+                        targets.extend(
+                            _expand_copy_dest_targets(effective_cwd, non_flags[:-1], r_dest, verb)
+                        )
+            elif verb == "patch":
+                is_dry = "--dry-run" in raw_args
+                if not is_dry:
+                    patch_cwd = effective_cwd
+                    out_file = ""
+                    rej_file = ""
+                    p_pos: list[str] = []
+                    p_i = 0
+                    while p_i < len(raw_args):
+                        pa = raw_args[p_i]
+                        if pa == "--":
+                            p_pos.extend(raw_args[p_i + 1 :])
+                            break
+                        if pa == "<" and p_i + 1 < len(raw_args):
+                            p_i += 2
+                            continue
+                        if pa.startswith("<") or pa in (">", ">>", "2>&1"):
+                            p_i += 1
+                            continue
+                        if pa in ("-d", "--directory") and p_i + 1 < len(raw_args):
+                            patch_cwd = resolve_cd_dir(patch_cwd, raw_args[p_i + 1])
+                            p_i += 2
+                            continue
+                        if pa.startswith("--directory="):
+                            patch_cwd = resolve_cd_dir(patch_cwd, pa.split("=", 1)[1])
+                            p_i += 1
+                            continue
+                        if pa.startswith("-d") and len(pa) > 2 and not pa.startswith("--"):
+                            patch_cwd = resolve_cd_dir(patch_cwd, pa[2:])
+                            p_i += 1
+                            continue
+                        if pa in ("-o", "--output") and p_i + 1 < len(raw_args):
+                            out_file = raw_args[p_i + 1]
+                            p_i += 2
+                            continue
+                        if pa.startswith("--output="):
+                            out_file = pa.split("=", 1)[1]
+                            p_i += 1
+                            continue
+                        if pa.startswith("-o") and len(pa) > 2 and not pa.startswith("--"):
+                            out_file = pa[2:]
+                            p_i += 1
+                            continue
+                        if pa in ("-r", "--reject-file") and p_i + 1 < len(raw_args):
+                            rej_file = raw_args[p_i + 1]
+                            p_i += 2
+                            continue
+                        if pa.startswith("--reject-file="):
+                            rej_file = pa.split("=", 1)[1]
+                            p_i += 1
+                            continue
+                        if pa.startswith("-r") and len(pa) > 2 and not pa.startswith("--"):
+                            rej_file = pa[2:]
+                            p_i += 1
+                            continue
+                        if pa in ("-i", "--input", "-p", "--strip", "-B", "--prefix", "-Y", "--basename-prefix", "-z", "--suffix", "-F", "--fuzz", "-D", "--ifdef") and p_i + 1 < len(raw_args):
+                            p_i += 2
+                            continue
+                        if pa.startswith("-"):
+                            p_i += 1
+                            continue
+                        p_pos.append(pa)
+                        p_i += 1
+                    if rej_file and rej_file != "-":
+                        targets.append((patch_cwd, rej_file, "patch"))
+                    if out_file and out_file != "/dev/null":
+                        targets.append((patch_cwd, out_file, "patch"))
+                    elif p_pos:
+                        targets.append((patch_cwd, p_pos[0], "patch"))
+                    else:
+                        targets.append((patch_cwd, ".", "patch-multifile"))
+            elif verb == "find":
+                f_roots: list[str] = []
+                f_i = 0
+                while f_i < len(raw_args):
+                    fa = raw_args[f_i]
+                    if fa in ("-H", "-L", "-P", "-E", "-X", "-s", "-x") and not f_roots:
+                        f_i += 1
+                        continue
+                    if fa == "-f" and f_i + 1 < len(raw_args):
+                        f_roots.append(raw_args[f_i + 1])
+                        f_i += 2
+                        continue
+                    if fa.startswith("-") or fa in ("(", "!"):
+                        break
+                    f_roots.append(fa)
+                    f_i += 1
+                if not f_roots:
+                    f_roots = ["."]
+                preds = raw_args[f_i:]
+                has_mutating_find = "-delete" in preds
+                exact_names: list[str] = []
+                for pi, pt in enumerate(preds):
+                    if pt in ("-name", "-iname") and pi + 1 < len(preds):
+                        nm = preds[pi + 1]
+                        if nm and not any(ch in nm for ch in "*?["):
+                            exact_names.append(nm)
+                    if pt in ("-exec", "-execdir", "-ok", "-okdir") and pi + 1 < len(preds):
+                        eb = os.path.basename(preds[pi + 1])
+                        if eb in ("rm", "unlink", "rmdir", "mv", "cp", "install", "rsync", "sed", "perl", "tee", "truncate", "dd", "patch", "sh", "bash", "zsh", "python", "python3", "node"):
+                            has_mutating_find = True
+                if has_mutating_find:
+                    for fr in f_roots:
+                        targets.append((effective_cwd, fr, "find-delete"))
+                        for enm in exact_names:
+                            targets.append((effective_cwd, os.path.join(fr, enm), "find-delete"))
             elif verb == "git" and non_flags:
                 git_sub = non_flags[0]
                 if git_sub in ("mv", "rm") and len(non_flags) >= 2:
@@ -1278,13 +1699,19 @@ def resolve_sdlc_target(
 
     if abs_posix:
         for r in roots:
-            r_norm = r.replace("\\", "/").rstrip("/") + "/"
+            r_base = r.replace("\\", "/").rstrip("/")
+            if abs_posix == r_base:
+                return r, True, "."
+            r_norm = r_base + "/"
             if abs_posix.startswith(r_norm):
                 return r, True, abs_posix[len(r_norm) :]
 
         wt_root = walk_up_for_sdlc(abs_tok)
         if wt_root:
-            wt_norm = wt_root.replace("\\", "/").rstrip("/") + "/"
+            wt_base = wt_root.replace("\\", "/").rstrip("/")
+            if abs_posix == wt_base:
+                return wt_root, True, "."
+            wt_norm = wt_base + "/"
             if abs_posix.startswith(wt_norm):
                 return wt_root, True, abs_posix[len(wt_norm) :]
 
@@ -1426,27 +1853,16 @@ def check_dangerous_rm(
 
     effective_cwd = base_dir
     for raw_seg in split_exec_subsegments(sanitized_cmd):
-        seg = raw_seg.strip().lstrip("(").rstrip(")").strip()
+        seg = raw_seg.strip()
         if not seg:
             continue
-        try:
-            parts = shlex.split(seg, posix=True)
-        except Exception:
+        verb, parts, idx, _ = parse_stage_verb_and_parts(seg)
+        if not verb:
             if re.search(r"\brm\b", seg) and re.search(
                 r"(?:\s-[a-zA-Z]*[rfR]|\s--(?:recursive|force)\b)", seg
             ):
                 return True, True
             continue
-        if not parts:
-            continue
-
-        idx = 0
-        while idx < len(parts) and ("=" in parts[idx] or parts[idx] == "sudo"):
-            idx += 1
-        if idx >= len(parts):
-            continue
-
-        verb = os.path.basename(parts[idx])
         if verb == "cd" and idx + 1 < len(parts):
             effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
             continue
@@ -2252,20 +2668,9 @@ def check_git_destructive(
         seg = raw_seg.strip()
         if not seg:
             continue
-        try:
-            parts = shlex.split(seg, posix=True)
-        except Exception:
-            parts = seg.split()
-        if not parts:
+        verb, parts, idx, _ = parse_stage_verb_and_parts(seg)
+        if not verb:
             continue
-
-        idx = 0
-        while idx < len(parts) and ("=" in parts[idx] or parts[idx] == "sudo"):
-            idx += 1
-        if idx >= len(parts):
-            continue
-
-        verb = os.path.basename(parts[idx])
         if verb == "cd" and idx + 1 < len(parts):
             effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
             continue
@@ -2281,8 +2686,18 @@ def check_git_destructive(
                 git_dir = resolve_cd_dir(git_dir, parts[g_idx + 1])
                 g_idx += 2
                 continue
+            if tok.startswith("-C") and len(tok) > 2:
+                git_dir = resolve_cd_dir(git_dir, tok[2:])
+                g_idx += 1
+                continue
             if tok in ("-c", "--git-dir", "--work-tree") and g_idx + 1 < len(parts):
+                if tok == "--work-tree":
+                    git_dir = resolve_cd_dir(git_dir, parts[g_idx + 1])
                 g_idx += 2
+                continue
+            if tok.startswith("--work-tree="):
+                git_dir = resolve_cd_dir(git_dir, tok.split("=", 1)[1])
+                g_idx += 1
                 continue
             if tok.startswith("-"):
                 g_idx += 1
@@ -2536,8 +2951,7 @@ def _is_readonly_git_branch_args(sub_args: list[str]) -> bool:
 
 def check_parallel_lock_restrictions(
     roots: list[str],
-    sanitized_cmd: str,
-    base_dir: str,
+    expanded_cmds: list[tuple[str, str]],
     role: str,
     wt_roots: list[str] | None,
     explicit_write_triples: list[tuple[str, str, str]],
@@ -2556,25 +2970,18 @@ def check_parallel_lock_restrictions(
     hard_reasons: list[str] = []
     git_mutating_cmds: list[str] = []
 
-    # 1. Inspect `git` commands across all execution subsegments
-    if re.search(r"\bgit\b", sanitized_cmd):
-        effective_cwd = base_dir
-        for raw_seg in split_exec_subsegments(sanitized_cmd):
+    # 1. Inspect `git` commands across all execution subsegments (including unwrapped `sh/bash/zsh -c` & `eval`)
+    for level_cwd, level_cmd in expanded_cmds:
+        if not re.search(r"\bgit\b", level_cmd):
+            continue
+        effective_cwd = level_cwd
+        for raw_seg in split_exec_subsegments(level_cmd):
             seg = raw_seg.strip()
             if not seg:
                 continue
-            try:
-                parts = shlex.split(seg, posix=True)
-            except Exception:
-                parts = seg.split()
-            if not parts:
+            verb, parts, idx, _ = parse_stage_verb_and_parts(seg)
+            if not verb:
                 continue
-            idx = 0
-            while idx < len(parts) and ("=" in parts[idx] or parts[idx] == "sudo"):
-                idx += 1
-            if idx >= len(parts):
-                continue
-            verb = os.path.basename(parts[idx])
             if verb == "cd" and idx + 1 < len(parts):
                 effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
                 continue
@@ -2589,11 +2996,23 @@ def check_parallel_lock_restrictions(
                     git_dir = resolve_cd_dir(git_dir, parts[g_idx + 1])
                     g_idx += 2
                     continue
+                if tok.startswith("-C") and len(tok) > 2:
+                    git_dir = resolve_cd_dir(git_dir, tok[2:])
+                    g_idx += 1
+                    continue
                 if tok in ("-c", "--git-dir") and g_idx + 1 < len(parts):
+                    if tok == "--git-dir":
+                        cand_gd = resolve_cd_dir(git_dir, parts[g_idx + 1])
+                        git_dir = os.path.dirname(cand_gd) if os.path.basename(cand_gd) == ".git" else cand_gd
                     g_idx += 2
                     continue
-                if tok.startswith(("--work-tree=",)):
+                if tok.startswith("--work-tree="):
                     git_dir = resolve_cd_dir(git_dir, tok.split("=", 1)[1])
+                    g_idx += 1
+                    continue
+                if tok.startswith("--git-dir="):
+                    cand_gd = resolve_cd_dir(git_dir, tok.split("=", 1)[1])
+                    git_dir = os.path.dirname(cand_gd) if os.path.basename(cand_gd) == ".git" else cand_gd
                     g_idx += 1
                     continue
                 if tok.startswith("-"):
@@ -2626,6 +3045,12 @@ def check_parallel_lock_restrictions(
     has_other_writes = False
 
     for seg_cwd, wtarget, wverb in explicit_write_triples:
+        if wverb == "patch-multifile":
+            has_other_writes = True
+            hard_reasons.append(
+                "并发编码窗口期（`_sdlc/.parallel-lock`）严禁执行无显式单文件目标的 `patch` 批量补丁命令（无法静态校验是否触碰公共受保护文件），请改用文件编辑工具或指定单文件目标"
+            )
+            continue
         matched_root, _, rel_w = resolve_sdlc_target(roots, seg_cwd, wtarget, wt_roots)
         if not matched_root or matched_root not in active_set or not rel_w:
             if wtarget and strip_leading_dot_slash(wtarget) != PARALLEL_LOCK_REL:
@@ -2643,12 +3068,25 @@ def check_parallel_lock_restrictions(
                 )
             continue
 
+        if wverb in ("rm", "rmdir", "mv", "find-delete") and (
+            clean_rel_w in ("", ".") or PARALLEL_LOCK_REL.startswith(clean_rel_w.rstrip("/") + "/")
+        ):
+            has_other_writes = True
+            hard_reasons.append(
+                f"并发编码窗口期（存在活跃 `_sdlc/.parallel-lock`）严禁对包含并发锁的父目录 `{clean_rel_w or '.'}` 执行批量删除或移动 (`{wverb}`)"
+            )
+            continue
+
         has_other_writes = True
         pats = protected_cache.get(matched_root)
         if pats is None:
             pats = get_parallel_lock_protected_patterns(matched_root)
             protected_cache[matched_root] = pats
-        matched_pat = match_parallel_lock_protected(clean_rel_w, pats)
+        matched_pat = match_parallel_lock_protected(
+            clean_rel_w,
+            pats,
+            include_ancestor_dirs=(wverb != "mkdir"),
+        )
         if matched_pat:
             hard_reasons.append(
                 f"并发编码窗口期（`_sdlc/.parallel-lock`）严禁通过 Shell 修改或删除公共受保护文件 `{clean_rel_w}`（命中 `{matched_pat}`）"
@@ -2656,16 +3094,17 @@ def check_parallel_lock_restrictions(
 
     if touches_parallel_lock_delete:
         non_unlock_verbs: list[str] = []
-        for raw_seg in split_exec_subsegments(sanitized_cmd):
-            seg = raw_seg.strip()
-            if not seg:
-                continue
-            v_seg, _, _, _ = parse_stage_verb_and_parts(seg)
-            if v_seg and v_seg not in ("rm", "unlink", "cd", "true", "echo", "printf"):
-                non_unlock_verbs.append(v_seg)
+        for _, level_cmd in expanded_cmds:
+            for raw_seg in split_exec_subsegments(level_cmd):
+                seg = raw_seg.strip()
+                if not seg:
+                    continue
+                v_seg, _, _, _ = parse_stage_verb_and_parts(seg)
+                if v_seg and v_seg not in ("rm", "unlink", "cd", "true", "echo", "printf"):
+                    non_unlock_verbs.append(v_seg)
         if has_other_writes or git_mutating_cmds or non_unlock_verbs:
             hard_reasons.append(
-                "解除 `_sdlc/.parallel-lock` 必须单独执行 `rm -f _sdlc/.parallel-lock`（严禁与修改其他文件、内联脚本或 Git 写命令合并在同一条复合命令中绕过并发门禁）"
+                "解除 `_sdlc/.parallel-lock` 必须单独执行 `rm -f _sdlc/.parallel-lock`（严禁与修改其他文件、子 Shell 包装、内联脚本或 Git 写命令合并在同一条复合命令中绕过并发门禁）"
             )
 
     return list(dict.fromkeys(hard_reasons))
@@ -2692,9 +3131,16 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
             return build_pre_tool_decision(host, allow=True)
 
     sanitized_cmd = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd))
-    explicit_writes = extract_explicit_shell_write_targets_with_cwd_and_verbs(sanitized_cmd, base_dir)
+    expanded_cmds = expand_nested_shell_commands(sanitized_cmd, base_dir)
+    explicit_writes: list[tuple[str, str, str]] = []
+    for lvl_cwd, lvl_cmd in expanded_cmds:
+        explicit_writes.extend(
+            extract_explicit_shell_write_targets_with_cwd_and_verbs(lvl_cmd, lvl_cwd)
+        )
 
-    for seg_cwd, wt_raw, _ in explicit_writes:
+    for seg_cwd, wt_raw, wverb in explicit_writes:
+        if wverb == "patch-multifile":
+            continue
         tamper_err = check_global_or_anchor_tamper(role, wt_raw, seg_cwd or base_dir)
         if tamper_err:
             return build_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
@@ -2706,6 +3152,8 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
             if anchor_root:
                 norm_ar = anchor_root.replace("\\", "/").rstrip("/")
                 for seg_cwd, wt_raw, wverb in explicit_writes:
+                    if wverb == "patch-multifile":
+                        continue
                     exp_wt = os.path.expanduser(wt_raw)
                     abs_wt = os.path.abspath(exp_wt) if os.path.isabs(exp_wt) else os.path.abspath(os.path.join(seg_cwd or anchor_root, exp_wt))
                     norm_wt = abs_wt.replace("\\", "/")
@@ -2732,43 +3180,47 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
     catastrophic_labels: list[str] = []
     confirmable_labels: list[str] = []
 
-    rm_hit, rm_catastrophic = check_dangerous_rm(sanitized_cmd, roots, base_dir, role, manifest_cache, wt_roots)
-    if rm_hit:
-        (catastrophic_labels if rm_catastrophic else confirmable_labels).append("高危文件递归/强制删除 (rm -rf)")
+    for lvl_cwd, lvl_cmd in expanded_cmds:
+        rm_hit, rm_catastrophic = check_dangerous_rm(lvl_cmd, roots, lvl_cwd, role, manifest_cache, wt_roots)
+        if rm_hit:
+            (catastrophic_labels if rm_catastrophic else confirmable_labels).append("高危文件递归/强制删除 (rm -rf)")
 
-    if check_dangerous_kubectl_delete(sanitized_cmd):
-        confirmable_labels.append("Kubernetes 资源删除 (kubectl delete)")
+        if check_dangerous_kubectl_delete(lvl_cmd):
+            confirmable_labels.append("Kubernetes 资源删除 (kubectl delete)")
 
-    if check_dangerous_docker_volume(sanitized_cmd, base_dir):
-        confirmable_labels.append(
-            "Docker 数据卷删除或全局清理 (docker volume rm/prune / system prune / compose down -v)"
+        if check_dangerous_docker_volume(lvl_cmd, lvl_cwd):
+            confirmable_labels.append(
+                "Docker 数据卷删除或全局清理 (docker volume rm/prune / system prune / compose down -v)"
+            )
+
+        cli_catastrophic, cli_confirm = check_dangerous_cli_and_sql(lvl_cmd, lvl_cwd)
+        catastrophic_labels.extend(cli_catastrophic)
+        confirmable_labels.extend(cli_confirm)
+
+        git_hard, git_catastrophic, git_confirm = check_git_destructive(lvl_cmd, lvl_cwd, role, wt_roots)
+        hard_labels.extend(git_hard)
+        catastrophic_labels.extend(git_catastrophic)
+        confirmable_labels.extend(git_confirm)
+
+        lvl_payload = dict(payload)
+        if lvl_cwd:
+            lvl_payload["cwd"] = lvl_cwd
+        lvl_writes = extract_explicit_shell_write_targets_with_cwd_and_verbs(lvl_cmd, lvl_cwd)
+        path_hard, path_confirm = check_workspace_path_bypasses(
+            lvl_payload,
+            roots,
+            lvl_cmd,
+            role,
+            manifest_cache,
+            wt_roots,
+            explicit_write_triples=[t for t in lvl_writes if t[2] != "patch-multifile"],
         )
-
-    cli_catastrophic, cli_confirm = check_dangerous_cli_and_sql(sanitized_cmd, base_dir)
-    catastrophic_labels.extend(cli_catastrophic)
-    confirmable_labels.extend(cli_confirm)
-
-    git_hard, git_catastrophic, git_confirm = check_git_destructive(sanitized_cmd, base_dir, role, wt_roots)
-    hard_labels.extend(git_hard)
-    catastrophic_labels.extend(git_catastrophic)
-    confirmable_labels.extend(git_confirm)
-
-    path_hard, path_confirm = check_workspace_path_bypasses(
-        payload,
-        roots,
-        sanitized_cmd,
-        role,
-        manifest_cache,
-        wt_roots,
-        explicit_write_triples=explicit_writes,
-    )
-    hard_labels.extend(path_hard)
-    confirmable_labels.extend(path_confirm)
+        hard_labels.extend(path_hard)
+        confirmable_labels.extend(path_confirm)
 
     parallel_hard = check_parallel_lock_restrictions(
         roots,
-        sanitized_cmd,
-        base_dir,
+        expanded_cmds,
         role,
         wt_roots,
         explicit_writes,
