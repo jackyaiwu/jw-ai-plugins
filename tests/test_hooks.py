@@ -26,10 +26,10 @@ QWEN_DIR = REPO_ROOT / "gzdc-sdlc-qwen"
 HOSTS = ("antigravity", "claude", "codex", "qwen")
 ROLES_META = (
     ("solo", "", "", 4, 1),
-    ("tech-lead", "TechLead-", "techlead-", 5, 3),
-    ("developer", "Developer-", "developer-", 2, 2),
-    ("ops", "Ops-", "ops-", 3, 1),
-    ("qa", "QA-", "qa-", 1, 2),
+    ("tech-lead", "TechLead-", "techlead-", 5, 1),
+    ("developer", "Developer-", "developer-", 2, 1),
+    ("ops", "Ops-", "ops-", 3, 0),
+    ("qa", "QA-", "qa-", 1, 0),
 )
 
 STRICT_KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -103,6 +103,13 @@ def run_hook(
         os.environ.clear()
         os.environ.update(saved_env)
     return run_hook_subprocess(plugin_dir, script_name, payload, extra_args, env_overrides)
+
+
+def read_effective_rules(target_dir: Path, host: str, role: str) -> str:
+    if host == "antigravity":
+        fname = "solo_rules.md" if role == "solo" else "bundled_rules.md"
+        return (target_dir / "scripts" / fname).read_text(encoding="utf-8")
+    return (target_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
 
 
 def create_sdlc_repo(
@@ -179,13 +186,8 @@ class TestBuildAndManifests(unittest.TestCase):
                 target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
 
                 # Core rule #5 must propagate to every role x host target
-                # (for Antigravity `solo`, full rules live in `scripts/solo_rules.md` while `rules/AGENTS.md` is <300B pointer)
-                rules_file = (
-                    target_dir / "scripts" / "solo_rules.md"
-                    if (role == "solo" and host == "antigravity")
-                    else target_dir / "rules" / "AGENTS.md"
-                )
-                rules_md = rules_file.read_text(encoding="utf-8")
+                # (for Antigravity all roles, full rules live in `scripts/{solo_rules,bundled_rules}.md` while `rules/AGENTS.md` is <300B pointer)
+                rules_md = read_effective_rules(target_dir, host, role)
                 self.assertIn("完整存量基线原型", rules_md)
                 self.assertIn("默认免出", rules_md)
                 self.assertIn('data-prototype-only="true"', rules_md)
@@ -194,37 +196,10 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertIn('editMode="append"', rules_md)
                 self.assertIn("<br>", rules_md)
 
-                # Auditor (packaged in tech-lead, developer, qa; replaced by <50ms audit-sdlc.py in solo)
-                if role in ("tech-lead", "developer", "qa"):
-                    auditor_path = (
-                        target_dir / "agents" / "gzdc-deliverable-auditor.toml"
-                        if host == "codex"
-                        else target_dir / "agents" / "gzdc-deliverable-auditor.md"
-                    )
-                    auditor_text = auditor_path.read_text(encoding="utf-8")
-                    self.assertIn("完整存量页面骨架", auditor_text)
-                    self.assertIn("单向线性序列", auditor_text)
-                    self.assertIn("浅层确定性分流", auditor_text)
-                    self.assertIn("深层嵌套决策拓扑", auditor_text)
-                    self.assertIn('data-prototype-only="true"', auditor_text)
-                    self.assertIn("PROTOTYPE-ONLY", auditor_text)
-                    self.assertIn("唯一独立顶栏内", auditor_text)
-                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
-                    self.assertIn("🛡️ 安全", auditor_text)
-                    self.assertIn("✅ QA通过({env})", auditor_text)
-                    self.assertIn("❌ QA未通过({env})", auditor_text)
-                    self.assertIn("零空行断表", auditor_text)
-
-                # Release gatekeeper (packaged in tech-lead, ops, qa; replaced by <50ms audit-sdlc.py in solo)
-                if role in ("tech-lead", "ops", "qa"):
-                    gate_path = (
-                        target_dir / "agents" / "gzdc-release-gatekeeper.toml"
-                        if host == "codex"
-                        else target_dir / "agents" / "gzdc-release-gatekeeper.md"
-                    )
-                    gate_text = gate_path.read_text(encoding="utf-8")
-                    self.assertIn("✅ QA通过({env})", gate_text)
-                    self.assertIn("❌ QA未通过({env})", gate_text)
+                # Legacy read-only auditor/gatekeeper subagents retired across all 20 targets in v2.14.0 (replaced by <50ms audit-sdlc.py)
+                auditor_ext = "toml" if host == "codex" else "md"
+                self.assertFalse((target_dir / "agents" / f"gzdc-deliverable-auditor.{auditor_ext}").exists())
+                self.assertFalse((target_dir / "agents" / f"gzdc-release-gatekeeper.{auditor_ext}").exists())
 
                 # Design skill (packaged in solo and tech-lead; strict mandatory pre-confirmation in tech-lead, tiered fast-track in solo)
                 if role in ("solo", "tech-lead"):
@@ -390,14 +365,14 @@ class TestBuildAndManifests(unittest.TestCase):
 
             md_agents = sorted((tdir / "agents").glob("*.md"))
             self.assertEqual(len(md_agents), expected_agents)
-            if role == "solo":
+            if role in ("solo", "tech-lead"):
                 self.assertEqual(md_agents[0].name, "gzdc-project-onboarder.md")
                 self.assertNotIn("disallowedTools:", md_agents[0].read_text(encoding="utf-8"))
-            else:
-                sample_ro_agent = md_agents[0].read_text(encoding="utf-8")
-                self.assertIn("disallowedTools:", sample_ro_agent)
-                self.assertIn("- write_file", sample_ro_agent)
-                self.assertIn("- edit", sample_ro_agent)
+            elif role == "developer":
+                sample_coder = md_agents[0].read_text(encoding="utf-8")
+                self.assertEqual(md_agents[0].name, "gzdc-task-coder.md")
+                self.assertIn("disallowedTools:", sample_coder)
+                self.assertIn("- mcp__outline__*", sample_coder)
 
     def test_codex_manifests_toml_agents_and_installer(self) -> None:
         mjson = json.loads((REPO_ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
@@ -695,12 +670,7 @@ class TestSessionContextHook(unittest.TestCase):
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
                 target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
-                rules_file = (
-                    target_dir / "scripts" / "solo_rules.md"
-                    if (role == "solo" and host == "antigravity")
-                    else target_dir / "rules" / "AGENTS.md"
-                )
-                rules_text = rules_file.read_text(encoding="utf-8")
+                rules_text = read_effective_rules(target_dir, host, role)
                 self.assertIn("devBranch", rules_text, f"{target_dir}: missing devBranch rule")
                 self.assertIn("不建 `../.WorkTree`", rules_text, f"{target_dir}: missing zero-.WorkTree rule")
                 if role != "solo":
@@ -1732,7 +1702,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
         # 1. Tech-Lead targets reflect Technical Leader (product prototype & technical solution design), not PM + Architect
         for host in HOSTS:
             tl_dir = REPO_ROOT / f"gzdc-sdlc-TechLead-{host}"
-            tl_rules = (tl_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            tl_rules = read_effective_rules(tl_dir, host, "tech-lead")
             tl_readme = (tl_dir / "README.md").read_text(encoding="utf-8")
             self.assertIn("技术 Leader", tl_rules)
             self.assertIn("产品原型与技术方案设计", tl_rules)
@@ -1745,7 +1715,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             self.assertNotIn("PM + 系统架构师", tl_readme)
 
             dev_dir = REPO_ROOT / f"gzdc-sdlc-Developer-{host}"
-            dev_rules = (dev_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            dev_rules = read_effective_rules(dev_dir, host, "developer")
             self.assertIn("精准单任务/指定清单模式", dev_rules)
             self.assertIn("无关 `⚪ 待Dev开发`", dev_rules)
 
@@ -1753,8 +1723,6 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             self.assertIn("后面由其他人直接添加进 Sprint", scrum_md)
             self.assertIn("集中向人类 PO 确认原型与技术细节", scrum_md)
 
-            dev_dir = REPO_ROOT / f"gzdc-sdlc-Developer-{host}"
-            dev_rules = (dev_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn("通知 `@Tech-Lead` 先与 PO 确认原型和技术细节", dev_rules)
 
             init_md = (tl_dir / "skills" / "gzdc-sdlc-init" / "SKILL.md").read_text(encoding="utf-8")
@@ -1870,7 +1838,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 capture_output=True,
             )
             self.assertEqual(len(list((proj_sw / ".codex" / "skills").glob("gzdc-sdlc-*"))), 2)
-            self.assertEqual(len(list((proj_sw / ".codex" / "agents").glob("gzdc-*.toml"))), 2)
+            self.assertEqual(len(list((proj_sw / ".codex" / "agents").glob("gzdc-*.toml"))), 1)
             hooks_txt = (proj_sw / ".codex" / "hooks.json").read_text(encoding="utf-8")
             self.assertNotIn("--role tech-lead", hooks_txt)
             self.assertIn("--role developer", hooks_txt)
@@ -2120,7 +2088,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             self.assertIn("👀 待PO确认", sess_msg)
             self.assertNotIn("[BA_NO_REQUIREMENT]", sess_msg)
 
-            rules_txt = (tl_agy / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            rules_txt = read_effective_rules(tl_agy, "antigravity", "tech-lead")
             self.assertIn("@Tech-Lead /collect", rules_txt)
             self.assertIn("没有添加或更新任何需求", rules_txt)
             self.assertIn("请人类确认是否写入 `Backlog`", rules_txt)
@@ -2213,13 +2181,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
         ):
             qa_skill = (qa_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("👉 交接：@Tech-Lead", qa_skill, f"Missing @Tech-Lead handoff in {host} QA SKILL.md")
-            rules_path = (
-                qa_dir / "rules" / "AGENTS.md"
-                if (qa_dir / "rules" / "AGENTS.md").exists()
-                else qa_dir / "_doc" / "AGENTS.md"
-            )
-            if rules_path.exists():
-                self.assertIn("👉 交接：@Tech-Lead", rules_path.read_text(encoding="utf-8"))
+            self.assertIn("👉 交接：@Tech-Lead", read_effective_rules(qa_dir, host, "qa"))
 
         codex_dev_scrum = (
             REPO_ROOT / "gzdc-sdlc-Developer-codex" / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
@@ -2694,7 +2656,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.13.1")
+        self.assertEqual(m_claude["version"], "2.14.0")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2728,8 +2690,9 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.13.1")
+                self.assertEqual(pjson["version"], "2.14.0")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
+                self.assertIn("python3 -S", hraw, f"{tdir} hook command must skip site.py via python3 -S")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
                 if role == "solo":
@@ -4513,8 +4476,8 @@ class TestV2130SoloDesktopZeroBloatAndLockFreeOnboarding(unittest.TestCase):
             )
             self.assertEqual(w_res, {"decision": "allow"})
 
-            # Inside an actual `_sdlc/` repo, Antigravity solo dynamically injects full 8 core rules,
-            # whereas Antigravity team packages do NOT double-inject bundled rules on SessionStart
+            # Inside an actual `_sdlc/` repo, BOTH Antigravity solo and team packages keep `<300B` disk pointers
+            # and dynamically inject full 8 core rules via SessionStart (while plain non-`_sdlc/` repos do NOT!)
             sdlc_ws = create_sdlc_repo(parent / "sdlc_project", manifest={"currentVersion": "0.1.0"})
             s_agy_sdlc = run_hook_subprocess(AGY_DIR, "session-context.py", {"cwd": str(sdlc_ws)}, ["--host", "antigravity", "--role", "solo"])
             agy_msg = s_agy_sdlc["injectSteps"][0]["systemMessage"]["systemMessage"]
@@ -4522,9 +4485,13 @@ class TestV2130SoloDesktopZeroBloatAndLockFreeOnboarding(unittest.TestCase):
             self.assertIn("_sdlc/test/", agy_msg)
 
             tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+            self.assertLess(len((tl_agy / "rules" / "AGENTS.md").read_text(encoding="utf-8").encode("utf-8")), 300)
+            s_tl_plain = run_hook_subprocess(tl_agy, "session-context.py", {"cwd": str(plain_ws)}, ["--host", "antigravity", "--role", "tech-lead"])
+            tl_plain_msg = s_tl_plain["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertNotIn("## 8 条核心铁律", tl_plain_msg)
             s_tl_sdlc = run_hook_subprocess(tl_agy, "session-context.py", {"cwd": str(sdlc_ws)}, ["--host", "antigravity", "--role", "tech-lead"])
             tl_msg = s_tl_sdlc["injectSteps"][0]["systemMessage"]["systemMessage"]
-            self.assertNotIn("## 8 条核心铁律", tl_msg)
+            self.assertIn("## 8 条核心铁律", tl_msg)
 
     def test_lock_free_pre_baseline_full_sql_multi_edits_vs_committed_full_protection(self) -> None:
         dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
@@ -4810,6 +4777,193 @@ class TestV2130SoloDesktopZeroBloatAndLockFreeOnboarding(unittest.TestCase):
                 ["--host", "antigravity", "--role", "solo", "--mode", "write"],
             )
             self.assertEqual(res_valid_seed["decision"], "allow")
+
+
+class TestV2140FullSpeedOverhaul(unittest.TestCase):
+    def test_antigravity_all_roles_minimal_disk_pointer_and_lean_team_context(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "lean_hub",
+                manifest={
+                    "projectName": "hub",
+                    "projectCode": "HUB",
+                    "currentVersion": "0.8.7",
+                    "activeSubprojects": ["hub-server", "hub-admin"],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                    "environments": {"uat": "10.0.0.11", "prd": "10.0.0.22"},
+                },
+            )
+            for role, dir_infix, _, _, expected_agents in ROLES_META:
+                tdir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}antigravity"
+                disk_rules = (tdir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+                self.assertLess(
+                    len(disk_rules.encode("utf-8")),
+                    300,
+                    f"{tdir} on-disk rules/AGENTS.md must stay <300B for zero non-_sdlc overhead",
+                )
+                res = run_hook(tdir, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", role])
+                inj = res["injectSteps"][0]["systemMessage"]["systemMessage"]
+                # Verify P0 direct scripts_dir absolute path injection
+                self.assertIn(str((tdir / "scripts").resolve()), inj)
+                # Verify P1 team context density (< 6,500 chars vs legacy > 12,400 chars)
+                self.assertLess(
+                    len(disk_rules) + len(inj),
+                    6500,
+                    f"{role} combined always-on prompt exceeded 6500 chars ({len(disk_rules) + len(inj)})",
+                )
+                if role != "solo":
+                    self.assertIn("免先读 `SKILL.md`", inj)
+
+                # Verify suggestedPrompts never instruct cold-starting retired auditor/gatekeeper subagents
+                pjson = json.loads((tdir / "plugin.json").read_text(encoding="utf-8"))
+                joined_prompts = "\n".join(pjson.get("suggestedPrompts") or [])
+                self.assertNotIn("gzdc-deliverable-auditor", joined_prompts)
+                self.assertNotIn("gzdc-release-gatekeeper", joined_prompts)
+
+                # Verify Codex installer works cleanly on 0-agent roles (ops & qa)
+                cdx_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}codex"
+                if expected_agents == 0:
+                    self.assertFalse((cdx_dir / "agents").exists())
+
+    def test_zero_typing_functools_import_and_team_cmd_fast_path_safety(self) -> None:
+        # 1. Verify hook subprocess under `python3 -S` does NOT import `typing`, `functools`, or `shlex` on fast-path
+        dev_scripts = REPO_ROOT / "gzdc-sdlc-Developer-antigravity" / "scripts"
+        probe = subprocess.run(
+            [
+                sys.executable,
+                "-S",
+                "-c",
+                (
+                    f"import sys; sys.path.insert(0, {str(dev_scripts)!r}); "
+                    "import _guard_cmd_core as g; "
+                    "loaded = [m for m in ('typing', 'shlex') if m in sys.modules]; "
+                    "eager_rx = sum(1 for v in vars(g).values() if getattr(v, '_compiled', None) is not None); "
+                    "print(f'{loaded}:{eager_rx}')"
+                ),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(probe.stdout.strip(), "[]:0", f"Unexpected eager heavy imports or compiled regexes: {probe.stdout.strip()}")
+
+        # 2. Verify team fast-path allows routine read-only & @Developer test/lint commands while blocking hazards
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-antigravity"
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "repo",
+                manifest={
+                    "currentVersion": "0.8.7",
+                    "activeSubprojects": ["hub-server", "hub-admin"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": [],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                    "environments": {"uat": "10.0.0.11", "prd": "10.0.0.99"},
+                },
+            )
+            for fast_ok_cmd in (
+                "cd hub-server && uv run ruff check . && uv run pytest -q",
+                "cd hub-admin && npm run lint && npm run build",
+                "git status -sb && git diff --stat",
+            ):
+                self.assertTrue(_guard_cmd_core._is_team_safe_fast_cmd(fast_ok_cmd, str(root), [str(root)], "developer", {}))
+                res = run_hook(
+                    dev_agy,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": fast_ok_cmd}}},
+                    ["--host", "antigravity", "--role", "developer"],
+                )
+                self.assertEqual(res["decision"], "allow")
+
+            # QA must NOT get @Developer's test-runner fast-path (`uv run pytest`), though read-only `git status` IS fast-path
+            self.assertTrue(_guard_cmd_core._is_team_safe_fast_cmd("git status -sb && rg foo hub-server", str(root), [str(root)], "qa", {}))
+            self.assertFalse(_guard_cmd_core._is_team_safe_fast_cmd("uv run pytest -q", str(root), [str(root)], "qa", {}))
+
+            # Redirects, `.role.*`, `_sdlc/`, `prd` host IP, `frozenPaths`, and `.parallel-lock` MUST bypass fast-path!
+            for non_fast_cmd in (
+                "git status > .role.developer.md",
+                "cat _sdlc/manifest.json > /tmp/x",
+                "ssh 10.0.0.99 docker compose up -d",
+                "python3 -c 'open(\"_sdlc/manifest.json\",\"w\")'",
+            ):
+                self.assertFalse(
+                    _guard_cmd_core._is_team_safe_fast_cmd(non_fast_cmd, str(root), [str(root)], "developer", {}),
+                    f"Unsafe command erroneously hit fast-path: {non_fast_cmd}",
+                )
+
+            res_tamper = run_hook(
+                qa_agy,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": "echo pwn > .role.qa.md"}}},
+                ["--host", "antigravity", "--role", "qa"],
+            )
+            self.assertEqual(res_tamper["decision"], "deny")
+
+    def test_audit_sdlc_scrum_stdin_and_unchanged_sprint_prototype_fast_skip(self) -> None:
+        renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+        auditor = AGY_DIR / "scripts" / "audit-sdlc.py"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "app"
+            mf = {
+                "projectName": "app",
+                "projectCode": "APP",
+                "currentVersion": "0.2.0",
+                "databases": [],
+                "subprojects": [{"id": "web", "path": "web/", "type": "web", "status": "active", "has_ui": True}],
+                "git": {"enabled": True, "devBranch": "dev"},
+                "designPreview": {"mode": "none"},
+                "environments": {"uat": "10.0.0.1", "prd": "10.0.0.2"},
+                "scrum": {"mode": "outline", "target": "_sdlc/scrum/_ref.md"},
+            }
+            create_sdlc_repo(root, manifest=mf)
+            (root / "_sdlc" / "scrum").mkdir(parents=True)
+            (root / "_sdlc" / "scrum" / "_ref.md").write_text(
+                "- **托管模式**: `outline`\n"
+                "- **Outline 实例**: `https://outline.example.com`\n"
+                "| 节点 | 标题 | ID | URL |\n| --- | --- | --- | --- |\n"
+                "| **当前活跃迭代** | `sprint0.2.0` | `606bcdf2-7fa0-4c02-9443-4bb3e7d58348` | https://o/1 |\n",
+                encoding="utf-8",
+            )
+            (root / "_sdlc" / "deploy" / "infra" / "prd").mkdir(parents=True)
+            (root / "_sdlc" / "deploy" / "infra" / "prd" / "deploy.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            proto_dir = root / "_sdlc" / "design" / "web"
+            proto_dir.mkdir(parents=True)
+            (proto_dir / "index.html").write_text("<!doctype html><html><body>ok</body></html>\n", encoding="utf-8")
+            subprocess.run([sys.executable, str(renderer), str(root)], check=True, capture_output=True)
+
+            subprocess.run(["git", "init", "-b", "dev"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "0.2.0"], cwd=root, check=True, capture_output=True)
+            (root / "web").mkdir()
+            (root / "web" / "app.js").write_text("console.log(1);\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "code only"], cwd=root, check=True, capture_output=True)
+
+            # 1. Active Sprint branch with zero `_sdlc/design/**` changes skips redundant HTML prototype walk in deliverable mode
+            res_deliv = audit_sdlc_mod.run_audit(str(root), "deliverable")
+            self.assertTrue(res_deliv["ok"], msg=res_deliv)
+            self.assertTrue(any("跳过重复扫描" in c for c in res_deliv["checked"]))
+
+            # 2. `--scrum-stdin` validates piped Outline Sprint markdown without needing `/tmp` file creation
+            valid_outline_md = (
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情 |\n"
+                "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+                "| APP-S0.2.0-001 | ✨ 需求 | 登录 | web | auth | 🔷 正常 | ✅ QA通过(uat) | 1.a<br>2.b<br>3.c<br>4.d |\n"
+            )
+            p_go = subprocess.run(
+                [sys.executable, "-S", str(auditor), "--mode", "pre-release", "--root", str(root), "--scrum-stdin", "--json"],
+                input=valid_outline_md,
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            res_go = json.loads(p_go.stdout)
+            self.assertTrue(res_go["ok"], msg=res_go)
+            self.assertEqual(res_go["verdict"], "GO")
 
 
 if __name__ == "__main__":

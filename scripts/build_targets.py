@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.13.1"
+PLUGIN_VERSION = "2.14.0"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -55,8 +55,6 @@ ALL_SKILLS = (
 ALL_AGENTS = (
     "gzdc-project-onboarder",
     "gzdc-task-coder",
-    "gzdc-deliverable-auditor",
-    "gzdc-release-gatekeeper",
 )
 
 def load_role_rules_section(role: str) -> str:
@@ -113,15 +111,11 @@ ROLE_CONFIGS: dict[str, dict] = {
             "gzdc-sdlc-scrum",
             "gzdc-sdlc-archive",
         ),
-        "agents": (
-            "gzdc-project-onboarder",
-            "gzdc-deliverable-auditor",
-            "gzdc-release-gatekeeper",
-        ),
+        "agents": ("gzdc-project-onboarder",),
         "suggested_prompts": [
             "按 gzdc-sdlc 规范初始化当前项目（确认 Git 开发分支 devBranch、本机 Web Server 目录与域名前缀、实际环境与 IP 清单），或从 devBranch 切出当前版本分支并锁死本迭代任务技术方案后 git push 派单",
             "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（自动同步至本机 Web Server 目录并拼接域名前缀预览网址发给 PO 置为 👀 待PO确认；获 PO 确认后按指令仅登记锁单或派单开发）",
-            "人类 PO 已确认当前版本在 Prd 部署与 Smoke Test 通过正式上线，请拉取最新版本分支，执行发版收口归档（合流 full、归档 Sprint、合并回 devBranch、打版本 Tag、推送远端并删除本地版本分支）",
+            "人类 PO 已确认当前版本在 Prd 部署与 Smoke Test 通过正式上线，请拉取最新版本分支，执行发版收口归档（合流 full、归档 Sprint、合并回 devBranch、打版本 Tag、推送远端并删除本地版本分支）并运行 audit-sdlc.py --mode post-archive 终验",
         ],
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计）** 角色的 **{host_display}** 专用插件：专注与人类 PO 对齐需求、设计离线 HTML 产品原型（自动同步本机 Web Server 目录并拼接域名前缀预览网址发给 PO）与技术/实施方案，完成项目初始化（确认 Git 基准分支、实际环境及对应 IP 清单）、任务契约锁定派单与上线归档合流打 Tag（可维护 `_sdlc/` 与 `doc/` 架构文档），**Hook 硬门禁物理禁止下场修改业务源码或越权执行生产部署**。",
     },
@@ -141,11 +135,11 @@ ROLE_CONFIGS: dict[str, dict] = {
             "gzdc-sdlc-scrum",
             "gzdc-sdlc-db",
         ),
-        "agents": ("gzdc-deliverable-auditor", "gzdc-task-coder"),
+        "agents": ("gzdc-task-coder",),
         "suggested_prompts": [
-            "切到当前版本分支 git pull 拉取最新契约，先打卡置为 🟡 Dev开发中，免建 .WorkTree 完成业务代码、01_DDL/02_Seed 增量脚本与单测（多组重型任务自动加 _sdlc/.parallel-lock 同目录按 AllowedFiles 并发后删锁统一构建），置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
-            "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的业务代码/01_DDL 缺陷），先置为 🟡 Dev开发中，在主工作区修复并补单测，全量自测通过后置为 🚀 待Ops部署并 git push 转交 @Ops",
-            "提测 git push 前，请运行 audit-sdlc.py --mode deliverable（或调用 gzdc-deliverable-auditor）自检本次改动与 _sdlc 契约是否完全对齐",
+            "单条命令同步并检出当前版本分支，先打卡置为 🟡 Dev开发中，免建 .WorkTree 完成业务代码、01_DDL/02_Seed 增量脚本与单测（多组重型任务自动加 _sdlc/.parallel-lock 同目录按 AllowedFiles 并发后删锁统一构建），置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
+            "单条命令同步并检出当前版本分支查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的业务代码/01_DDL 缺陷），先置为 🟡 Dev开发中，在主工作区修复并补单测，全量自测通过后置为 🚀 待Ops部署并 git push 转交 @Ops",
+            "提测 git push 前，直接运行 <50ms 的 audit-sdlc.py --mode deliverable 秒级自检本次改动与 _sdlc 契约是否完全对齐",
         ],
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下**免建 `.WorkTree`**——开工先短前缀置为 `🟡 Dev开发中`，将修改同一核心文件的任务聚类打包（Cluster）：`1~2` 个常规轻量组直接主会话热上下文一气呵成写完，`>= 3` 个独立组（或 `2` 个跨前后端重型模块组）时先写物理硬锁 `_sdlc/.parallel-lock`（Hook 硬拦截写公共文件与 `git add/commit/checkout/push`）再同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder` 子智能体，删锁收尾后统一跑 1 次全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。",
     },
@@ -166,10 +160,10 @@ ROLE_CONFIGS: dict[str, dict] = {
             "gzdc-sdlc-infra",
             "gzdc-sdlc-db",
         ),
-        "agents": ("gzdc-release-gatekeeper",),
+        "agents": (),
         "suggested_prompts": [
-            "切到当前版本分支 git pull 拉取提测代码，检查目标非生产环境（如 Dev/UAT）：新空库自动执行 full/ + delta/ 初始化，存量库按需编写 03_Data 数据迁移脚本并维护 deploy/infra/<env>/ 部署（换环境时将旧脚本归档至 _sdlc/_archived/），完成后汇报可达地址、置为 🔵 待QA验收({env}) 转交 @QA",
-            "调用 gzdc-release-gatekeeper (pre-release) 只读核查 Prd 生产库数据与 infra/prd/ 变更清单并准备 03_Data_prd（如有），先置为 ⏳ 待PO批准上线 汇报完整方案，获人类 PO 当轮确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test",
+            "单条命令同步并检出当前版本分支拉取提测代码，检查目标非生产环境（如 Dev/UAT）：新空库自动执行 full/ + delta/ 初始化，存量库按需编写 03_Data 数据迁移脚本并维护 deploy/infra/<env>/ 部署（换环境时将旧脚本归档至 _sdlc/_archived/），完成后汇报可达地址、置为 🔵 待QA验收({env}) 转交 @QA",
+            "直接运行 <50ms 的 audit-sdlc.py --mode pre-release 只读核查 Prd 生产库数据与 infra/prd/ 变更清单并准备 03_Data_prd（如有），先置为 ⏳ 待PO批准上线 汇报完整方案，获人类 PO 当轮确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test",
         ],
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（基础设施编排、分环境配置维护、存量数据迁移与远端多环境部署负责人）** 角色的 **{host_display}** 专用插件：负责编写维护扁平化 `_sdlc/deploy/infra/` 部署脚本（旧环境淘汰脚本统一归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）、活跃子项目下的分环境配置文件（`.env.<env>`、`application-<env>.yml`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env` 等）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{{env}}.sql` 环境初始种子及 `delta/` 分环境 `02_Seed_{{env}}.sql`、`03_Data*.sql` 数据迁移脚本，执行 `dev / test / uat / cs` 免确认自动部署（缺外置凭证或鉴权失败 0 盲试即置 `⚠️ 待PO裁决` 直报 PO，`agent-hub` 模式硬拦截 `local` 本机部署）与 `prd` 审批部署（必经 `⏳ 待PO批准上线` PO 确认），完成后汇报实际可达地址并置为 `🔵 待QA验收({{env}})` 交接 `@QA`，**Hook 全局锁定业务可执行代码、原型、`manifest.json`、既有 `db/**/full/` 基线与 `01_DDL` 只读**。",
     },
@@ -185,10 +179,7 @@ ROLE_CONFIGS: dict[str, dict] = {
             "into active sprint{{x.y.z}} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({{env}})' for severe defects or '✅ QA通过({{env}})' for minor issues) and hands off back to @Tech-Lead whenever all tested tasks in {{env}} reach '✅ QA通过({{env}})' with no pending rework, while strictly read-only on business code, in-project test folders, configs (including .env.example), prototypes, and deploy files."
         ),
         "skills": ("gzdc-sdlc-qa",),
-        "agents": (
-            "gzdc-deliverable-auditor",
-            "gzdc-release-gatekeeper",
-        ),
+        "agents": (),
         "suggested_prompts": [
             "拉取当前版本分支，对 @Ops 已部署到 Dev 的 🔵 待QA验收(dev) 任务执行按单增量 git diff 契约/安全/边界审查与变更业务实测（采信 @Ops 健康探针，无 UI 变更免读原型，是否有自动化用例只看 _sdlc/test/；全部无问题置 ✅ QA通过(dev) 并交接 @Tech-Lead，有问题在 Sprint 新增 🔧 待Dev修复 缺陷单派回修复）",
             "对同 Commit 跨环境晋级部署到 UAT 的 🔵 待QA验收(uat) 任务跳过重复静态 Code Review，直接聚焦新环境配置/数据联动与核心业务链路实测（全部通过置 ✅ QA通过(uat) 并交接 @Tech-Lead 汇总汇报 PO）",
@@ -327,16 +318,14 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
     agent_count = len(rcfg["agents"])
 
     if host == "antigravity":
-        rules_desc = (
-            "极简激活边界指针（<300B；完整规范由 SessionStart 在 _sdlc/ 仓库按需注入）"
-            if role == "solo"
-            else "常驻全局规则：按需激活边界 + 角色章程 + 8 条研发铁律"
-        )
+        rules_desc = "极简激活边界指针（<300B；完整规范由 SessionStart 在 _sdlc/ 或 .role.*.md 仓库按需注入）"
         hooks_desc = (
-            "Hook 绑定配置（SessionStart 按需注入 + PreToolUse 路径写门禁，--role solo）"
+            "Hook 绑定配置（python3 -S SessionStart 按需注入 + PreToolUse 路径写门禁，--role solo）"
             if role == "solo"
-            else f"Hook 绑定配置（SessionStart + PreToolUse 写/命令门禁，--role {role}）"
+            else f"Hook 绑定配置（python3 -S SessionStart + PreToolUse 写/命令门禁，--role {role}）"
         )
+        skills_branch = "└──" if agent_count == 0 else "├──"
+        agents_line = f"\n└── agents/                             # {agent_count} 个 Antigravity Markdown 专职子智能体" if agent_count else ""
         return f"""{dir_name}/
 ├── plugin.json                         # Antigravity 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
 ├── README.md                           # 插件快速说明与安装方式
@@ -346,10 +335,11 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 │   └── AGENTS.md                       # {rules_desc}
 ├── hooks.json                          # {hooks_desc}
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 与秒级 audit-sdlc.py 脚本
-├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / 命令
-└── agents/                             # {agent_count} 个 Antigravity Markdown 专职子智能体"""
+{skills_branch} skills/                             # {skill_count} 个按角色装配的 SOP 技能 / 命令{agents_line}"""
 
     if host == "claude":
+        skills_branch = "└──" if agent_count == 0 else "├──"
+        agents_line = f"\n└── agents/                             # {agent_count} 个 Claude Code Subagents（含工具隔离）" if agent_count else ""
         return f"""{dir_name}/
 ├── .claude-plugin/
 │   └── plugin.json                     # Claude Code 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
@@ -359,17 +349,18 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── rules/
 │   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库自动按需注入）
 ├── hooks/
-│   └── hooks.json                      # Claude Code Hook 配置（基于 ${{CLAUDE_PLUGIN_ROOT}}，--role {role}）
+│   └── hooks.json                      # Claude Code Hook 配置（python3 -S 基于 ${{CLAUDE_PLUGIN_ROOT}}，--role {role}）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
-├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / Slash 命令
-└── agents/                             # {agent_count} 个 Claude Code Subagents（含只读工具隔离）"""
+{skills_branch} skills/                             # {skill_count} 个按角色装配的 SOP 技能 / Slash 命令{agents_line}"""
 
     if host == "codex":
         codex_hooks_desc = (
-            "Codex 插件 Hook 配置（SessionStart 按需注入 + apply_patch/Edit/Write 写门禁，--role solo）"
+            "Codex 插件 Hook 配置（python3 -S SessionStart 按需注入 + apply_patch/Edit/Write 写门禁，--role solo）"
             if role == "solo"
-            else f"Codex 插件 Hook 配置（拦截 apply_patch / Bash / 角色越界，--role {role}）"
+            else f"Codex 插件 Hook 配置（python3 -S 拦截 apply_patch / Bash / 角色越界，--role {role}）"
         )
+        skills_branch = "└──" if agent_count == 0 else "├──"
+        agents_line = f"\n└── agents/                             # {agent_count} 个 Codex 原生 TOML 自定义 Subagents" if agent_count else ""
         return f"""{dir_name}/
 ├── .codex-plugin/
 │   └── plugin.json                     # OpenAI Codex 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
@@ -381,9 +372,10 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 │   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
 ├── hooks.json                          # {codex_hooks_desc}
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
-├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 $gzdc-sdlc-* 调用）
-└── agents/                             # {agent_count} 个 Codex 原生 TOML 自定义 Subagents"""
+{skills_branch} skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 $gzdc-sdlc-* 调用）{agents_line}"""
 
+    skills_branch = "└──" if agent_count == 0 else "├──"
+    agents_line = f"\n└── agents/                             # {agent_count} 个 Qwen Code Subagents（含工具隔离）" if agent_count else ""
     return f"""{dir_name}/
 ├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
 ├── README.md                           # 扩展快速说明与安装方式
@@ -392,8 +384,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── rules/
 │   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
-├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）
-└── agents/                             # {agent_count} 个 Qwen Code Subagents（含只读工具隔离）"""
+{skills_branch} skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）{agents_line}"""
 
 
 def build_token_map(host: str, role: str) -> dict[str, str]:
@@ -684,7 +675,7 @@ def copy_and_render_tree(
         target_root = dst_dir / rel_root
         target_root.mkdir(parents=True, exist_ok=True)
         for fname in sorted(files):
-            if fname.endswith((".pyc", ".DS_Store", ".solo.md", ".solo.tpl", ".antigravity-solo.md")):
+            if fname.endswith((".pyc", ".DS_Store", ".solo.md", ".solo.tpl", ".antigravity-solo.md", ".antigravity-team.md")):
                 continue
             if role == "solo" and src_dir.name == "scripts" and fname in (
                 "guard-dangerous-cmd.py",
@@ -742,7 +733,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                 "SessionStart": [
                     {
                         "type": "command",
-                        "command": f"python3 ./scripts/session-context.py --host antigravity --role {role}",
+                        "command": f"python3 -S ./scripts/session-context.py --host antigravity --role {role}",
                         "timeout": 5,
                     }
                 ]
@@ -754,7 +745,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                         "hooks": [
                             {
                                 "type": "command",
-                                "command": f"python3 ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode write",
+                                "command": f"python3 -S ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode write",
                                 "timeout": 5,
                             }
                         ],
@@ -770,7 +761,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                         "hooks": [
                             {
                                 "type": "command",
-                                "command": f"python3 ./scripts/guard-dangerous-cmd.py --host antigravity --role {role}",
+                                "command": f"python3 -S ./scripts/guard-dangerous-cmd.py --host antigravity --role {role}",
                                 "timeout": 5,
                             }
                         ],
@@ -798,7 +789,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                 "hooks": [
                     {
                         "type": "command",
-                        "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode write',
+                        "command": f'python3 -S "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode write',
                         "timeout": 5,
                     }
                 ],
@@ -811,7 +802,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                     "hooks": [
                         {
                             "type": "command",
-                            "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host claude --role {role}',
+                            "command": f'python3 -S "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host claude --role {role}',
                             "timeout": 5,
                         }
                     ],
@@ -827,7 +818,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/session-context.py" --host claude --role {role}',
+                                    "command": f'python3 -S "${{CLAUDE_PLUGIN_ROOT}}/scripts/session-context.py" --host claude --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -890,7 +881,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                 "hooks": [
                     {
                         "type": "command",
-                        "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
+                        "command": f'python3 -S "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
                         "timeout": 5,
                     }
                 ],
@@ -903,7 +894,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                     "hooks": [
                         {
                             "type": "command",
-                            "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host codex --role {role}',
+                            "command": f'python3 -S "${{PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host codex --role {role}',
                             "timeout": 5,
                         }
                     ],
@@ -919,7 +910,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 "${{PLUGIN_ROOT}}/scripts/session-context.py" --host codex --role {role}',
+                                    "command": f'python3 -S "${{PLUGIN_ROOT}}/scripts/session-context.py" --host codex --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -940,7 +931,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                     {
                         "type": "command",
                         "name": "guard-sdlc-paths-write",
-                        "command": f'python3 "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode write',
+                        "command": f'python3 -S "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode write',
                         "timeout": 5000,
                     }
                 ],
@@ -954,7 +945,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                         {
                             "type": "command",
                             "name": "guard-dangerous-cmd",
-                            "command": f'python3 "${{extensionPath}}/scripts/guard-dangerous-cmd.py" --host qwen --role {role}',
+                            "command": f'python3 -S "${{extensionPath}}/scripts/guard-dangerous-cmd.py" --host qwen --role {role}',
                             "timeout": 5000,
                         }
                     ],
@@ -974,7 +965,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                                 {
                                     "type": "command",
                                     "name": "sdlc-session-context",
-                                    "command": f'python3 "${{extensionPath}}/scripts/session-context.py" --host qwen --role {role}',
+                                    "command": f'python3 -S "${{extensionPath}}/scripts/session-context.py" --host qwen --role {role}',
                                     "timeout": 5000,
                                 }
                             ],
@@ -1149,8 +1140,8 @@ def main() -> None:
 
     codex_dir = (args.project.resolve() / ".codex") if args.project else (Path.home() / ".codex")
 
-    skill_dirs = sorted(p for p in (PLUGIN_ROOT / "skills").iterdir() if p.is_dir())
-    agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml"))
+    skill_dirs = sorted(p for p in (PLUGIN_ROOT / "skills").iterdir() if p.is_dir()) if (PLUGIN_ROOT / "skills").is_dir() else []
+    agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml")) if (PLUGIN_ROOT / "agents").is_dir() else []
 
     if args.uninstall:
         if args.agents_only:
@@ -1199,33 +1190,25 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
         else (f"/{manifest_name}:" if host == "claude" else "$")
     )
     migrate_cmd = get_migrate_slash_cmd(host, manifest_name)
-    agent_audit_cmd = (
-        "@gzdc-deliverable-auditor"
-        if host in ("antigravity", "claude", "qwen")
-        else "委派 subagent `gzdc-deliverable-auditor`"
-    )
-    agent_gate_cmd = (
-        "@gzdc-release-gatekeeper"
-        if host in ("antigravity", "claude", "qwen")
-        else "委派 subagent `gzdc-release-gatekeeper`"
-    )
+    audit_cmd = "python3 <scripts>/audit-sdlc.py --mode deliverable"
+    gate_cmd = "python3 <scripts>/audit-sdlc.py --mode pre-release"
 
     all_rows = {
-        "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 自动扫描代码识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；`agent-hub`（`.role.*.md`）环境 **100% 零询问自动初始化**，个人 `solo` 模式仅一次确认未指定的 `devBranch`、短码、原型预览本机目录与域名前缀、实际环境与 IP、Scrum 后端；老项目存量 SQL/部署/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单。 |",
+        "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 自动扫描代码识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；`agent-hub`（`.role.*.md`）环境 **100% 零询问单次一气呵成初始化**，个人 `solo` 模式仅一次确认未指定的 `devBranch`、短码、原型预览本机目录与域名前缀、实际环境与 IP、Scrum 后端；老项目存量 SQL/部署/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单。 |",
         "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 维护子项目全功能集成同壳的可读纯 HTML/CSS/JS 原型（SPA 单壳 `index.html` + `pages/*.js` 或多页共享 `shell.js`，禁编译打包 bundle 与孤立无外壳页；情景切换/重置/预设及 `./flow-*.html` 入口按需统一置于真实页面正上方带双重标注的独立顶栏，禁放业务导航），整目录覆盖同步至本机 Web Server 并始终发送统一主入口 `index.html` + 产品内点击路径给 PO（无论改动大小一律先置 `👀 待PO确认` 等确认后再开发）。 |",
         "design_solo": f"| **产品原型与弹性分级确认** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型` | 维护子项目同壳可读纯 HTML/CSS/JS 离线原型（演示辅助控件与默认免出的 `./flow-*.html` 统一隔离于顶部双重标注辅助栏），同步本机 Web Server 并发统一主入口 `index.html` + 点击路径：新页面/复杂改版先置 `👀 待PO确认` 等拍板，局部微调/修 Bug 免打断直通。 |",
         "scrum_lead": f"| **全量预检方案与锁死实施详情派单** | `{cmd_prefix}gzdc-sdlc-scrum` | `PO 要求开始开发当前 sprint，请检查全部 tasks 的实施详情并派单` | 从 `devBranch` 切出/同步 `{{x.y.z}}` 分支，全量检查 `sprint{{x.y.z}}` 全部 Tasks；对 `📝 待TL设计` 或补录裸单拟定原型与方案置为 `👀 待PO确认` 与 PO 拍板，全部锁死（置为 `⚪ 待Dev开发`）后 `git push` 派单。 |",
         "scrum_solo": "| **需求拆单与热上下文直通开发** | 自然语言直通（规则内建） | `开始把当前 sprint 里的待办任务开发完` | 从 `devBranch` 切出 `{x.y.z}` 分支，**免建 `.WorkTree`、免拆波次、免中间排队态打卡**，直接在当前分支热上下文连续完成代码、单测、增量 SQL 与部署验证，一步更新为 `✅ QA通过({env})` / `✅ 已验证({env})`。 |",
-        "scrum_dev": f"| **免 `.WorkTree` 同目录聚类并发编码与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `切到当前版本分支 git pull，完成待开发任务自测后置为 🚀 待Ops部署并 git push` | 同步 `{{x.y.z}}` 锁定契约（优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），先短前缀打卡置 `🟡 Dev开发中`；`1~2` 个常规任务组直接在主工作区热上下文一气呵成写完，`>= 3` 个同文件聚类组（或 `2` 个跨端重型组）时加物理硬锁 `_sdlc/.parallel-lock` 同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder`，删锁收尾后统一跑 1 次全量测试构建 + `audit-sdlc.py`，置为 `🚀 待Ops部署` 并统一提交推送提测。 |",
+        "scrum_dev": f"| **免 `.WorkTree` 同目录聚类并发编码与提测** | 自然语言直通（按需 `{cmd_prefix}gzdc-sdlc-scrum`） | `同步当前版本分支，完成待开发任务自测后置为 🚀 待Ops部署并 git push` | 单条复合命令同步 `{{x.y.z}}` 锁定契约（优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），先短前缀打卡置 `🟡 Dev开发中`；`1~2` 个常规任务组直接在主工作区热上下文一气呵成写完，`>= 3` 个同文件聚类组（或 `2` 个跨端重型组）时加物理硬锁 `_sdlc/.parallel-lock` 同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder`，删锁收尾后统一跑 1 次全量测试构建 + `audit-sdlc.py`，置为 `🚀 待Ops部署` 并统一提交推送提测。 |",
         "db_infra": f"| **数据库与部署配置变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |",
         "db_infra_solo": "| **DB 双轨、多环境部署与就地验证** | 自然语言直通（规则内建） | `检查 DB 影响并部署到本地/测试环境验证（或经我确认部署 Prd）` | 保护已提交 `full/` 基线，在 `delta/{x.y.z}/` 与扁平化 `deploy/infra/<env>/` 维护脚本；非生产免确认部署并按 `_sdlc/test/` 直连实测（**问题当场直修重验**，一步置 `✅ QA通过({env})`），`prd` 必过 `audit-sdlc.py --mode pre-release` + 用户确认 + 只读冒烟。 |",
         "migrate": f"| **本地 Scrum 迁至 Outline** | `{migrate_cmd}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |",
-        "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
-        "audit_solo": "| **秒级合规与发版门禁自检** | `python3 <plugin>/scripts/audit-sdlc.py` | `提交或发版前检查当前项目的 _sdlc 合规性` | `<50ms` 零依赖确定性核查 `manifest.json <-> README.md`、冻结端隔离、Scrum 表格、离线 HTML 原型与 `full/` 基线安全（`deliverable / pre-release / post-archive`），免冷启动审计子智能体。 |",
-        "gate": f"| **发版前 Go/No-Go 就绪守门** | `{agent_gate_cmd}` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{{x.y.z}}` 任务均已 `✅ QA通过({{env}})`（无 `❌ QA未通过({{env}})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |",
-        "ops": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{{x.y.z}}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO；仅 `prd` 需 `pre-release` + `⏳ 待PO批准上线` PO 确认，异常置 `⚠️ 待PO裁决` 即刻通知 PO），部署 `{{env}}` 完成后置为 `🔵 待QA验收({{env}})` 交接 `@QA`。 |",
-        "qa": f"| **增量审查、实测/冒烟与缺陷建单** | `{cmd_prefix}gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({{env}}) 任务做按单增量审查与业务实测（或对 Prd 变更面做无损只读 Smoke Test）` | 免重跑 `audit-sdlc.py`/本地编译单测、采信 `@Ops` `/health` 探针、无 UI 变更免读原型、同 commit 跨环境晋级免重审：无问题置 `✅ QA通过({{env}})`（全量通过且无待修单时交接 `@Tech-Lead` 汇总汇报）；有问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回修复、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({{env}})`，小问题置 `✅ QA通过({{env}})`）。 |",
-        "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送 `refs/tags/{{x.y.z}}` 后删除本地与远端 `{{x.y.z}}` 分支。 |",
+        "audit": f"| **提交/提测前秒级交付物自检** | `{audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | `<50ms` 确定性核查 `manifest.json <-> README.md`、平台锚点对账、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全（免冷启动审计子智能体）。 |",
+        "audit_solo": "| **秒级合规与发版门禁自检** | `python3 <scripts>/audit-sdlc.py` | `提交或发版前检查当前项目的 _sdlc 合规性` | `<50ms` 零依赖确定性核查 `manifest.json <-> README.md`、冻结端隔离、Scrum 表格、离线 HTML 原型与 `full/` 基线安全（`deliverable / pre-release / post-archive`），免冷启动审计子智能体。 |",
+        "gate": f"| **发版前秒级 Go/No-Go 就绪守门** | `{gate_cmd}` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | `<50ms` 只读核查活跃 `sprint{{x.y.z}}` 任务均已 `✅ QA通过({{env}})`（支持 `--scrum-stdin` 直接管道校验）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |",
+        "ops": f"| **存量数据核查与多环境部署** | 自然语言直通（按需 `{cmd_prefix}gzdc-sdlc-ops`） | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{{x.y.z}}/` 与目标库真实存量数据（`dev/test/uat/cs` 免询问自动部署，缺凭证 0 重试置 `⚠️ 待PO裁决` 直报 PO；代码/DDL 报错置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决`；`prd` 需 `pre-release` + `⏳ 待PO批准上线` PO 确认），部署 `{{env}}` 完成后置为 `🔵 待QA验收({{env}})` 交接 `@QA`。 |",
+        "qa": f"| **增量审查、实测/冒烟与缺陷建单** | 自然语言直通（按需 `{cmd_prefix}gzdc-sdlc-qa`） | `对已部署至目标环境的 🔵 待QA验收({{env}}) 任务做按单增量审查与业务实测（或对 Prd 变更面做无损只读 Smoke Test）` | 免重跑 `audit-sdlc.py`/本地编译单测、采信 `@Ops` `/health` 探针、无 UI 变更免读原型、同 commit 跨环境晋级免重审：无问题置 `✅ QA通过({{env}})`（全量通过且无待修单时交接 `@Tech-Lead` 汇总汇报）；有问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回修复、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({{env}})`，小问题置 `✅ QA通过({{env}})`）。 |",
+        "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（终验：`audit-sdlc.py --mode post-archive`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送 `refs/tags/{{x.y.z}}` 后删除本地与远端 `{{x.y.z}}` 分支。 |",
         "archive_solo": f"| **正式上线五步收口归档** | `{cmd_prefix}gzdc-sdlc-archive` | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，合并 `{{x.y.z}}` 回 `devBranch` 打 Tag 删分支，并运行 `audit-sdlc.py --mode post-archive` 秒级终验。 |",
     }
 
@@ -1238,7 +1221,7 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
     elif role == "ops":
         keys = ("ops", "gate")
     else:
-        keys = ("qa", "audit", "gate")
+        keys = ("qa",)
 
     return "\n".join(all_rows[k] for k in keys)
 
@@ -1526,19 +1509,21 @@ def generate_into(output_root: Path) -> None:
                 CORE_DIR / subdir, target_dir / subdir, tokens, label, role=role
             )
 
-        # For Antigravity `solo`: keep on-disk `rules/AGENTS.md` minimal (<300B activation pointer)
-        # while placing the full rendered `solo` rules at `scripts/solo_rules.md` for SessionStart injection
-        # only when `_sdlc/` is present in the workspace.
-        if role == "solo" and host == "antigravity":
-            full_solo_rules_path = target_dir / "rules" / "AGENTS.md"
-            (target_dir / "scripts" / "solo_rules.md").write_text(
-                full_solo_rules_path.read_text(encoding="utf-8"),
+        # For Antigravity (all 5 roles): keep on-disk `rules/AGENTS.md` minimal (<300B activation pointer)
+        # while placing the full rendered rules at `scripts/solo_rules.md` (`solo`) or `scripts/bundled_rules.md`
+        # (team roles) for dynamic SessionStart injection only when `_sdlc/` or `.role.*.md` is present.
+        if host == "antigravity":
+            full_rules_path = target_dir / "rules" / "AGENTS.md"
+            bundled_name = "solo_rules.md" if role == "solo" else "bundled_rules.md"
+            (target_dir / "scripts" / bundled_name).write_text(
+                full_rules_path.read_text(encoding="utf-8"),
                 encoding="utf-8",
             )
-            minimal_ptr_raw = (CORE_DIR / "rules" / "AGENTS.antigravity-solo.md").read_text(
+            ptr_src_name = "AGENTS.antigravity-solo.md" if role == "solo" else "AGENTS.antigravity-team.md"
+            minimal_ptr_raw = (CORE_DIR / "rules" / ptr_src_name).read_text(
                 encoding="utf-8"
             )
-            full_solo_rules_path.write_text(
+            full_rules_path.write_text(
                 render_placeholders(minimal_ptr_raw, tokens, label),
                 encoding="utf-8",
             )

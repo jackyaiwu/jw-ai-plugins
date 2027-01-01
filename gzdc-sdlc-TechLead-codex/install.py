@@ -159,8 +159,8 @@ def main() -> None:
 
     codex_dir = (args.project.resolve() / ".codex") if args.project else (Path.home() / ".codex")
 
-    skill_dirs = sorted(p for p in (PLUGIN_ROOT / "skills").iterdir() if p.is_dir())
-    agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml"))
+    skill_dirs = sorted(p for p in (PLUGIN_ROOT / "skills").iterdir() if p.is_dir()) if (PLUGIN_ROOT / "skills").is_dir() else []
+    agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml")) if (PLUGIN_ROOT / "agents").is_dir() else []
 
     if args.uninstall:
         if args.agents_only:

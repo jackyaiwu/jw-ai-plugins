@@ -187,9 +187,9 @@ flowchart TD
   - 非生产新增的所有 `🔧 待Dev修复` 任务均在本迭代闭环修复验过；`Prd` 冒烟异常录入 `⚠️ 待PO裁决` 缺陷单后立即通知人类 PO 决策回滚或热修。
 
 ### 4. 正式上线五步收口归档（`gzdc-sdlc-archive`）
-版本确认正式上线后，一条指令自动完成全部收口并由 `gzdc-release-gatekeeper` 终审：
-1. **增量合流基线**：将 `delta/{x.y.z}/` 的 `01_DDL`、`02_Seed` 与双轨 Infra 合流写入 `full/`（`03_Data` 留档不进 `Seed`；支持临时 `_sdlc/.archive-lock` 免弹窗合流并在合流后即刻删除）；
+版本确认正式上线后，一条指令自动完成全部收口并由 `<50ms` `audit-sdlc.py --mode post-archive` 秒级终审：
+1. **增量合流基线**：将 `delta/{x.y.z}/` 的 `01_DDL`、`02_Seed*` 合流写入 `full/`（`03_Data` 留档不进 `Seed`；团队无头环境支持临时 `_sdlc/.archive-lock` 免弹窗合流并在合流后即刻删除）；
 2. **迁出延期任务并归档 Sprint**：先将未随本版上线的延期条目保 ID 迁出，再把本版全部发布条目置为 `🟢 已上线`，将 `sprint{x.y.z}` 归档至 `completed`；
-3. **开启下一版本**：自动创建 `sprint{next}` 与空 `delta/{next}/`，同步更新 `_sdlc/README.md` 与 `manifest.json` 版本号；
+3. **开启下一版本**：自动创建 `sprint{next}` 与空 `delta/{next}/`，更新 `manifest.json` 版本号并运行 `render-sdlc-readme.py` 重绘 `_sdlc/README.md`；
 4. **Git 合流与打 Tag**（启用 Git 时）：将 `{x.y.z}` 合并回 `devBranch` → 打 `{x.y.z}` 版本 Tag → 推送远端 `devBranch` 与 Tag → 安全删除本地 `{x.y.z}` 分支；
-5. **守门官核验**：`gzdc-release-gatekeeper (post-release)` 复核输出 `ARCHIVE PASS`。
+5. **秒级终验**：`python3 <scripts>/audit-sdlc.py --mode post-archive --archived-version {x.y.z}` 复核输出 `ARCHIVE PASS`。

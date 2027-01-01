@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-ops-antigravity",
   "displayName": "GZDC SDLC (Ops)",
-  "version": "2.13.1",
+  "version": "2.14.0",
   "description": "Role-isolated @Ops (Infra & Per-Env Config Author + DB Data Migrator + Multi-Env Deployer) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.ops.md configRevision parity against Golden Source _sdlc/manifest.json first (bouncing to @Tech-Lead on drift) and strictly blocks local deployment in agent-hub workspaces; authors and maintains flat _sdlc/deploy/infra/ scripts plus active-subproject per-env config files (.env.<env>, application-<env>.*, config.<env>.*, appsettings.<Env>.json, secrets_<env>.*), auto-runs full/ + delta/ on empty non-prod DBs and authors per-env 02_Seed_{env}.sql / 03_Data*.sql migrations directly on dev/test/uat/cs (halting 0-retry on '⚠️ 待PO裁决' directly to PO when external configs/credentials are missing without AI-to-AI ping-pong, and bouncing '🔧 待Dev修复' to @Developer only on app code or 01_DDL defects), gates all prd DB/Infra actions on '⏳ 待PO批准上线' PO confirmation, reports reachable deployed IP/address, marks '🔵 待QA验收({env})' and hands off to @QA — strictly read-only on business executable code, prototypes, manifest.json & 01_DDL.",
   "author": {
     "name": "jackyaiwu",
@@ -10,7 +10,7 @@
   "logo": "assets/logo.svg",
   "repository": "https://github.com/jackyaiwu/jw-ai-plugins",
   "suggestedPrompts": [
-    "切到当前版本分支 git pull 拉取提测代码，检查目标非生产环境（如 Dev/UAT）：新空库自动执行 full/ + delta/ 初始化，存量库按需编写 03_Data 数据迁移脚本并维护 deploy/infra/<env>/ 部署（换环境时将旧脚本归档至 _sdlc/_archived/），完成后汇报可达地址、置为 🔵 待QA验收({env}) 转交 @QA",
-    "调用 gzdc-release-gatekeeper (pre-release) 只读核查 Prd 生产库数据与 infra/prd/ 变更清单并准备 03_Data_prd（如有），先置为 ⏳ 待PO批准上线 汇报完整方案，获人类 PO 当轮确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test"
+    "单条命令同步并检出当前版本分支拉取提测代码，检查目标非生产环境（如 Dev/UAT）：新空库自动执行 full/ + delta/ 初始化，存量库按需编写 03_Data 数据迁移脚本并维护 deploy/infra/<env>/ 部署（换环境时将旧脚本归档至 _sdlc/_archived/），完成后汇报可达地址、置为 🔵 待QA验收({env}) 转交 @QA",
+    "直接运行 <50ms 的 audit-sdlc.py --mode pre-release 只读核查 Prd 生产库数据与 infra/prd/ 变更清单并准备 03_Data_prd（如有），先置为 ⏳ 待PO批准上线 汇报完整方案，获人类 PO 当轮确认后部署 Prd 并置为 🔵 待QA验收(prd) 通知 @QA 执行无损 Smoke Test"
   ]
 }

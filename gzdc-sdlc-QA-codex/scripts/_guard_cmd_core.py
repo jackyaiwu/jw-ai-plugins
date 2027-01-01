@@ -5,20 +5,24 @@ from __future__ import annotations
 
 import json
 import os
-import re
-import shlex
 import sys
-from typing import Any
+
+if False:  # pragma: no cover
+    from typing import Any
 
 from _sdlc_utils import (
     OPS_ALLOWED_DB_FULL_DIR_RE,
     PARALLEL_LOCK_REL,
     PRD_DEPLOY_LOCK_REL,
     PRD_DEPLOY_LOCK_RELS,
+    RE_IGNORECASE,
+    _re,
+    begin_turn_caches,
     build_pre_tool_decision,
     check_global_or_anchor_tamper,
     check_role_write_restriction,
     detect_hub_role_anchor,
+    end_turn_caches,
     extract_tool_invocation,
     find_all_sdlc_roots,
     find_hub_anchor_root,
@@ -35,6 +39,7 @@ from _sdlc_utils import (
     is_ops_initial_full_env_seed,
     is_qa_allowed_doc_dir,
     is_techlead_initial_sdlc_test_bootstrap,
+    lazy_re,
     load_manifest,
     match_parallel_lock_protected,
     matches_sdlc_pattern,
@@ -44,6 +49,12 @@ from _sdlc_utils import (
     strip_leading_dot_slash,
     walk_up_for_sdlc,
 )
+
+
+def _shlex_split(s: str) -> list[str]:
+    import shlex
+
+    return shlex.split(s, posix=True)
 
 SAFE_EPHEMERAL_DIRS = frozenset(
     {
@@ -110,15 +121,15 @@ CLI_DANGEROUS_PATTERNS = [
     ),
 ]
 
-SQL_DROP_DB_OR_SCHEMA_RE = re.compile(r"\bDROP\s+(?:DATABASE|SCHEMA)\b", re.IGNORECASE)
-SQL_DROP_TABLE_RE = re.compile(r"\bDROP\s+TABLE\b", re.IGNORECASE)
-SQL_NON_IDEMPOTENT_DROP_RE = re.compile(
+SQL_DROP_DB_OR_SCHEMA_RE = lazy_re(r"\bDROP\s+(?:DATABASE|SCHEMA)\b", RE_IGNORECASE)
+SQL_DROP_TABLE_RE = lazy_re(r"\bDROP\s+TABLE\b", RE_IGNORECASE)
+SQL_NON_IDEMPOTENT_DROP_RE = lazy_re(
     r"\bDROP\s+(?:INDEX|VIEW|MATERIALIZED\s+VIEW|FUNCTION|PROCEDURE|TRIGGER|TYPE)\b(?!\s+IF\s+EXISTS\b)",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
-SQL_TRUNCATE_RE = re.compile(
+SQL_TRUNCATE_RE = lazy_re(
     r"(?:\bTRUNCATE\s+TABLE\b|\bTRUNCATE\s+[a-zA-Z0-9_.\"]+\s*(?:;|CASCADE\b|RESTRICT\b|RESTART\s+IDENTITY\b|CONTINUE\s+IDENTITY\b))",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 
 READONLY_SEARCH_VIEW_VERBS = frozenset(
@@ -166,15 +177,15 @@ DB_CLIENT_VERBS = frozenset(
 )
 LOCAL_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
 LOCAL_SOCKET_PREFIXES = ("/tmp/", "/private/tmp/", "/var/run/", "/run/")
-LOCAL_DB_URI_RE = re.compile(
+LOCAL_DB_URI_RE = lazy_re(
     r"^(?:postgres(?:ql)?|mysql|mariadb|mongodb|sqlserver|clickhouse|redis)://(?:[^@\s]*@)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:/|\?|$)",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
-PROD_TOKEN_RE = re.compile(r"(?:^|[^a-zA-Z0-9])pr(?:o)?d(?:uction)?(?:$|[^a-zA-Z0-9])", re.IGNORECASE)
+PROD_TOKEN_RE = lazy_re(r"(?:^|[^a-zA-Z0-9])pr(?:o)?d(?:uction)?(?:$|[^a-zA-Z0-9])", RE_IGNORECASE)
 
-SAFE_K8S_TEST_NAMESPACE_RE = re.compile(
+SAFE_K8S_TEST_NAMESPACE_RE = lazy_re(
     r"(?:^|[-_])(?:dev|develop|test|testing|uat|cs|local|qa|staging|sandbox)(?:$|[-_0-9])",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 SAFE_K8S_TEST_RESOURCES = frozenset(
     {
@@ -235,62 +246,62 @@ KUBECTL_FLAGS_WITH_VALUE = frozenset(
     }
 )
 
-DOCKER_VOLUME_OR_PRUNE_RE = re.compile(
+DOCKER_VOLUME_OR_PRUNE_RE = lazy_re(
     r"\bdocker\s+(?:volume\s+(?:rm|prune)|system\s+prune)\b",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
-DOCKER_COMPOSE_DOWN_VOL_RE = re.compile(
+DOCKER_COMPOSE_DOWN_VOL_RE = lazy_re(
     r"\bdocker(?:\s+compose|-compose)\b[^\n;|&]*\bdown\b[^\n;|&]*(?:\s-[a-zA-Z]*v\b|\s--volumes\b)",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
-LOCAL_DEV_COMPOSE_FILE_RE = re.compile(
+LOCAL_DEV_COMPOSE_FILE_RE = lazy_re(
     r"(?:^|/)(?:docker-)?compose[._-](?:local|dev|develop|test|testing|qa|uat|cs|staging)\.ya?ml$",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 LOCAL_DEV_DIR_SEGMENTS = frozenset({"local", "dev", "develop", "test", "testing", "qa", "uat", "cs", "staging"})
 
-MSG_FLAG_SINGLE_QUOTE_RE = re.compile(r"((?:^|\s)(?:-m\s*|--message(?:=|\s+)))'[^']*'")
-MSG_FLAG_SAFE_DOUBLE_QUOTE_RE = re.compile(
+MSG_FLAG_SINGLE_QUOTE_RE = lazy_re(r"((?:^|\s)(?:-m\s*|--message(?:=|\s+)))'[^']*'")
+MSG_FLAG_SAFE_DOUBLE_QUOTE_RE = lazy_re(
     r'((?:^|\s)(?:-m\s*|--message(?:=|\s+)))"(?:[^"\\$`]|\\.)*"'
 )
-ECHO_SINGLE_QUOTE_RE = re.compile(r"'[^']*'")
-ECHO_SAFE_DOUBLE_QUOTE_RE = re.compile(r'"(?:[^"\\$`]|\\.)*"')
-HEREDOC_START_RE = re.compile(
+ECHO_SINGLE_QUOTE_RE = lazy_re(r"'[^']*'")
+ECHO_SAFE_DOUBLE_QUOTE_RE = lazy_re(r'"(?:[^"\\$`]|\\.)*"')
+HEREDOC_START_RE = lazy_re(
     r"<<(-?)\s*(?:'([A-Za-z0-9_]+)'|\"([A-Za-z0-9_]+)\"|\\([A-Za-z0-9_]+)|([A-Za-z0-9_]+))"
 )
 
-RM_PRECHECK_RE = re.compile(r"\brm\b")
-KUBECTL_DELETE_RE = re.compile(r"\bkubectl\b[^\n;|&]*\bdelete\b", re.IGNORECASE)
+RM_PRECHECK_RE = lazy_re(r"\brm\b")
+KUBECTL_DELETE_RE = lazy_re(r"\bkubectl\b[^\n;|&]*\bdelete\b", RE_IGNORECASE)
 
-SHELL_SEGMENT_SPLIT_RE = re.compile(r"(?:&&|\|\||[;|\n]|\$\(|`)")
-PIPELINE_LIST_SPLIT_RE = re.compile(r"(?:&&|\|\||[;\n])")
+SHELL_SEGMENT_SPLIT_RE = lazy_re(r"(?:&&|\|\||[;|\n]|\$\(|`)")
+PIPELINE_LIST_SPLIT_RE = lazy_re(r"(?:&&|\|\||[;\n])")
 
-REDIRECT_TARGET_RE = re.compile(
+REDIRECT_TARGET_RE = lazy_re(
     r"""(?:^|[\s;|&()])(?:\d?>>?|&>>?|>\|)\s*(?!&)(?:'([^']+)'|"([^"]+)"|([^\s;|&'"`()]+))"""
 )
 INLINE_SCRIPT_WRITE_PATTERNS = (
-    re.compile(r"""open\s*\(\s*['"]([^'"]+)['"]\s*,\s*(?:mode\s*=\s*)?['"][^'"]*[wa+x]"""),
-    re.compile(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*write_(?:text|bytes)\s*\("""),
-    re.compile(r"""(?:writeFileSync|appendFileSync|writeFile|appendFile)\s*\(\s*['"]([^'"]+)['"]"""),
-    re.compile(r"""(?:shutil\.(?:copy2?|copyfile|move)|os\.(?:replace|rename))\s*\(\s*['"][^'"]+['"]\s*,\s*['"]([^'"]+)['"]"""),
+    lazy_re(r"""open\s*\(\s*['"]([^'"]+)['"]\s*,\s*(?:mode\s*=\s*)?['"][^'"]*[wa+x]"""),
+    lazy_re(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*write_(?:text|bytes)\s*\("""),
+    lazy_re(r"""(?:writeFileSync|appendFileSync|writeFile|appendFile)\s*\(\s*['"]([^'"]+)['"]"""),
+    lazy_re(r"""(?:shutil\.(?:copy2?|copyfile|move)|os\.(?:replace|rename))\s*\(\s*['"][^'"]+['"]\s*,\s*['"]([^'"]+)['"]"""),
 )
 INLINE_SCRIPT_VAR_ASSIGN_PATTERNS = (
-    re.compile(r"""\b([A-Za-z_]\w*)\s*=\s*(?:[A-Za-z_][\w.]*\.)?Path\s*\(\s*['"]([^'"]+)['"]\s*\)"""),
-    re.compile(r"""\b([A-Za-z_]\w*)\s*=\s*['"]([^'"]+)['"]"""),
+    lazy_re(r"""\b([A-Za-z_]\w*)\s*=\s*(?:[A-Za-z_][\w.]*\.)?Path\s*\(\s*['"]([^'"]+)['"]\s*\)"""),
+    lazy_re(r"""\b([A-Za-z_]\w*)\s*=\s*['"]([^'"]+)['"]"""),
 )
 INLINE_SCRIPT_VAR_WRITE_PATTERNS = (
-    re.compile(r"""\b([A-Za-z_]\w*)\s*\.\s*write_(?:text|bytes)\s*\("""),
-    re.compile(r"""\bopen\s*\(\s*([A-Za-z_]\w*)\s*,\s*(?:mode\s*=\s*)?['"][^'"]*[wa+x]"""),
-    re.compile(r"""(?:writeFileSync|appendFileSync|writeFile|appendFile)\s*\(\s*([A-Za-z_]\w*)\s*[,)]"""),
-    re.compile(r"""(?:shutil\.(?:copy2?|copyfile|move)|os\.(?:replace|rename))\s*\([^,]+,\s*([A-Za-z_]\w*)\s*\)"""),
+    lazy_re(r"""\b([A-Za-z_]\w*)\s*\.\s*write_(?:text|bytes)\s*\("""),
+    lazy_re(r"""\bopen\s*\(\s*([A-Za-z_]\w*)\s*,\s*(?:mode\s*=\s*)?['"][^'"]*[wa+x]"""),
+    lazy_re(r"""(?:writeFileSync|appendFileSync|writeFile|appendFile)\s*\(\s*([A-Za-z_]\w*)\s*[,)]"""),
+    lazy_re(r"""(?:shutil\.(?:copy2?|copyfile|move)|os\.(?:replace|rename))\s*\([^,]+,\s*([A-Za-z_]\w*)\s*\)"""),
 )
 INLINE_SCRIPT_VAR_DELETE_PATTERNS = (
-    re.compile(r"""\b([A-Za-z_]\w*)\s*\.\s*unlink\s*\("""),
-    re.compile(r"""(?:os\.(?:remove|unlink)|shutil\.rmtree|unlinkSync|rmSync)\s*\(\s*([A-Za-z_]\w*)\s*[,)]"""),
+    lazy_re(r"""\b([A-Za-z_]\w*)\s*\.\s*unlink\s*\("""),
+    lazy_re(r"""(?:os\.(?:remove|unlink)|shutil\.rmtree|unlinkSync|rmSync)\s*\(\s*([A-Za-z_]\w*)\s*[,)]"""),
 )
 INLINE_SCRIPT_DELETE_PATTERNS = (
-    re.compile(r"""(?:os\.(?:remove|unlink)|shutil\.rmtree|unlinkSync|rmSync)\s*\(\s*['"]([^'"]+)['"]"""),
-    re.compile(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*unlink\s*\("""),
+    lazy_re(r"""(?:os\.(?:remove|unlink)|shutil\.rmtree|unlinkSync|rmSync)\s*\(\s*['"]([^'"]+)['"]"""),
+    lazy_re(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*unlink\s*\("""),
 )
 PARALLEL_SAFE_GIT_SUBCOMMANDS = frozenset(
     {
@@ -332,31 +343,31 @@ PARALLEL_QUERY_BRANCH_FLAGS = frozenset(
     {"--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
 )
 
-PRD_EXEC_RE = re.compile(
+PRD_EXEC_RE = lazy_re(
     r"(?:"
     r"\b(?:kubectl\s+(?:apply|replace|patch|rollout)|helm\s+(?:install|upgrade)|(?:sh|bash|zsh)\s+)[^\n;|&]*_sdlc/deploy/infra/prd(?:/|\b)"
     r"|\bdocker(?:\s+compose|-compose)\b(?=[^\n;|&]*\bup\b)[^\n;|&]*_sdlc/deploy/infra/prd(?:/|\b)"
     r"|(?:^|[;&|]\s*)(?:\./)?_sdlc/deploy/infra/prd/\S+"
     r")",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 
-HUB_LOCAL_DEPLOY_EXEC_RE = re.compile(
+HUB_LOCAL_DEPLOY_EXEC_RE = lazy_re(
     r"(?:"
     r"\b(?:kubectl\s+(?:apply|replace|patch|rollout)|helm\s+(?:install|upgrade)|(?:sh|bash|zsh)\s+)[^\n;|&]*_sdlc/deploy/infra/local(?:/|\b)"
     r"|\bdocker(?:\s+compose|-compose)\b(?=[^\n;|&]*\b(?:up|start|restart|run)\b)[^\n;|&]*(?:_sdlc/deploy/infra/local(?:/|\b)|(?:docker-)?compose[._-]local\.ya?ml\b)"
     r"|(?:^|[;&|]\s*)(?:\./)?_sdlc/deploy/infra/local/\S+"
     r")",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 
-ARCHIVED_DEPLOY_EXEC_RE = re.compile(
+ARCHIVED_DEPLOY_EXEC_RE = lazy_re(
     r"(?:"
     r"\b(?:kubectl\s+(?:apply|replace|patch|rollout)|helm\s+(?:install|upgrade)|(?:sh|bash|zsh)\s+)[^\n;|&]*_sdlc/_archived(?:/|\b)"
     r"|\bdocker(?:\s+compose|-compose)\b(?=[^\n;|&]*\b(?:up|start|restart|run)\b)[^\n;|&]*_sdlc/_archived(?:/|\b)"
     r"|(?:^|[;&|]\s*)(?:\./)?_sdlc/_archived/\S+"
     r")",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 
 
@@ -576,17 +587,17 @@ def strip_non_piped_heredocs(cmd: str) -> str:
         # Isolate the sub-segment containing this heredoc operator
         prefix_before_hd = line[: m.start()]
         last_sep_end = 0
-        for sep_m in re.finditer(r"(?:&&|\|\||;)", prefix_before_hd):
+        for sep_m in _re().finditer(r"(?:&&|\|\||;)", prefix_before_hd):
             last_sep_end = sep_m.end()
         seg_from_start = line[last_sep_end:]
-        next_sep_m = re.search(r"(?:&&|\|\||;)", seg_from_start)
+        next_sep_m = _re().search(r"(?:&&|\|\||;)", seg_from_start)
         heredoc_seg = seg_from_start[: next_sep_m.start()] if next_sep_m else seg_from_start
 
         is_pure_file_writer = False
         if "|" not in heredoc_seg and "$(" not in heredoc_seg and "`" not in heredoc_seg:
             seg_before_op = heredoc_seg.split("<<", 1)[0].strip().lstrip("(").strip()
             try:
-                parts = shlex.split(seg_before_op, posix=True)
+                parts = _shlex_split(seg_before_op)
             except Exception:
                 parts = seg_before_op.split()
             idx = 0
@@ -633,14 +644,15 @@ def sanitize_cmd_for_pattern_scan(cmd: str) -> str:
     out = MSG_FLAG_SAFE_DOUBLE_QUOTE_RE.sub(r'\1""', out)
 
     # Only sanitize echo/printf segments that are NOT piped into another command (so `echo 'DROP TABLE x' | psql` is still caught)
+    re_mod = _re()
     rebuilt: list[str] = []
-    parts = re.split(r"(;|&&|\|\||\n)", out)
+    parts = re_mod.split(r"(;|&&|\|\||\n)", out)
     for part in parts:
         if part in (";", "&&", "||", "\n") or "|" in part:
             rebuilt.append(part)
             continue
         stripped = part.lstrip()
-        if re.match(r"^(?:echo|printf)\b", stripped):
+        if re_mod.match(r"^(?:echo|printf)\b", stripped):
             cleaned_seg = ECHO_SINGLE_QUOTE_RE.sub("''", part)
             cleaned_seg = ECHO_SAFE_DOUBLE_QUOTE_RE.sub('""', cleaned_seg)
             rebuilt.append(cleaned_seg)
@@ -649,9 +661,9 @@ def sanitize_cmd_for_pattern_scan(cmd: str) -> str:
     return "".join(rebuilt)
 
 
-_SHELL_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_BRACED_SIMPLE_VAR_RE = re.compile(r"^\{([A-Za-z_][A-Za-z0-9_]*)\}")
-_BARE_SIMPLE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)")
+_SHELL_IDENT_RE = lazy_re(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_BRACED_SIMPLE_VAR_RE = lazy_re(r"^\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_BARE_SIMPLE_VAR_RE = lazy_re(r"^([A-Za-z_][A-Za-z0-9_]*)")
 _CONTROL_OPEN_WORDS = frozenset({"if", "case", "while", "until"})
 _CONTROL_BRANCH_WORDS = frozenset({"then", "elif", "else", "do"})
 _CONTROL_CLOSE_WORDS = frozenset({"fi", "esac", "done"})
@@ -828,16 +840,16 @@ def expand_static_shell_vars(cmd: str) -> str:
 
         # Assignments inside pipelines run in subshells or depend on stdin; taint any LHS names
         if len(split_pipe_stages(expanded_seg)) > 1:
-            for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
+            for m in _re().finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
                 vname = m.group(1)
                 tainted.add(vname)
                 var_map.pop(vname, None)
             continue
 
         try:
-            tokens = shlex.split(stripped, posix=True)
+            tokens = _shlex_split(stripped)
         except Exception:
-            for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
+            for m in _re().finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
                 vname = m.group(1)
                 tainted.add(vname)
                 var_map.pop(vname, None)
@@ -954,7 +966,7 @@ def parse_stage_verb_and_parts(stage: str) -> tuple[str, list[str], int, dict[st
     if not cleaned:
         return "", [], 0, {}
     try:
-        parts = shlex.split(cleaned, posix=True)
+        parts = _shlex_split(cleaned)
     except Exception:
         return "", [], 0, {}
     if not parts:
@@ -1197,7 +1209,7 @@ def is_readonly_search_or_view_pipeline(pipe_seg: str) -> bool:
         if not st:
             continue
         try:
-            parts = shlex.split(st.lstrip("(").rstrip(")").strip(), posix=True)
+            parts = _shlex_split(st.lstrip("(").rstrip(")").strip())
         except Exception:
             return False
         if not parts:
@@ -1298,9 +1310,9 @@ def _extract_stage_path_tokens(stage_str: str) -> list[str]:
         return out_paths
 
     try:
-        tokens = shlex.split(stage_str, posix=True)
+        tokens = _shlex_split(stage_str)
     except Exception:
-        tokens = re.split(r"[\s'\"`|;&<>()]+", stage_str)
+        tokens = _re().split(r"[\s'\"`|;&<>()]+", stage_str)
 
     extracted: list[str] = []
     for tok in tokens:
@@ -1858,7 +1870,7 @@ def check_dangerous_rm(
             continue
         verb, parts, idx, _ = parse_stage_verb_and_parts(seg)
         if not verb:
-            if re.search(r"\brm\b", seg) and re.search(
+            if _re().search(r"\brm\b", seg) and _re().search(
                 r"(?:\s-[a-zA-Z]*[rfR]|\s--(?:recursive|force)\b)", seg
             ):
                 return True, True
@@ -2336,7 +2348,7 @@ def check_dangerous_cli_and_sql(sanitized_cmd: str, base_dir: str) -> tuple[list
             continue
 
         for pattern, label in CLI_DANGEROUS_PATTERNS:
-            if re.search(pattern, seg_str, re.IGNORECASE):
+            if _re().search(pattern, seg_str, RE_IGNORECASE):
                 catastrophic.append(label)
 
         stage_verbs = [parse_stage_verb_and_parts(st)[0] for st in stages]
@@ -2585,19 +2597,19 @@ def is_prd_deploy_execution(
                 elif verb == "ssh":
                     # Exempt pure read-only remote probes (`uname`, `ps`, `docker ps`, `SELECT`, `curl`, `cat`)
                     remote_tail = " ".join(rest)
-                    if re.search(
+                    if _re().search(
                         r"\b(?:docker(?:\s+compose|-compose)?\s+(?:up|restart|stop|down|rm|build|pull)|kubectl\s+(?:apply|replace|patch|delete|rollout)|helm\s+(?:install|upgrade|uninstall)|systemctl\s+(?:restart|stop|start|reload)|psql\b[^\n]*\s-f\b|deploy\.sh)\b",
                         remote_tail,
-                        re.IGNORECASE,
+                        RE_IGNORECASE,
                     ):
                         hits_prd_target = True
                 elif verb in DB_CLIENT_VERBS:
                     # Exempt read-only SELECT/EXPLAIN impact checks; gate `-f <sql>` file execution or mutating DDL/DML
                     joined_args = " ".join(rest)
-                    if any(a == "-f" or a.startswith("-f") or a.startswith("--file") for a in rest) or re.search(
+                    if any(a == "-f" or a.startswith("-f") or a.startswith("--file") for a in rest) or _re().search(
                         r"\b(?:CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b",
                         joined_args,
-                        re.IGNORECASE,
+                        RE_IGNORECASE,
                     ):
                         hits_prd_target = True
                 elif verb in ("kubectl", "helm"):
@@ -2660,7 +2672,7 @@ def check_git_destructive(
     catastrophic_reasons: list[str] = []
     confirm_reasons: list[str] = []
 
-    if not re.search(r"\bgit\b", sanitized_cmd):
+    if not _re().search(r"\bgit\b", sanitized_cmd):
         return hard_reasons, catastrophic_reasons, confirm_reasons
 
     effective_cwd = base_dir
@@ -2759,15 +2771,40 @@ def check_git_destructive(
     return hard_reasons, catastrophic_reasons, confirm_reasons
 
 
-_SOLO_HAZARD_TOKEN_RE = re.compile(
+_SOLO_HAZARD_TOKEN_RE = lazy_re(
     r"(?:^|[\s;|&()/'\"])(?:"
     r"rm|rmdir|find|mv|cp|dd|tee|sed|perl|patch|install|rsync|scp|ssh"
     r"|kubectl|helm|docker|docker-compose|ansible-playbook|terraform|make"
     r"|psql|mysql|mariadb|pgcli|mycli|sqlcmd|clickhouse-client|mongosh|redis-cli"
     r"|az|aws|gcloud|drop|truncate|reset|clean|push|bash|sh|zsh"
     r")\b|\./",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
+
+_TEAM_FAST_METACHARS = frozenset({">", "<", "$", "`", "'", '"', "(", ")", "\\", "\r", "\n"})
+_TEAM_FAST_FORBIDDEN_SUBSTRS = (
+    ".role.",
+    "hooks.json",
+    "gzdc-sdlc",
+    "_archived",
+    "full",
+    "prd",
+    "prod",
+    "_sdlc",
+    ".mcp.json",
+    ".agents",
+    ".codex",
+    ".qwen",
+    ".claude",
+)
+_TEAM_FAST_RO_VERBS = frozenset(
+    {"ls", "pwd", "whoami", "uname", "date", "true", "which", "wc", "head", "tail", "cat", "stat", "rg", "grep", "egrep", "fgrep"}
+)
+_TEAM_FAST_GIT_RO_SUBS = frozenset(
+    {"status", "diff", "log", "show", "rev-parse", "ls-files", "blame"}
+)
+_DEV_FAST_RUNNERS = frozenset({"pytest", "ruff", "mypy", "flake8", "vitest", "jest", "tsc", "eslint"})
+_DEV_FAST_NPM_SCRIPTS = frozenset({"test", "lint", "build", "typecheck", "check"})
 
 
 def _is_solo_safe_fast_cmd(
@@ -2804,6 +2841,70 @@ def _is_solo_safe_fast_cmd(
     for pt in _extract_prd_targets(roots, manifest_cache):
         if pt.lower() in cmd_low:
             return False
+    return True
+
+
+def _is_team_safe_fast_cmd(
+    cmd: str,
+    base_dir: str,
+    roots: list[str],
+    role: str,
+    manifest_cache: dict[str, dict],
+) -> bool:
+    """Strict whitelist O(1) fast-allow for quote/redirect/subshell-free read-only & @Developer test/lint commands."""
+    if not roots:
+        return False
+    if any(ch in _TEAM_FAST_METACHARS for ch in cmd):
+        return False
+    cmd_low = cmd.lower()
+    if any(tok in cmd_low for tok in _TEAM_FAST_FORBIDDEN_SUBSTRS):
+        return False
+    norm_base = (base_dir or "").replace("\\", "/").lower()
+    if "/deploy/infra/prd" in norm_base or "/_archived" in norm_base:
+        return False
+    if any(has_active_parallel_lock(r) for r in roots):
+        return False
+    for r in roots:
+        m = manifest_cache.get(r)
+        if m is None:
+            m = load_manifest(r)
+            manifest_cache[r] = m
+        if get_frozen_patterns(m):
+            return False
+        extra_full = m.get("protectedFullPaths")
+        if isinstance(extra_full, list) and any(
+            isinstance(p, str) and p.strip() and "full" not in p.lower() for p in extra_full
+        ):
+            return False
+    for pt in _extract_prd_targets(roots, manifest_cache):
+        if pt.lower() in cmd_low:
+            return False
+
+    raw_segs = cmd.strip().replace("&&", ";").replace("||", ";").replace("|", ";").split(";")
+    for seg in raw_segs:
+        tokens = seg.split()
+        if not tokens:
+            return False
+        v0 = tokens[0]
+        if v0 == "cd" and len(tokens) == 2:
+            continue
+        if v0 in _TEAM_FAST_RO_VERBS:
+            continue
+        if v0 == "git" and len(tokens) >= 2 and tokens[1] in _TEAM_FAST_GIT_RO_SUBS:
+            if not any(t.startswith(("-c", "--work-tree", "--git-dir", "--output")) for t in tokens[1:]):
+                continue
+            return False
+        if role == "developer":
+            if v0 in _DEV_FAST_RUNNERS and "-c" not in tokens and "-e" not in tokens:
+                continue
+            if len(tokens) >= 3 and v0 == "uv" and tokens[1] == "run" and tokens[2] in _DEV_FAST_RUNNERS and "-c" not in tokens:
+                continue
+            if len(tokens) >= 2 and v0 in ("npm", "pnpm", "yarn"):
+                if tokens[1] in _DEV_FAST_NPM_SCRIPTS:
+                    continue
+                if len(tokens) >= 3 and tokens[1] == "run" and tokens[2] in _DEV_FAST_NPM_SCRIPTS:
+                    continue
+        return False
     return True
 
 
@@ -2972,7 +3073,7 @@ def check_parallel_lock_restrictions(
 
     # 1. Inspect `git` commands across all execution subsegments (including unwrapped `sh/bash/zsh -c` & `eval`)
     for level_cwd, level_cmd in expanded_cmds:
-        if not re.search(r"\bgit\b", level_cmd):
+        if not _re().search(r"\bgit\b", level_cmd):
             continue
         effective_cwd = level_cwd
         for raw_seg in split_exec_subsegments(level_cmd):
@@ -3111,6 +3212,14 @@ def check_parallel_lock_restrictions(
 
 
 def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
+    begin_turn_caches()
+    try:
+        return _run_with_payload_inner(payload, argv)
+    finally:
+        end_turn_caches()
+
+
+def _run_with_payload_inner(payload: Any, argv: list[str]) -> dict[str, Any]:
     if not isinstance(payload, dict) or not payload:
         return build_pre_tool_decision(resolve_host(argv, {}), allow=True)
 
@@ -3129,14 +3238,17 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
             return build_pre_tool_decision(host, allow=True)
         if roots and _is_solo_safe_fast_cmd(cmd, base_dir, roots, manifest_cache):
             return build_pre_tool_decision(host, allow=True)
+    elif roots and _is_team_safe_fast_cmd(cmd, base_dir, roots, role, manifest_cache):
+        return build_pre_tool_decision(host, allow=True)
 
     sanitized_cmd = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd))
     expanded_cmds = expand_nested_shell_commands(sanitized_cmd, base_dir)
+    per_level_writes: list[list[tuple[str, str, str]]] = []
     explicit_writes: list[tuple[str, str, str]] = []
     for lvl_cwd, lvl_cmd in expanded_cmds:
-        explicit_writes.extend(
-            extract_explicit_shell_write_targets_with_cwd_and_verbs(lvl_cmd, lvl_cwd)
-        )
+        lw = extract_explicit_shell_write_targets_with_cwd_and_verbs(lvl_cmd, lvl_cwd)
+        per_level_writes.append(lw)
+        explicit_writes.extend(lw)
 
     for seg_cwd, wt_raw, wverb in explicit_writes:
         if wverb == "patch-multifile":
@@ -3180,7 +3292,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
     catastrophic_labels: list[str] = []
     confirmable_labels: list[str] = []
 
-    for lvl_cwd, lvl_cmd in expanded_cmds:
+    for lvl_idx, (lvl_cwd, lvl_cmd) in enumerate(expanded_cmds):
         rm_hit, rm_catastrophic = check_dangerous_rm(lvl_cmd, roots, lvl_cwd, role, manifest_cache, wt_roots)
         if rm_hit:
             (catastrophic_labels if rm_catastrophic else confirmable_labels).append("高危文件递归/强制删除 (rm -rf)")
@@ -3205,7 +3317,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
         lvl_payload = dict(payload)
         if lvl_cwd:
             lvl_payload["cwd"] = lvl_cwd
-        lvl_writes = extract_explicit_shell_write_targets_with_cwd_and_verbs(lvl_cmd, lvl_cwd)
+        lvl_writes = per_level_writes[lvl_idx]
         path_hard, path_confirm = check_workspace_path_bypasses(
             lvl_payload,
             roots,

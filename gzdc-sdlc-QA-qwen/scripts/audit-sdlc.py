@@ -26,7 +26,9 @@ import os
 import re
 import sys
 import time
-from typing import Any, Optional
+
+if False:  # pragma: no cover
+    from typing import Any, Optional
 
 if __file__ and os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,8 +40,10 @@ from _sdlc_utils import (
     PRD_DEPLOY_LOCK_REL,
     VALID_BOOTSTRAP_FULL_SQL_RE,
     _run_git,
+    begin_turn_caches,
     detect_hub_config_drift,
     detect_hub_role_anchor,
+    end_turn_caches,
     get_configured_worktree_roots,
     get_frozen_patterns,
     get_protected_full_patterns,
@@ -534,6 +538,23 @@ def _audit_html_prototypes(root: str, renderer_mod: Any, manifest: dict[str, Any
     if not os.path.isdir(design_root) or os.path.isfile(os.path.join(design_root, "_ref.md")):
         return blockers, warnings
 
+    abs_design_root = os.path.abspath(design_root)
+    asset_stat_cache: dict[str, int] = {}
+
+    def _file_size_or_missing(abs_p: str) -> int:
+        cached_sz = asset_stat_cache.get(abs_p)
+        if cached_sz is not None:
+            return cached_sz
+        try:
+            st = os.stat(abs_p)
+            import stat as _stat_mod
+
+            sz = st.st_size if _stat_mod.S_ISREG(st.st_mode) else -1
+        except OSError:
+            sz = -1
+        asset_stat_cache[abs_p] = sz
+        return sz
+
     subs = renderer_mod._normalize_subprojects(manifest)
     ui_sub_ids = {s["id"] for s in subs if s.get("status") == "active" and s.get("has_ui")}
     for entry in sorted(os.listdir(design_root)):
@@ -602,17 +623,17 @@ def _audit_html_prototypes(root: str, renderer_mod: Any, manifest: dict[str, Any
                         )
                         continue
                     resolved = os.path.abspath(os.path.join(walk_root, clean_ref))
-                    abs_design_root = os.path.abspath(design_root)
                     if not (resolved == abs_design_root or resolved.startswith(abs_design_root + os.sep)):
                         blockers.append(
                             f"原型 `{rel_html}` 引用越出 `_sdlc/design/` 目录：`{raw_ref}`"
                         )
                         continue
-                    if not os.path.isfile(resolved):
+                    sz = _file_size_or_missing(resolved)
+                    if sz < 0:
                         blockers.append(
                             f"原型 `{rel_html}` 本地引用文件缺失（断链）：`{raw_ref}`"
                         )
-                    elif os.path.getsize(resolved) == 0:
+                    elif sz == 0:
                         blockers.append(
                             f"原型 `{rel_html}` 引用的资源文件为空（0 字节）：`{raw_ref}`"
                         )
@@ -699,7 +720,8 @@ def _is_full_sql_merged(
     common_git_dir: str,
     rel_delta: str,
     candidate_full_rels: list[str],
-    _changed_set: set[str],
+    changed_set: set[str],
+    last_sha_cache: dict[str, str],
 ) -> bool:
     valid_fulls = [
         rf for rf in candidate_full_rels if _has_substantive_sql(os.path.join(root, *rf.split("/")))
@@ -709,26 +731,52 @@ def _is_full_sql_merged(
     if not common_git_dir:
         return True
 
-    ok_d, sha_delta = _run_git(root, ["log", "-n", "1", "--format=%H", "--", rel_delta])
-    sha_delta = sha_delta.strip() if ok_d else ""
+    def _last_sha(rel_p: str) -> str:
+        if rel_p in last_sha_cache:
+            return last_sha_cache[rel_p]
+        ok, sha = _run_git(root, ["log", "-n", "1", "--format=%H", "--", rel_p])
+        val = sha.strip() if ok else ""
+        last_sha_cache[rel_p] = val
+        return val
+
+    sha_delta = _last_sha(rel_delta)
     if not sha_delta:
         return True
 
     for rel_full in valid_fulls:
-        ok_f, sha_full = _run_git(root, ["log", "-n", "1", "--format=%H", "--", rel_full])
-        sha_full = sha_full.strip() if ok_f else ""
+        if rel_full in changed_set:
+            return True
+        sha_full = _last_sha(rel_full)
         if not sha_full or sha_full == sha_delta:
             return True
         is_stale, _ = _run_git(root, ["merge-base", "--is-ancestor", sha_full, sha_delta])
         if not is_stale:
             return True
-        ok_wt, wt_out = _run_git(root, ["status", "--porcelain", "--", rel_full])
-        if ok_wt and wt_out.strip():
-            return True
     return False
 
 
 def run_audit(
+    root: str,
+    mode: str = "deliverable",
+    *,
+    role: str = "solo",
+    scrum_text: Optional[str] = None,
+    archived_version: str = "",
+) -> dict[str, Any]:
+    begin_turn_caches()
+    try:
+        return _run_audit_inner(
+            root,
+            mode=mode,
+            role=role,
+            scrum_text=scrum_text,
+            archived_version=archived_version,
+        )
+    finally:
+        end_turn_caches()
+
+
+def _run_audit_inner(
     root: str,
     mode: str = "deliverable",
     *,
@@ -781,7 +829,7 @@ def run_audit(
 
     # 1. Golden Source manifest.json <-> _sdlc/README.md parity
     renderer = _get_readme_renderer()
-    manifest_copy = json.loads(json.dumps(manifest))
+    manifest_copy = dict(manifest)
     derived_changed = renderer.sync_derived_manifest_fields(manifest_copy)
     if derived_changed:
         blockers.append("`manifest.json` 的 `activeSubprojects` / `frozenPaths` 与 `subprojects` 派生不一致（请运行 `render-sdlc-readme.py`）")
@@ -920,6 +968,7 @@ def run_audit(
         )
 
     changed_set = set(changed_files)
+    last_sha_cache: dict[str, str] = {}
     for db_id in dbs:
         db_dir = os.path.join(sdlc_dir, "deploy", "db", db_id)
         if not os.path.isdir(db_dir) or os.path.isfile(os.path.join(db_dir, "_ref.md")):
@@ -970,7 +1019,7 @@ def run_audit(
                     if os.path.isfile(os.path.join(arch_delta, ddl_name)):
                         rel_delta_ddl = f"_sdlc/deploy/db/{db_id}/delta/{eff_archived_ver}/{ddl_name}"
                         rel_full_ddl = f"_sdlc/deploy/db/{db_id}/full/full_01_DDL.sql"
-                        if not _is_full_sql_merged(root, common_git_dir, rel_delta_ddl, [rel_full_ddl], changed_set):
+                        if not _is_full_sql_merged(root, common_git_dir, rel_delta_ddl, [rel_full_ddl], changed_set, last_sha_cache):
                             blockers.append(f"`post-archive` 阻断：`{ddl_name}` 尚未合流更新至 `full/full_01_DDL.sql`")
 
                     seed_name = f"{eff_archived_ver}_02_Seed.sql"
@@ -983,7 +1032,7 @@ def run_audit(
                                 for fn in sorted(os.listdir(full_dir))
                                 if fn.startswith("full_02_Seed_") and fn.endswith(".sql")
                             )
-                        if not _is_full_sql_merged(root, common_git_dir, rel_delta_seed, cand_full_seeds, changed_set):
+                        if not _is_full_sql_merged(root, common_git_dir, rel_delta_seed, cand_full_seeds, changed_set, last_sha_cache):
                             blockers.append(f"`post-archive` 阻断：`{seed_name}` 尚未合流更新至 `full/full_02_Seed*.sql`")
 
                     env_seed_re = re.compile(rf"^{re.escape(eff_archived_ver)}_02_Seed_([A-Za-z0-9_-]+)\.sql$")
@@ -993,7 +1042,7 @@ def run_audit(
                             env_tag = em.group(1)
                             rel_delta_es = f"_sdlc/deploy/db/{db_id}/delta/{eff_archived_ver}/{fn}"
                             rel_full_es = f"_sdlc/deploy/db/{db_id}/full/full_02_Seed_{env_tag}.sql"
-                            if not _is_full_sql_merged(root, common_git_dir, rel_delta_es, [rel_full_es], changed_set):
+                            if not _is_full_sql_merged(root, common_git_dir, rel_delta_es, [rel_full_es], changed_set, last_sha_cache):
                                 blockers.append(
                                     f"`post-archive` 阻断：`{fn}` 尚未合流更新至 `full/full_02_Seed_{env_tag}.sql`"
                                 )
@@ -1097,11 +1146,23 @@ def run_audit(
             blockers.append(f"`post-archive` 阻断：本地临时版本分支 `{eff_archived_ver}` 尚未清理")
 
     # 7. HTML prototype fidelity & modular local asset link integrity
-    proto_b, proto_w = _audit_html_prototypes(root, renderer, manifest)
-    blockers.extend(proto_b)
-    warnings.extend(proto_w)
-    if not proto_b:
-        checked.append("HTML 原型离线直开与本地相对引用完整性通过")
+    # In `deliverable` mode on an active Sprint branch (`base_ref` resolved), skip re-scanning unchanged prototypes
+    # when zero `_sdlc/design/**` files were touched in the Sprint or working tree (`pre-release` & `post-archive` always scan).
+    skip_proto_scan = (
+        norm_mode == "deliverable"
+        and bool(common_git_dir)
+        and bool(base_ref)
+        and not any(cf == "_sdlc/design" or cf.startswith("_sdlc/design/") for cf in changed_files)
+    )
+    if skip_proto_scan:
+        proto_b, proto_w = [], []
+        checked.append("HTML 原型本迭代无变更（跳过重复扫描）")
+    else:
+        proto_b, proto_w = _audit_html_prototypes(root, renderer, manifest)
+        blockers.extend(proto_b)
+        warnings.extend(proto_w)
+        if not proto_b:
+            checked.append("HTML 原型离线直开与本地相对引用完整性通过")
 
     ok = len(blockers) == 0
     if norm_mode == "pre-release":
@@ -1138,6 +1199,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--root", default="", help="Project root containing _sdlc/")
     parser.add_argument("--role", default="", help="Optional SDLC role override")
     parser.add_argument("--scrum-text-file", default="", help="Optional file containing fetched Outline Sprint markdown")
+    parser.add_argument("--scrum-stdin", action="store_true", help="Read fetched Outline Sprint markdown directly from stdin")
     parser.add_argument("--archived-version", default="", help="Optional just-archived {x.y.z} version for post-archive check")
     parser.add_argument("--json", action="store_true", help="Emit JSON result only")
     args = parser.parse_args(raw_argv)
@@ -1147,7 +1209,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     role = resolve_role(["audit-sdlc.py", *raw_argv], root)
 
     scrum_text: Optional[str] = None
-    if args.scrum_text_file:
+    if args.scrum_stdin:
+        scrum_text = sys.stdin.read()
+    elif args.scrum_text_file:
         try:
             with open(os.path.expanduser(args.scrum_text_file), "r", encoding="utf-8") as sf:
                 scrum_text = sf.read()

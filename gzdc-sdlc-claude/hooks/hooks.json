@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/session-context.py\" --host claude --role solo",
+            "command": "python3 -S \"${CLAUDE_PLUGIN_ROOT}/scripts/session-context.py\" --host claude --role solo",
             "timeout": 5
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host claude --role solo --mode write",
+            "command": "python3 -S \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-sdlc-paths.py\" --host claude --role solo --mode write",
             "timeout": 5
           }
         ]

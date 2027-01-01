@@ -14,7 +14,9 @@ import json
 import os
 import re
 import sys
-from typing import Any
+
+if False:  # pragma: no cover
+    from typing import Any
 
 if __file__ and os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -426,7 +428,7 @@ def main() -> int:
         print(f"[render-sdlc-readme] Failed to parse {manifest_path}: {exc}", file=sys.stderr)
         return 2
 
-    manifest_copy = json.loads(json.dumps(manifest))
+    manifest_copy = dict(manifest)
     manifest_changed = sync_derived_manifest_fields(manifest_copy)
 
     custom_notes = _extract_existing_custom_notes(readme_path)

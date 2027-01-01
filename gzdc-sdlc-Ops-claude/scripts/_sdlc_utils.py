@@ -1,12 +1,90 @@
 #!/usr/bin/env python3
 """Shared workspace discovery, manifest loading, role enforcement, glob matching, and multi-host Hook I/O helpers."""
 
-from functools import lru_cache
+from __future__ import annotations
+
 import json
 import os
-import re
 import time
-from typing import Any, Optional
+
+if False:  # pragma: no cover
+    import re
+    from typing import Any, Optional
+
+RE_IGNORECASE = 2
+RE_MULTILINE = 8
+
+
+def _re() -> Any:
+    import re as _re_mod
+
+    return _re_mod
+
+
+class _LazyRegex:
+    """Compile regex pattern on first actual match/search/sub/split/findall call to keep Hook startup near 0ms."""
+
+    __slots__ = ("_pat", "_flags", "_compiled")
+
+    def __init__(self, pat: str, flags: int = 0) -> None:
+        self._pat = pat
+        self._flags = flags
+        self._compiled: Optional[re.Pattern[str]] = None
+
+    def _rx(self) -> re.Pattern[str]:
+        c = self._compiled
+        if c is None:
+            c = _re().compile(self._pat, self._flags)
+            self._compiled = c
+        return c
+
+    def match(self, string: str, pos: int = 0, endpos: int = -1) -> Optional[re.Match[str]]:
+        rx = self._rx()
+        return rx.match(string, pos) if endpos < 0 else rx.match(string, pos, endpos)
+
+    def search(self, string: str, pos: int = 0, endpos: int = -1) -> Optional[re.Match[str]]:
+        rx = self._rx()
+        return rx.search(string, pos) if endpos < 0 else rx.search(string, pos, endpos)
+
+    def sub(self, repl: Any, string: str, count: int = 0) -> str:
+        return self._rx().sub(repl, string, count)
+
+    def findall(self, string: str) -> list[Any]:
+        return self._rx().findall(string)
+
+    def finditer(self, string: str) -> Any:
+        return self._rx().finditer(string)
+
+    def split(self, string: str, maxsplit: int = 0) -> list[str]:
+        return self._rx().split(string, maxsplit)
+
+
+def lazy_re(pat: str, flags: int = 0) -> Any:
+    return _LazyRegex(pat, flags)
+
+
+_TURN_CACHE_DEPTH = 0
+_TURN_ANCHOR_CACHE: dict[str, str] = {}
+_TURN_MAIN_REPO_CACHE: dict[str, str] = {}
+_MANIFEST_STAT_CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
+_GLOB_RX_CACHE: dict[str, Optional[re.Pattern[str]]] = {}
+
+
+def begin_turn_caches() -> None:
+    global _TURN_CACHE_DEPTH
+    if _TURN_CACHE_DEPTH == 0:
+        _TURN_ANCHOR_CACHE.clear()
+        _TURN_MAIN_REPO_CACHE.clear()
+    _TURN_CACHE_DEPTH += 1
+
+
+def end_turn_caches() -> None:
+    global _TURN_CACHE_DEPTH
+    if _TURN_CACHE_DEPTH > 0:
+        _TURN_CACHE_DEPTH -= 1
+    if _TURN_CACHE_DEPTH == 0:
+        _TURN_ANCHOR_CACHE.clear()
+        _TURN_MAIN_REPO_CACHE.clear()
 
 SUPPORTED_HOSTS = ("antigravity", "claude", "codex", "qwen")
 SUPPORTED_ROLES = ("solo", "tech-lead", "developer", "ops", "qa")
@@ -28,8 +106,8 @@ ROLE_ALIASES = {
     "tester": "qa",
 }
 
-ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
-VALID_BOOTSTRAP_FULL_SQL_RE = re.compile(
+ACTIVE_SPRINT_FILE_RE = lazy_re(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
+VALID_BOOTSTRAP_FULL_SQL_RE = lazy_re(
     r"^_sdlc/deploy/db/[^/]+/full/full_(?:01_DDL|02_Seed(?:_([A-Za-z0-9_-]+))?)\.sql$"
 )
 ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
@@ -43,8 +121,8 @@ ALT_PRD_DEPLOY_LOCK_REL = "_sdlc/.prd-deploy-lock"
 PRD_DEPLOY_LOCK_RELS = (PRD_DEPLOY_LOCK_REL, ALT_PRD_DEPLOY_LOCK_REL)
 PRD_DEPLOY_LOCK_MAX_AGE_SECS = 900
 WORKSPACE_CLI_CONFIG_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/")
-WORKSPACE_CLI_CONFIG_EXACT = (".mcp.json", ".agents", ".codex", ".qwen", ".claude")
-MANAGED_CLI_MAIN_CONFIG_RE = re.compile(
+WORKSPACE_CLI_CONFIG_EXACT = (".agents", ".codex", ".qwen", ".claude", ".mcp.json")
+MANAGED_CLI_MAIN_CONFIG_RE = lazy_re(
     r"^(?:\.mcp\.json|\.agents/mcp_config\.json|\.codex/config\.toml|\.qwen/settings\.json|\.claude/settings(?:\.local)?\.json)$"
 )
 TECHLEAD_EXTRA_ALLOWED_PREFIXES = (*WORKSPACE_CLI_CONFIG_PREFIXES, "doc/", "docs/")
@@ -54,45 +132,45 @@ TECHLEAD_EXTRA_ALLOWED_EXACT = (
     "doc",
     "docs",
 )
-TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
+TECHLEAD_ALLOWED_DOC_BASENAME_RE = lazy_re(
     r"^(?:README(?:[._-][a-zA-Z0-9_-]+)?|CHANGELOG|AGENTS|CLAUDE)\.md$"
 )
-SDLC_TEST_PATH_RE = re.compile(r"^_sdlc/test(?:/.*)?$")
-OPS_BLOCKED_TEST_PATH_RE = re.compile(
+SDLC_TEST_PATH_RE = lazy_re(r"^_sdlc/test(?:/.*)?$")
+OPS_BLOCKED_TEST_PATH_RE = lazy_re(
     r"^(?:(?!_sdlc/)(?:[a-zA-Z0-9._-]+/)*)(?:(?:e2e|qa|tests|test|__tests__|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?|(?:playwright|cypress|vitest\.e2e)\.config\.[a-zA-Z0-9]+)$"
 )
-QA_ALLOWED_DOC_BASENAME_RE = re.compile(
+QA_ALLOWED_DOC_BASENAME_RE = lazy_re(
     r"^(?:README(?:[._-][A-Za-z0-9_-]+)?|CHANGELOG|CONTRIBUTING)\.md$",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 QA_FORBIDDEN_INSTRUCTION_DOC_BASENAMES = frozenset(
     {"agents.md", "claude.md", "gemini.md", "skill.md"}
 )
 QA_DOC_DIR_NAMES = frozenset({"doc", "docs"})
-PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.([a-zA-Z0-9_-]+)\.md$")
-PROTECTED_HOOK_TAMPER_RE = re.compile(
+PROTECTED_ROLE_ANCHOR_RE = lazy_re(r"^\.role\.([a-zA-Z0-9_-]+)\.md$")
+PROTECTED_HOOK_TAMPER_RE = lazy_re(
     r"^(?:(?:.+/)?hooks\.json|\.(?:agents|codex|qwen|claude)/(?:.+/)?(?:gzdc-sdlc[^/]*(?:/.*)?|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context|render-sdlc-readme|audit-sdlc|_guard_cmd_core|_guard_paths_core|_session_ctx_core)\.py))$"
 )
-GLOBAL_OR_LOCAL_HOOK_TAMPER_RE = re.compile(
+GLOBAL_OR_LOCAL_HOOK_TAMPER_RE = lazy_re(
     r"(?:/|^)(?:"
     r"gzdc-sdlc[^/]*(?:/.*)?"
     r"|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context|render-sdlc-readme|audit-sdlc|_guard_cmd_core|_guard_paths_core|_session_ctx_core)\.py"
     r"|\.(?:agents|codex|qwen|claude|gemini)/(?:.+/)?hooks\.json"
     r")$"
 )
-OPS_ALLOWED_DB_DELTA_FILE_RE = re.compile(
+OPS_ALLOWED_DB_DELTA_FILE_RE = lazy_re(
     r"^_sdlc/deploy/db/[^/]+/delta/[^/]+/(?:[^/]+_02_Seed_[A-Za-z0-9_-]+\.sql|[^/]+_03_Data(?:_[A-Za-z0-9_-]+)?\.sql)$"
 )
-OPS_ALLOWED_DB_DELTA_DIR_RE = re.compile(
+OPS_ALLOWED_DB_DELTA_DIR_RE = lazy_re(
     r"^_sdlc/deploy/db(?:/[^/]+(?:/delta(?:/[^/]+)?)?)?$"
 )
-OPS_ALLOWED_DB_FULL_ENV_SEED_RE = re.compile(
+OPS_ALLOWED_DB_FULL_ENV_SEED_RE = lazy_re(
     r"^_sdlc/deploy/db/[^/]+/full/full_02_Seed_[A-Za-z0-9_-]+\.sql$"
 )
-OPS_ALLOWED_DB_FULL_DIR_RE = re.compile(
+OPS_ALLOWED_DB_FULL_DIR_RE = lazy_re(
     r"^_sdlc/deploy/db(?:/[^/]+(?:/full)?)?$"
 )
-OPS_ALLOWED_ARCHIVE_RE = re.compile(
+OPS_ALLOWED_ARCHIVE_RE = lazy_re(
     r"^_sdlc/_archived(?:/[A-Za-z0-9._-]+(?:/deploy(?:/.*)?)?)?$"
 )
 OPS_ENV_CONFIG_EXTENSIONS = frozenset(
@@ -133,7 +211,7 @@ OPS_FORBIDDEN_MANIFEST_BASENAMES = frozenset(
         "cargo.toml",
     }
 )
-DEFAULT_WORKTREE_DIR_RE = re.compile(r"^(.*?/\.worktree)/(.*)$", re.IGNORECASE)
+DEFAULT_WORKTREE_DIR_RE = lazy_re(r"^(.*?/\.worktree)/(.*)$", RE_IGNORECASE)
 
 
 def normalize_role(raw: str) -> str:
@@ -352,29 +430,32 @@ def resolve_git_main_repo_from_worktree(repo_or_wt: str) -> str:
     """If `repo_or_wt` is a linked `git worktree` (`.git` file pointing to `<main>/.git/worktrees/<id>`), return `<main>`."""
     if not repo_or_wt:
         return ""
+    if _TURN_CACHE_DEPTH > 0 and repo_or_wt in _TURN_MAIN_REPO_CACHE:
+        return _TURN_MAIN_REPO_CACHE[repo_or_wt]
     dot_git = os.path.join(repo_or_wt, ".git")
-    if not os.path.isfile(dot_git):
-        return ""
-    try:
-        with open(dot_git, "r", encoding="utf-8") as gf:
-            first = gf.readline().strip()
-        if not first.lower().startswith("gitdir:"):
-            return ""
-        raw_gitdir = first.split(":", 1)[1].strip()
-        abs_gitdir = (
-            os.path.abspath(raw_gitdir)
-            if os.path.isabs(raw_gitdir)
-            else os.path.abspath(os.path.join(repo_or_wt, raw_gitdir))
-        )
-        norm = abs_gitdir.replace("\\", "/").rstrip("/")
-        marker = "/.git/worktrees/"
-        if marker in norm:
-            main_root = norm.split(marker, 1)[0]
-            if main_root and os.path.isdir(main_root):
-                return os.path.abspath(main_root)
-    except Exception:
-        return ""
-    return ""
+    res = ""
+    if os.path.isfile(dot_git):
+        try:
+            with open(dot_git, "r", encoding="utf-8") as gf:
+                first = gf.readline().strip()
+            if first.lower().startswith("gitdir:"):
+                raw_gitdir = first.split(":", 1)[1].strip()
+                abs_gitdir = (
+                    os.path.abspath(raw_gitdir)
+                    if os.path.isabs(raw_gitdir)
+                    else os.path.abspath(os.path.join(repo_or_wt, raw_gitdir))
+                )
+                norm = abs_gitdir.replace("\\", "/").rstrip("/")
+                marker = "/.git/worktrees/"
+                if marker in norm:
+                    main_root = norm.split(marker, 1)[0]
+                    if main_root and os.path.isdir(main_root):
+                        res = os.path.abspath(main_root)
+        except Exception:
+            res = ""
+    if _TURN_CACHE_DEPTH > 0:
+        _TURN_MAIN_REPO_CACHE[repo_or_wt] = res
+    return res
 
 
 def resolve_policy_root(root_dir: str) -> str:
@@ -395,20 +476,33 @@ CANONICAL_ROLE_ANCHORS = (
 
 def detect_hub_role_anchor(root_dir: str) -> str:
     """Return the `.role.<role>.md` filename in `root_dir` or its linked main repo."""
+    if not root_dir:
+        return ""
+    if _TURN_CACHE_DEPTH > 0 and root_dir in _TURN_ANCHOR_CACHE:
+        return _TURN_ANCHOR_CACHE[root_dir]
+    found = ""
     for cand in dict.fromkeys((root_dir, resolve_policy_root(root_dir))):
         if not cand or not os.path.isdir(cand):
             continue
         for fn in CANONICAL_ROLE_ANCHORS:
             if os.path.isfile(os.path.join(cand, fn)):
-                return fn
+                found = fn
+                break
+        if found:
+            break
         if os.path.exists(os.path.join(cand, ".git")) or os.path.isdir(os.path.join(cand, "_sdlc")):
             try:
                 for fname in sorted(os.listdir(cand)):
                     if fname.startswith(".role.") and PROTECTED_ROLE_ANCHOR_RE.match(fname) and os.path.isfile(os.path.join(cand, fname)):
-                        return fname
+                        found = fname
+                        break
             except Exception:
                 continue
-    return ""
+        if found:
+            break
+    if _TURN_CACHE_DEPTH > 0:
+        _TURN_ANCHOR_CACHE[root_dir] = found
+    return found
 
 
 def find_hub_anchor_root(start_path: str) -> tuple[str, str]:
@@ -741,7 +835,7 @@ def split_worktree_path(
         wt_r = m.group(1).rstrip("/")
         after = m.group(2).strip("/")
         return wt_r, [p for p in after.split("/") if p]
-    if re.search(r"/\.worktree$", clean, re.IGNORECASE):
+    if clean.lower().endswith("/.worktree"):
         return clean, []
     return None
 
@@ -806,14 +900,24 @@ def load_manifest(root: str) -> dict:
     if not root:
         return {}
     manifest_path = os.path.join(root, "_sdlc", "manifest.json")
-    if not os.path.isfile(manifest_path):
+    try:
+        st = os.stat(manifest_path)
+    except OSError:
+        _MANIFEST_STAT_CACHE.pop(manifest_path, None)
         return {}
+    cached = _MANIFEST_STAT_CACHE.get(manifest_path)
+    if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+        return cached[2]
     try:
         with open(manifest_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return data if isinstance(data, dict) else {}
+            res = data if isinstance(data, dict) else {}
     except Exception:
         return {}
+    if len(_MANIFEST_STAT_CACHE) > 64:
+        _MANIFEST_STAT_CACHE.clear()
+    _MANIFEST_STAT_CACHE[manifest_path] = (st.st_mtime_ns, st.st_size, res)
+    return res
 
 
 def get_frozen_patterns(manifest: dict) -> list[str]:
@@ -853,7 +957,7 @@ def has_active_archive_lock(root: str, manifest: dict) -> bool:
         if isinstance(cur_ver, str) and cur_ver.strip():
             if token == cur_ver.strip():
                 return True
-        elif re.match(r"^\d+\.\d+\.\d+$", token):
+        elif _SEMVER_TOKEN_RE.match(token):
             return True
     return False
 
@@ -1243,7 +1347,7 @@ def is_ops_allowed_env_config(root: str, rel_posix: str) -> bool:
             return True
 
     # Pattern 3: `<prefix>[._-]<env>.<ext>` (e.g. `application-uat.yml`, `config.uat.yaml`, `appsettings.Uat.json`, `secrets_uat.env`)
-    m = re.match(r"^([a-z0-9]+)[._-]([a-z0-9_-]+)$", stem)
+    m = _OPS_STEM_ENV_RE.match(stem)
     if m:
         prefix, env_part = m.group(1), m.group(2)
         if prefix in OPS_NAMED_ENV_CONFIG_STEMS and env_part in allowed_envs:
@@ -1305,13 +1409,22 @@ def is_qa_allowed_doc_path(root: str, rel_posix: str) -> bool:
     return False
 
 
-@lru_cache(maxsize=128)
+_SEMVER_TOKEN_RE = lazy_re(r"^\d+\.\d+\.\d+$")
+_OPS_STEM_ENV_RE = lazy_re(r"^([a-z0-9]+)[._-]([a-z0-9_-]+)$")
+_DEV_BRANCH_SKIP_RE = lazy_re(r"^(?:\d+\.\d+\.\d+|task/.+)$")
+_SIMPLE_HTTP_URL_RE = lazy_re(r"https?://[A-Za-z0-9._-]+(?::\d+)?")
+
+
 def glob_to_regex(pattern: str) -> Optional[re.Pattern]:
     """Convert POSIX path glob (supporting **/, /**/, *, ?) into a regex matching the dir or anything inside it."""
+    if pattern in _GLOB_RX_CACHE:
+        return _GLOB_RX_CACHE[pattern]
     pat = strip_leading_dot_slash(pattern)
     if not pat:
+        _GLOB_RX_CACHE[pattern] = None
         return None
 
+    re_mod = _re()
     i = 0
     n = len(pat)
     out: list[str] = ["^"]
@@ -1332,10 +1445,14 @@ def glob_to_regex(pattern: str) -> Optional[re.Pattern]:
             out.append(r"[^/]")
             i += 1
         else:
-            out.append(re.escape(pat[i]))
+            out.append(re_mod.escape(pat[i]))
             i += 1
     out.append(r"(?:/.*)?$")
-    return re.compile("".join(out))
+    compiled = re_mod.compile("".join(out))
+    if len(_GLOB_RX_CACHE) > 256:
+        _GLOB_RX_CACHE.clear()
+    _GLOB_RX_CACHE[pattern] = compiled
+    return compiled
 
 
 def matches_sdlc_pattern(rel_posix: str, pattern: str) -> bool:
@@ -1444,7 +1561,7 @@ def recommend_dev_branch(branches: list[str], current_branch: str = "") -> str:
     for preferred in ("dev", "develop"):
         if preferred in branches:
             return preferred
-    if current_branch and not re.match(r"^(?:\d+\.\d+\.\d+|task/.+)$", current_branch):
+    if current_branch and not _DEV_BRANCH_SKIP_RE.match(current_branch):
         return current_branch
     for fallback in ("main", "master"):
         if fallback in branches:
@@ -1526,7 +1643,7 @@ def compute_hub_config_revision(
     return digest[:12]
 
 
-_ANCHOR_FIELD_LINE_RE = re.compile(
+_ANCHOR_FIELD_LINE_RE = lazy_re(
     r"^\s*-\s*\*\*[^`]*\(`([A-Za-z0-9_]+)`\)\*\*\s*:\s*`([^`]*)`"
 )
 
@@ -1696,14 +1813,14 @@ def format_environment_entry(env_name: str, env_val: Any) -> str:
     return f"{env_name} ({detail})"
 
 
-_UUID_RE = re.compile(r"\b([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\b")
-_OUTLINE_SERVER_LINE_RE = re.compile(
+_UUID_RE = lazy_re(r"\b([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\b")
+_OUTLINE_SERVER_LINE_RE = lazy_re(
     r"(?:Outline\s*实例|Server|Base\s*URL)[^:\n]*:\s*`?(https?://[^\s`）)]+)`?",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
-_OUTLINE_COLLECTION_LINE_RE = re.compile(
+_OUTLINE_COLLECTION_LINE_RE = lazy_re(
     r"(?:Collection|知识库|空间)[^:\n]*:\s*`?([^`\n|]+)`?",
-    re.IGNORECASE,
+    RE_IGNORECASE,
 )
 
 
@@ -1735,7 +1852,7 @@ def parse_scrum_outline_ref(scrum_ref_path: str) -> dict[str, Any]:
     if sm:
         info["server"] = sm.group(1).strip().rstrip("/")
     else:
-        url_m = re.search(r"https?://[A-Za-z0-9._-]+(?::\d+)?", text)
+        url_m = _SIMPLE_HTTP_URL_RE.search(text)
         if url_m:
             info["server"] = url_m.group(0).rstrip("/")
 

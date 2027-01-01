@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-developer-antigravity",
   "displayName": "GZDC SDLC (Developer)",
-  "version": "2.13.1",
+  "version": "2.14.0",
   "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.developer.md configRevision parity against Golden Source _sdlc/manifest.json first, pulls locked Sprint {x.y.z} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, marks '🟡 Dev开发中' via short-prefix patch, clusters same-file tasks and runs 1~2 lightweight clusters directly in hot context or dispatches parallel gzdc-task-coder subagents in the same workspace with disjoint AllowedFiles and a physical _sdlc/.parallel-lock protecting shared entry files and blocking premature git commits (zero .WorkTree overhead), unlocks and runs 1 unified full test/build gate + <50ms audit-sdlc.py, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering deploy/infra/, 03_Data migrations, prototypes, manifest/README baselines, or production full/ assets.",
   "author": {
     "name": "jackyaiwu",
@@ -10,8 +10,8 @@
   "logo": "assets/logo.svg",
   "repository": "https://github.com/jackyaiwu/jw-ai-plugins",
   "suggestedPrompts": [
-    "切到当前版本分支 git pull 拉取最新契约，先打卡置为 🟡 Dev开发中，免建 .WorkTree 完成业务代码、01_DDL/02_Seed 增量脚本与单测（多组重型任务自动加 _sdlc/.parallel-lock 同目录按 AllowedFiles 并发后删锁统一构建），置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
-    "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的业务代码/01_DDL 缺陷），先置为 🟡 Dev开发中，在主工作区修复并补单测，全量自测通过后置为 🚀 待Ops部署并 git push 转交 @Ops",
-    "提测 git push 前，请运行 audit-sdlc.py --mode deliverable（或调用 gzdc-deliverable-auditor）自检本次改动与 _sdlc 契约是否完全对齐"
+    "单条命令同步并检出当前版本分支，先打卡置为 🟡 Dev开发中，免建 .WorkTree 完成业务代码、01_DDL/02_Seed 增量脚本与单测（多组重型任务自动加 _sdlc/.parallel-lock 同目录按 AllowedFiles 并发后删锁统一构建），置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
+    "单条命令同步并检出当前版本分支查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的业务代码/01_DDL 缺陷），先置为 🟡 Dev开发中，在主工作区修复并补单测，全量自测通过后置为 🚀 待Ops部署并 git push 转交 @Ops",
+    "提测 git push 前，直接运行 <50ms 的 audit-sdlc.py --mode deliverable 秒级自检本次改动与 _sdlc 契约是否完全对齐"
   ]
 }
