@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Antigravity 版 (`gzdc-sdlc-Developer-antigravity` · `gzdc-sdlc-developer-antigravity` v2.13.0)
+# GZDC SDLC (Developer) — Antigravity 版 (`gzdc-sdlc-Developer-antigravity` · `gzdc-sdlc-developer-antigravity` v2.13.1)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **Antigravity** 专用插件：在 `{x.y.z}` 版本分支下**免建 `.WorkTree`**——开工先短前缀置为 `🟡 Dev开发中`，将修改同一核心文件的任务聚类打包（Cluster）：`1~2` 个常规轻量组直接主会话热上下文一气呵成写完，`>= 3` 个独立组（或 `2` 个跨前后端重型模块组）时先写物理硬锁 `_sdlc/.parallel-lock`（Hook 硬拦截写公共文件与 `git add/commit/checkout/push`）再同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder` 子智能体，删锁收尾后统一跑 1 次全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。
 

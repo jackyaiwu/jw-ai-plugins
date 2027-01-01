@@ -29,6 +29,9 @@ ROLE_ALIASES = {
 }
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
+VALID_BOOTSTRAP_FULL_SQL_RE = re.compile(
+    r"^_sdlc/deploy/db/[^/]+/full/full_(?:01_DDL|02_Seed(?:_([A-Za-z0-9_-]+))?)\.sql$"
+)
 ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
 ARCHIVE_LOCK_MAX_AGE_SECS = 1800
 INIT_LOCK_REL = "_sdlc/.init-lock"
@@ -231,6 +234,7 @@ def build_pre_tool_decision(
     *,
     hard_deny: bool = False,
     catastrophic: bool = False,
+    role: str = "",
 ) -> dict[str, Any]:
     """Build PreToolUse permission response dict matching the target host's wire protocol."""
     if (
@@ -260,15 +264,20 @@ def build_pre_tool_decision(
     if host == "codex":
         if allow:
             return {}
-        codex_reason = (
-            reason
-            if (hard_deny or catastrophic)
-            else (
+        if hard_deny or catastrophic:
+            codex_reason = reason
+        elif role == "solo":
+            codex_reason = (
+                f"{reason}"
+                "（Codex PreToolUse 不支持弹窗二次确认；如已获用户明确批准执行上线 `full/` 合流或受保护路径写入，"
+                "请由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动会话。）"
+            )
+        else:
+            codex_reason = (
                 f"{reason}"
                 "（Codex 下如需执行已获用户明确批准的上线合流或受保护操作，"
                 "请使用 `_sdlc/.archive-lock` / `_sdlc/.prd-deploy-lock` 或由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动会话。）"
             )
-        )
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
@@ -292,6 +301,7 @@ def emit_pre_tool_decision(
     *,
     hard_deny: bool = False,
     catastrophic: bool = False,
+    role: str = "",
 ) -> None:
     """Emit PreToolUse permission response matching the target host's wire protocol."""
     out = build_pre_tool_decision(
@@ -300,6 +310,7 @@ def emit_pre_tool_decision(
         reason,
         hard_deny=hard_deny,
         catastrophic=catastrophic,
+        role=role,
     )
     print(json.dumps(out, ensure_ascii=False))
 
@@ -747,12 +758,14 @@ def resolve_target_root_and_rel(payload: dict, target_path: str) -> tuple[str, s
         abs_target = os.path.abspath(expanded_target)
 
     root = walk_up_for_sdlc(abs_target)
+    real_target = os.path.realpath(abs_target)
+    if not root and real_target != abs_target:
+        root = walk_up_for_sdlc(real_target)
     if root:
         rel_posix = os.path.relpath(abs_target, root).replace("\\", "/")
-        # Prevent in-repo symlinks from escaping or pointing into frozenPaths / full/ undetected
+        # Prevent in-repo or external symlinks from escaping or pointing into frozenPaths / full/ undetected
         try:
             real_root = os.path.realpath(root)
-            real_target = os.path.realpath(abs_target)
             if real_target != os.path.abspath(abs_target):
                 if real_target == real_root or real_target.startswith(real_root + os.sep):
                     rel_posix = os.path.relpath(real_target, real_root).replace("\\", "/")
@@ -1034,6 +1047,21 @@ def is_ops_initial_full_env_seed(root: str, rel_posix: str) -> bool:
     return False
 
 
+def find_enclosing_git_root(start_path: str) -> str:
+    """Walk up from `start_path` in pure Python to find the nearest ancestor containing `.git`."""
+    if not start_path:
+        return ""
+    cur = os.path.abspath(start_path)
+    while cur:
+        if os.path.exists(os.path.join(cur, ".git")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return ""
+
+
 def is_uncommitted_or_pre_baseline_full_file(
     root: str,
     rel_posix: str,
@@ -1042,29 +1070,24 @@ def is_uncommitted_or_pre_baseline_full_file(
     """Return True when a `protectedFullPaths` file (e.g. `db/**/full/*.sql`) in a Git repo has not yet landed
     in the committed baseline (`HEAD` / `<devBranch>`), allowing `solo` (and `@Tech-Lead`) to create and edit
     initial onboarding `full/*.sql` files multiple times without requiring `_sdlc/.init-lock`.
-    Once committed on `<devBranch>` (or `HEAD` when on `<devBranch>`), the file is treated as a locked baseline.
+    Once `_sdlc/manifest.json` is committed in the baseline, only valid bootstrap baseline SQL filenames
+    (`full_01_DDL.sql` / `full_02_Seed[_{env}].sql`) not yet in `HEAD` / `<devBranch>` qualify; committed
+    baselines remain locked.
     """
     clean = strip_leading_dot_slash(rel_posix)
     if not root or not clean:
         return False
 
     policy_root = resolve_policy_root(root) or root
-    if not os.path.exists(os.path.join(root, ".git")) and not os.path.exists(
-        os.path.join(policy_root, ".git")
-    ):
+    if not find_enclosing_git_root(root) and not find_enclosing_git_root(policy_root):
         return False
 
     ok_repo, is_wt = _run_git(root, ["rev-parse", "--is-inside-work-tree"])
     if not (ok_repo and is_wt.lower() == "true"):
         return False
 
-    # Unborn HEAD (0 commits) or file not yet committed to HEAD (untracked / newly staged / git-mv'd)
-    ok_in_head, _ = _run_git(root, ["cat-file", "-e", f"HEAD:{clean}"])
-    if not ok_in_head:
-        return True
-
-    # Pre-SDLC onboarding commit before `_sdlc/manifest.json` itself has ever been committed
-    ok_mf_head, _ = _run_git(root, ["cat-file", "-e", "HEAD:_sdlc/manifest.json"])
+    # Pre-SDLC onboarding (including unborn HEAD with 0 commits) before `_sdlc/manifest.json` has ever been committed
+    ok_mf_head, _ = _run_git(root, ["cat-file", "-e", "HEAD:./_sdlc/manifest.json"])
     if not ok_mf_head:
         return True
 
@@ -1072,8 +1095,8 @@ def is_uncommitted_or_pre_baseline_full_file(
     git_cfg = mf.get("git") if isinstance(mf.get("git"), dict) else {}
     dev_branch = str(git_cfg.get("devBranch") or "").strip()
     cur_branch = read_git_head_branch(root)
+    base_ref = ""
     if dev_branch and cur_branch and cur_branch != dev_branch:
-        base_ref = ""
         ok_rem, _ = _run_git(
             root, ["rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{dev_branch}"]
         )
@@ -1086,9 +1109,23 @@ def is_uncommitted_or_pre_baseline_full_file(
             if ok_loc:
                 base_ref = dev_branch
         if base_ref:
-            ok_in_base, _ = _run_git(root, ["cat-file", "-e", f"{base_ref}:{clean}"])
-            if not ok_in_base:
+            ok_mf_base, _ = _run_git(root, ["cat-file", "-e", f"{base_ref}:./_sdlc/manifest.json"])
+            if not ok_mf_base:
                 return True
+
+    # Post-onboarding: align 1:1 with `audit-sdlc.py` — only canonical `full_01_DDL.sql` / `full_02_Seed*.sql`
+    # bootstrap filenames not yet committed to HEAD (or `<devBranch>`) allow multi-edit without prompt.
+    if not VALID_BOOTSTRAP_FULL_SQL_RE.match(clean):
+        return False
+
+    ok_in_head, _ = _run_git(root, ["cat-file", "-e", f"HEAD:./{clean}"])
+    if not ok_in_head:
+        return True
+
+    if base_ref:
+        ok_in_base, _ = _run_git(root, ["cat-file", "-e", f"{base_ref}:./{clean}"])
+        if not ok_in_base:
+            return True
 
     return False
 
@@ -1313,7 +1350,10 @@ def read_git_head_branch(root: str) -> str:
     """Read current Git branch directly from `.git/HEAD` (or linked worktree `gitdir`) in <0.1ms without spawning git."""
     if not root or not os.path.isdir(root):
         return ""
-    dot_git = os.path.join(root, ".git")
+    git_root = find_enclosing_git_root(root)
+    if not git_root:
+        return ""
+    dot_git = os.path.join(git_root, ".git")
     git_dir = ""
     if os.path.isdir(dot_git):
         git_dir = dot_git
@@ -1326,7 +1366,7 @@ def read_git_head_branch(root: str) -> str:
                 git_dir = (
                     os.path.abspath(raw_gd)
                     if os.path.isabs(raw_gd)
-                    else os.path.abspath(os.path.join(root, raw_gd))
+                    else os.path.abspath(os.path.join(git_root, raw_gd))
                 )
         except Exception:
             return ""

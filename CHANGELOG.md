@@ -5,6 +5,14 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.13.1] - 2027-01-01
+
+### Fixed
+- **加固 `solo` 写门禁软链防逃逸、Codex 无锁报错文案与嵌套子目录预基线 `full/*.sql` 判定（全 20 目标同步）**：
+  - `guard-sdlc-paths.py` & `_sdlc_utils.py`：修复相对路径软链或父目录软链指向 `.role.*.md`、`db/**/full/` 或 `frozenPaths` 时的 `realpath` 规范化绕过，以及工作区含 `.role.<role>.md` 但通过 `--role solo` 唤起时对工作区外全局门禁文件（如 `~/.codex/hooks.json`）的防自篡改校验。
+  - `_sdlc_utils.py`（`build_pre_tool_decision`）：在 `host == "codex"` 且 `role == "solo"` 触发受保护基线或冻结目录提示时移除团队专属 `_sdlc/.archive-lock` / `_sdlc/.prd-deploy-lock` 锁文件指引，保持 `solo` 全链路零锁文件。
+  - `_sdlc_utils.py`（`is_uncommitted_or_pre_baseline_full_file`）：支持 `_sdlc/` 位于父级 Git 仓库子目录内的相对树路径解析（`HEAD:./...`），并在 `_sdlc/manifest.json` 已入库后将未提交多轮编辑放行严格收敛至合法基线文件名（`full_01_DDL.sql` / `full_02_Seed[_{env}].sql`），与 `audit-sdlc.py` 1:1 对齐；修正 `docs/commands-and-architecture.md` 中 `gzdc-sdlc-claude` 示例命令。
+
 ## [2.13.0] - 2027-01-01
 
 ### Changed
