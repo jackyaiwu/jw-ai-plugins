@@ -36,6 +36,7 @@ from _sdlc_utils import (
     INIT_LOCK_REL,
     PARALLEL_LOCK_REL,
     PRD_DEPLOY_LOCK_REL,
+    VALID_BOOTSTRAP_FULL_SQL_RE,
     _run_git,
     detect_hub_config_drift,
     detect_hub_role_anchor,
@@ -55,9 +56,6 @@ from _sdlc_utils import (
 
 PURE_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 VALID_SPRINT_FILE_RE = re.compile(r"^sprint(\d+\.\d+\.\d+)\.md$")
-VALID_BOOTSTRAP_FULL_SQL_RE = re.compile(
-    r"^_sdlc/deploy/db/[^/]+/full/full_(?:01_DDL|02_Seed(?:_([A-Za-z0-9_-]+))?)\.sql$"
-)
 UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 VALID_TASK_TYPES = frozenset({"✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"})
 EXACT_SPRINT_STATES = frozenset(

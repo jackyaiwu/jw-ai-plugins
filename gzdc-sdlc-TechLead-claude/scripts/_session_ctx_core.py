@@ -363,10 +363,14 @@ def run_with_payload(
                 "仅当用户明确要求初始化或接入 gzdc-sdlc 时，才调用 `gzdc-sdlc-init` 或 `gzdc-project-onboarder`）。"
             )
     else:
-        eff_role = resolve_role_at_sdlc_root(role, roots[0])
+        eff_roles = [resolve_role_at_sdlc_root(role, r) for r in roots]
         multi = len(roots) > 1
-        msg = "\n".join(summarize_root(r, multi, eff_role, scripts_dir) for r in roots)
-        rules_text = load_bundled_rules(scripts_dir, host=host, role=eff_role)
+        msg = "\n".join(
+            summarize_root(r, multi, r_role, scripts_dir)
+            for r, r_role in zip(roots, eff_roles)
+        )
+        primary_role = next((er for er in eff_roles if er != "solo"), eff_roles[0])
+        rules_text = load_bundled_rules(scripts_dir, host=host, role=primary_role)
         if rules_text:
             msg = f"{msg}\n\n{rules_text}"
 

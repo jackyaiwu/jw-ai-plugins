@@ -12,10 +12,10 @@
 
 | AI 编程工具 | 技能 / 命令调用前缀 | 示例（以初始化与迭代管理为例） | 子智能体（Subagent）显式唤起方式 |
 | :--- | :--- | :--- | :--- |
-| **Google Antigravity (`agy`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-scrum` | `@gzdc-deliverable-auditor` |
-| **Claude Code (`claude`)** | `/<插件清单名>:gzdc-sdlc-<名称>` | `/gzdc-sdlc-claude:gzdc-sdlc-init`<br/>`/gzdc-sdlc-claude:gzdc-sdlc-scrum` | `@gzdc-deliverable-auditor` |
-| **OpenAI Codex (`codex`)** | `$gzdc-sdlc-<名称>` | `$gzdc-sdlc-init`<br/>`$gzdc-sdlc-scrum` | 对话中指明委派 `gzdc-deliverable-auditor` |
-| **Qwen Code (`qwen`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-scrum` | `@gzdc-deliverable-auditor` |
+| **Google Antigravity (`agy`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design` | `@gzdc-deliverable-auditor` |
+| **Claude Code (`claude`)** | `/<插件清单名>:gzdc-sdlc-<名称>` | `/gzdc-sdlc-claude:gzdc-sdlc-init`<br/>`/gzdc-sdlc-claude:gzdc-sdlc-design` | `@gzdc-deliverable-auditor` |
+| **OpenAI Codex (`codex`)** | `$gzdc-sdlc-<名称>` | `$gzdc-sdlc-init`<br/>`$gzdc-sdlc-design` | 对话中指明委派 `gzdc-deliverable-auditor` |
+| **Qwen Code (`qwen`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design` | `@gzdc-deliverable-auditor` |
 
 *(注：Claude Code 团队角色版的 `<插件清单名>` 为对应角色名，如 `gzdc-sdlc-techlead-claude`、`gzdc-sdlc-developer-claude` 等。)*
 

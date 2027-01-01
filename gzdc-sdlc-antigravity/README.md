@@ -1,4 +1,4 @@
-# GZDC SDLC — Antigravity 版 (`gzdc-sdlc-antigravity` · `gzdc-sdlc-antigravity` v2.13.0)
+# GZDC SDLC — Antigravity 版 (`gzdc-sdlc-antigravity` · `gzdc-sdlc-antigravity` v2.13.1)
 
 面向 **Antigravity** 的单人本机全栈极速版（`solo`）研发全生命周期治理（SDLC）插件：统一 **产品原型、迭代管理、部署管理、验收测试（`_sdlc/test/`）** 四大标准，专为单人热上下文直通开发深度瘦身（**零 `.WorkTree` 拆合开销、免跨角色中间排队态空转、原型大小改动分级直通、`<50ms` `audit-sdlc.py` 秒级把关**）。
 

@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-codex",
-  "version": "2.13.0",
+  "version": "2.13.1",
   "description": "Fast, ultra-lean multi-subproject SDLC workflow plugin (Solo local full-stack mode) governing _sdlc/manifest.json (Golden Source), rendered _sdlc/README.md, and 4 core folders: scrum/ (unified 8-column Sprint & Backlog 4-type milestone Task-First sprints via local markdown or Outline MCP with direct hot-context {x.y.z} coding without .WorkTree overhead, plus $gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful modular offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server with domainPrefix preview URLs, tiered confirmation allowing fast-track minor tweaks/bugfixes, and default-exempt flow-*.html), deploy/ (db/ full/delta baselines + flat infra/ across local/dev/test/uat/cs/prd with live DB migration checks, in-place verification/fix without defect-task ping-pong, <50ms audit-sdlc.py gates, and _ref.md external references), and test/ (centralized acceptance & E2E test suite).",
   "author": {
     "name": "jackyaiwu",

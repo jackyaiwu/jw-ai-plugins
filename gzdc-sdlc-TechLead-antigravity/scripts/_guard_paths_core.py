@@ -277,6 +277,7 @@ def _build_frozen_root_scan_block(host: str, role: str, frozen: list[str]) -> di
             "调用搜索或文件枚举工具时请显式指定活跃子项目子目录（如 `path` / `SearchPath`），避免全仓扫描触碰冻结子项目。"
         ),
         hard_deny=(role in ("developer", "ops", "qa")),
+        role=role,
     )
 
 
@@ -290,6 +291,12 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
     base_dir = get_base_dir(payload)
     # Skip `.role.*.md` upward directory walks when running as `solo` without `GZDC_SDLC_ROLE`
     role = resolve_role(argv, base_dir, skip_upward_anchor_scan=True)
+    if role == "solo":
+        for ws_r in find_all_sdlc_roots(payload):
+            cand_role = resolve_role_at_sdlc_root(role, ws_r)
+            if cand_role != "solo":
+                role = cand_role
+                break
 
     tool_name, args = extract_tool_invocation(payload)
     entries = extract_target_entries(tool_name, args, mode)
@@ -300,29 +307,38 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                 frozen = get_frozen_patterns(load_manifest(r))
                 if frozen:
                     return _build_frozen_root_scan_block(host, eff_r_role, frozen)
-        return build_pre_tool_decision(host, allow=True)
+        return build_pre_tool_decision(host, allow=True, role=role)
 
     manifest_cache: dict[str, dict] = {}
     root_role_cache: dict[str, str] = {}
 
     for target_path, content, is_create in entries:
+        exp_t = os.path.expanduser(target_path.strip())
+        abs_target = (
+            os.path.abspath(exp_t)
+            if os.path.isabs(exp_t)
+            else os.path.abspath(os.path.join(base_dir or "", exp_t))
+        )
+        real_target = os.path.realpath(abs_target)
+
         # 0. Global & external anti-tamper protection ALWAYS runs before `_sdlc/` root filtering
         if mode == "write":
-            if role != "solo" or ".role." in target_path or os.path.islink(os.path.expanduser(target_path.strip())):
+            if role != "solo" or ".role." in abs_target or ".role." in real_target:
                 tamper_err = check_global_or_anchor_tamper(role, target_path, base_dir)
                 if tamper_err:
-                    return build_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
+                    return build_pre_tool_decision(
+                        host, allow=False, reason=tamper_err, hard_deny=True, role=role
+                    )
 
         if role == "solo" and mode == "write":
-            exp_t = os.path.expanduser(target_path)
-            abs_target = os.path.abspath(exp_t) if os.path.isabs(exp_t) else os.path.abspath(os.path.join(base_dir or "", exp_t))
             root = walk_up_for_sdlc(abs_target)
+            if not root and real_target != abs_target:
+                root = walk_up_for_sdlc(real_target)
             if not root:
                 continue
             rel_posix = os.path.relpath(abs_target, root).replace("\\", "/")
             try:
                 real_root = os.path.realpath(root)
-                real_target = os.path.realpath(abs_target)
                 if real_target != abs_target and (
                     real_target == real_root or real_target.startswith(real_root + os.sep)
                 ):
@@ -347,6 +363,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                                     "请先交由 @Tech-Lead 执行 `gzdc-sdlc-init` 完成初始化与 Sprint 锁单（👉 交接：@Tech-Lead）。"
                                 ),
                                 hard_deny=True,
+                                role=role,
                             )
                 continue
 
@@ -357,7 +374,9 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
         if mode == "write" and eff_role != role:
             tamper_err = check_global_or_anchor_tamper(eff_role, target_path, base_dir)
             if tamper_err:
-                return build_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
+                return build_pre_tool_decision(
+                    host, allow=False, reason=tamper_err, hard_deny=True, role=eff_role
+                )
 
         manifest = manifest_cache.get(root)
         if manifest is None:
@@ -386,6 +405,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                         f"按项目铁律严禁{action_word}冻结子项目，请确认用户是否已在本轮显式要求解冻。"
                     ),
                     hard_deny=(eff_role in ("developer", "ops", "qa")),
+                    role=eff_role,
                 )
 
         if mode == "read":
@@ -397,7 +417,9 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
             if clean_rel_lock == PARALLEL_LOCK_REL:
                 role_lock_err = check_role_write_restriction(eff_role, rel_posix, root=root)
                 if role_lock_err:
-                    return build_pre_tool_decision(host, allow=False, reason=role_lock_err, hard_deny=True)
+                    return build_pre_tool_decision(
+                        host, allow=False, reason=role_lock_err, hard_deny=True, role=eff_role
+                    )
                 if (
                     eff_role in ("solo", "developer")
                     and len(entries) == 1
@@ -412,6 +434,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                         "（或在同一补丁中混入其他文件修改）；待全部并发子智能体返回后，请由主控单独移除 `_sdlc/.parallel-lock` 解除并发锁。"
                     ),
                     hard_deny=True,
+                    role=eff_role,
                 )
             matched_parallel_pat = match_parallel_lock_protected(
                 rel_posix, get_parallel_lock_protected_patterns(root)
@@ -426,6 +449,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                         "并发子智能体仅允许在各自分配的 `AllowedFiles` 围栏内编码（公共聚合注册项请在返回摘要标注 `NEEDS_SERIAL_FOLLOWUP` 交主控删锁后统一补齐）。"
                     ),
                     hard_deny=True,
+                    role=eff_role,
                 )
 
         # Fast-path for solo business code edits outside `_sdlc/` when no custom external protectedFullPaths exist
@@ -447,12 +471,15 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                     f"严禁在 `_sdlc/` 内部双写实体文件 `{rel_posix}`（应通过 `_ref.md` 指向的原路径或对应 MCP 操作）。"
                 ),
                 hard_deny=True,
+                role=eff_role,
             )
 
         # 4. Role-based write isolation (TechLead / Developer / Ops / QA separation of duties -> unconditional hard deny)
         role_reason = check_role_write_restriction(eff_role, rel_posix, root=root)
         if role_reason:
-            return build_pre_tool_decision(host, allow=False, reason=role_reason, hard_deny=True)
+            return build_pre_tool_decision(
+                host, allow=False, reason=role_reason, hard_deny=True, role=eff_role
+            )
 
         # 5. Protect DB / Infra full/ baseline directories
         protected_patterns = get_protected_full_patterns(manifest)
@@ -470,6 +497,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                         "研发测试期仅允许维护 `delta/{x.y.z}/` 增量脚本，正式上线后的 `full/` 合流仅由 @Tech-Lead 执行。"
                     ),
                     hard_deny=True,
+                    role=eff_role,
                 )
             if eff_role in ("solo", "tech-lead") and (
                 (is_create and not os.path.exists(abs_target))
@@ -488,9 +516,10 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                 allow=False,
                 reason=f"[gzdc-sdlc] 即将修改生产全量基线文件 `{rel_posix}`。{full_hint}请确认是否允许本次写入。",
                 hard_deny=False,
+                role=eff_role,
             )
 
-    return build_pre_tool_decision(host, allow=True)
+    return build_pre_tool_decision(host, allow=True, role=role)
 
 
 def main() -> None:

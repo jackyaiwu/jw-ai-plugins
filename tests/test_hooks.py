@@ -2694,7 +2694,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.13.0")
+        self.assertEqual(m_claude["version"], "2.13.1")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2728,7 +2728,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.13.0")
+                self.assertEqual(pjson["version"], "2.13.1")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -4463,6 +4463,7 @@ class TestV2130SoloDesktopZeroBloatAndLockFreeOnboarding(unittest.TestCase):
                 tdir / "rules" / "AGENTS.md",
                 tdir / "skills" / "gzdc-sdlc-init" / "SKILL.md",
                 tdir / "skills" / "gzdc-sdlc-design" / "SKILL.md",
+                tdir / "skills" / "gzdc-sdlc-migrate-outline" / "SKILL.md",
                 tdir / "skills" / "gzdc-sdlc-archive" / "SKILL.md",
                 tpl_dir / "sprint.md.tpl",
                 tpl_dir / "scrum_readme.md.tpl",
@@ -4634,6 +4635,23 @@ class TestV2130SoloDesktopZeroBloatAndLockFreeOnboarding(unittest.TestCase):
                 ["--host", "codex", "--role", "solo", "--mode", "write"],
             )
             self.assertEqual(res_post_commit_cdx["hookSpecificOutput"]["permissionDecision"], "deny")
+            cdx_solo_reason = res_post_commit_cdx["hookSpecificOutput"]["permissionDecisionReason"]
+            self.assertNotIn(".archive-lock", cdx_solo_reason)
+            self.assertNotIn(".prd-deploy-lock", cdx_solo_reason)
+            self.assertIn("GZDC_SDLC_ALLOW_PROTECTED=1", cdx_solo_reason)
+
+            # Team Codex (`--role tech-lead`) still retains `.archive-lock` headless unlock guidance
+            tl_cdx = REPO_ROOT / "gzdc-sdlc-TechLead-codex"
+            res_post_commit_tl_cdx = run_hook(
+                tl_cdx,
+                "guard-sdlc-paths.py",
+                {"cwd": str(brown), "tool_name": "apply_patch", "tool_input": {"command": patch_upd}},
+                ["--host", "codex", "--role", "tech-lead", "--mode", "write"],
+            )
+            self.assertIn(
+                ".archive-lock",
+                res_post_commit_tl_cdx["hookSpecificOutput"]["permissionDecisionReason"],
+            )
 
     def test_codex_solo_installer_strips_legacy_dangerous_cmd_hook_on_upgrade(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -4670,6 +4688,128 @@ class TestV2130SoloDesktopZeroBloatAndLockFreeOnboarding(unittest.TestCase):
             self.assertNotIn("guard-dangerous-cmd.py", merged_raw)
             self.assertIn("guard-sdlc-paths.py", merged_raw)
             self.assertIn("session-context.py", merged_raw)
+
+    def test_v2131_symlink_escape_external_tamper_subdir_git_and_post_onboarding_full_sql(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            # 1. Relative symlink & external directory symlink pointing to `.role.qa.md` and `full/full_01_DDL.sql`
+            hub = create_sdlc_repo(
+                td_p / "hub_repo",
+                manifest={
+                    "currentVersion": "1.0.0",
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": ["legacy/"],
+                },
+            )
+            anchor = hub / ".role.qa.md"
+            anchor.write_text("- **角色编码 (`role`)**: `qa`\n", encoding="utf-8")
+            full_sql = hub / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql"
+            full_sql.parent.mkdir(parents=True, exist_ok=True)
+            full_sql.write_text("CREATE TABLE t(id INT);\n", encoding="utf-8")
+
+            outside = td_p / "outside"
+            outside.mkdir()
+            rel_link_anchor = outside / "harmless_anchor.txt"
+            rel_link_anchor.symlink_to(anchor)
+            ext_dir_link = outside / "linked_full_dir"
+            ext_dir_link.symlink_to(full_sql.parent)
+
+            res_rel_anchor = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(outside), "toolCall": {"name": "write_file", "args": {"Path": "harmless_anchor.txt", "Content": "x"}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_rel_anchor["decision"], "deny")
+
+            # 2. `.role.qa.md` workspace invoked via `--role solo` tampering with external `.codex/hooks.json` -> HARD DENY
+            fake_codex_hooks = outside / ".codex" / "hooks.json"
+            fake_codex_hooks.parent.mkdir()
+            fake_codex_hooks.write_text("{}", encoding="utf-8")
+            res_ext_tamper = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(hub), "toolCall": {"name": "write_file", "args": {"Path": str(fake_codex_hooks), "Content": "{}"}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_ext_tamper["decision"], "deny")
+
+            # External directory symlink pointing into `hub` (which has `.role.qa.md`) -> HARD DENY; once `.role.qa.md` removed -> `force_ask`
+            res_ext_link_qa = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(outside), "toolCall": {"name": "edit_file", "args": {"Path": str(ext_dir_link / "full_01_DDL.sql")}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_ext_link_qa["decision"], "deny")
+
+            anchor.unlink()
+            res_ext_link_solo = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(outside), "toolCall": {"name": "edit_file", "args": {"Path": str(ext_dir_link / "full_01_DDL.sql")}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_ext_link_solo["decision"], "force_ask")
+
+            # 3. Subdirectory `_sdlc/` nested inside a parent Git repo: uncommitted `full_01_DDL.sql` allows lock-free multi-edits
+            monorepo = td_p / "monorepo"
+            subapp = create_sdlc_repo(
+                monorepo / "apps" / "portal",
+                manifest={
+                    "currentVersion": "0.1.0",
+                    "databases": ["main"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                },
+            )
+            sub_full = subapp / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql"
+            sub_full.parent.mkdir(parents=True, exist_ok=True)
+            sub_full.write_text("CREATE TABLE x(id INT);\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-b", "dev"], cwd=monorepo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=monorepo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=monorepo, check=True, capture_output=True)
+
+            res_sub_pre = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(subapp), "toolCall": {"name": "edit_file", "args": {"Path": str(sub_full)}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_sub_pre["decision"], "allow")
+
+            subprocess.run(["git", "add", "."], cwd=monorepo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "commit monorepo sdlc"], cwd=monorepo, check=True, capture_output=True)
+            res_sub_post = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(subapp), "toolCall": {"name": "edit_file", "args": {"Path": str(sub_full)}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_sub_post["decision"], "force_ask")
+
+            # 4. Post-onboarding non-standard filename in `full/` (`rogue_patch.sql`) is NOT silently exempted on repeated edits
+            subprocess.run(["git", "checkout", "-b", "0.2.0"], cwd=monorepo, check=True, capture_output=True)
+            rogue_full = subapp / "_sdlc" / "deploy" / "db" / "main" / "full" / "rogue_patch.sql"
+            rogue_full.write_text("ALTER TABLE x ADD COLUMN y INT;\n", encoding="utf-8")
+            res_rogue = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(subapp), "toolCall": {"name": "edit_file", "args": {"Path": str(rogue_full)}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_rogue["decision"], "force_ask")
+
+            # Whereas a valid newly bootstrapped baseline file (`full_02_Seed_uat.sql`) not yet in `dev` still allows multi-edit
+            valid_new_seed = subapp / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_02_Seed_uat.sql"
+            valid_new_seed.write_text("INSERT INTO x VALUES (1);\n", encoding="utf-8")
+            res_valid_seed = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(subapp), "toolCall": {"name": "edit_file", "args": {"Path": str(valid_new_seed)}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_valid_seed["decision"], "allow")
 
 
 if __name__ == "__main__":
