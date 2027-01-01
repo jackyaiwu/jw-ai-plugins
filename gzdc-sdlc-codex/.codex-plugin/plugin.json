@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-codex",
-  "version": "2.10.7",
-  "description": "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 4 core folders: scrum/ (9-column Wave-aware Sprint & 8-column Backlog 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, strict zero-overlap parallel gzdc-task-coder .WorkTree execution, plus $gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, mandatory pre-coding PO confirmation, and default-exempt flow-*.html), deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references), and test/ (centralized acceptance & E2E test suite consulted exclusively by QA).",
+  "version": "2.11.0",
+  "description": "Fast, ultra-lean multi-subproject SDLC workflow plugin (Solo local full-stack mode) governing _sdlc/manifest.json (Golden Source), rendered _sdlc/README.md, and 4 core folders: scrum/ (9-column Sprint & 8-column Backlog 4-type milestone Task-First sprints via local markdown or Outline MCP with direct hot-context {x.y.z} coding without .WorkTree overhead, plus $gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful modular offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server with domainPrefix preview URLs, tiered confirmation allowing fast-track minor tweaks/bugfixes, and default-exempt flow-*.html), deploy/ (db/ full/delta baselines + flat infra/ across local/dev/test/uat/cs/prd with live DB migration checks, in-place verification/fix without defect-task ping-pong, <50ms audit-sdlc.py gates, and _ref.md external references), and test/ (centralized acceptance & E2E test suite).",
   "author": {
     "name": "jackyaiwu",
     "url": "https://github.com/jackyaiwu"
@@ -24,8 +24,8 @@
   "hooks": "./hooks.json",
   "interface": {
     "displayName": "GZDC SDLC",
-    "shortDescription": "Ultra-lean 4-domain SDLC workflow & safety hooks (Solo full-stack)",
-    "longDescription": "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 4 core folders: scrum/ (9-column Wave-aware Sprint & 8-column Backlog 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, strict zero-overlap parallel gzdc-task-coder .WorkTree execution, plus $gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, mandatory pre-coding PO confirmation, and default-exempt flow-*.html), deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references), and test/ (centralized acceptance & E2E test suite consulted exclusively by QA).",
+    "shortDescription": "Fast, ultra-lean 4-domain local SDLC workflow & safety hooks (Solo full-stack, zero .WorkTree)",
+    "longDescription": "Fast, ultra-lean multi-subproject SDLC workflow plugin (Solo local full-stack mode) governing _sdlc/manifest.json (Golden Source), rendered _sdlc/README.md, and 4 core folders: scrum/ (9-column Sprint & 8-column Backlog 4-type milestone Task-First sprints via local markdown or Outline MCP with direct hot-context {x.y.z} coding without .WorkTree overhead, plus $gzdc-sdlc-migrate-outline), design/ (1:1 product-faithful modular offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server with domainPrefix preview URLs, tiered confirmation allowing fast-track minor tweaks/bugfixes, and default-exempt flow-*.html), deploy/ (db/ full/delta baselines + flat infra/ across local/dev/test/uat/cs/prd with live DB migration checks, in-place verification/fix without defect-task ping-pong, <50ms audit-sdlc.py gates, and _ref.md external references), and test/ (centralized acceptance & E2E test suite).",
     "developerName": "jackyaiwu",
     "category": "Developer Tools",
     "capabilities": [
@@ -38,8 +38,8 @@
     "termsOfServiceURL": "https://github.com/jackyaiwu/jw-ai-plugins/blob/main/LICENSE",
     "defaultPrompt": [
       "按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录",
-      "按 gzdc-sdlc-ops 检查目标库真实存量数据影响并部署环境（置为 🔵 待QA验收({env})），再按 gzdc-sdlc-qa 执行审查实测（有问题在 Sprint 录入 🔧 待Dev修复 缺陷任务并闭环修复）",
-      "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代）并由 gzdc-release-gatekeeper 核验"
+      "在当前版本分支直接完成本次需求开发与自测（局部小改免停顿直通，新页面先出 HTML 原型确认），部署到本地/测试环境验证并一步收口",
+      "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代、合并分支打 Tag）并运行 audit-sdlc.py --mode post-archive 核验"
     ],
     "brandColor": "#0F766E",
     "composerIcon": "./assets/logo.svg",

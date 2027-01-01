@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.10.7"
+PLUGIN_VERSION = "2.11.0"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -71,22 +71,22 @@ ROLE_CONFIGS: dict[str, dict] = {
         "dir_infix": "",
         "manifest_infix": "",
         "display_suffix": "",
-        "role_title": "单兵全栈版 · solo",
-        "short_desc": "Ultra-lean 4-domain SDLC workflow & safety hooks (Solo full-stack)",
+        "role_title": "单兵全栈极速版 · solo",
+        "short_desc": "Fast, ultra-lean 4-domain local SDLC workflow & safety hooks (Solo full-stack, zero .WorkTree)",
         "description_tpl": (
-            "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 4 core folders: "
-            "scrum/ (9-column Wave-aware Sprint & 8-column Backlog 4-type 15-state role & env-explicit Task-First sprints via local markdown or Outline MCP, strict zero-overlap parallel gzdc-task-coder .WorkTree execution, plus {migrate_cmd}), "
-            "design/ (1:1 product-faithful baseline-complete offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server directory with domainPrefix preview URLs, mandatory pre-coding PO confirmation, and default-exempt flow-*.html), deploy/ (db/ + infra/ across actual local/dev/test/uat/prd environments "
-            "with full/delta baselines, live DB migration impact checks, defect-task QA loop, and _ref.md external references), and test/ (centralized acceptance & E2E test suite consulted exclusively by QA)."
+            "Fast, ultra-lean multi-subproject SDLC workflow plugin (Solo local full-stack mode) governing _sdlc/manifest.json (Golden Source), rendered _sdlc/README.md, and 4 core folders: "
+            "scrum/ (9-column Sprint & 8-column Backlog 4-type milestone Task-First sprints via local markdown or Outline MCP with direct hot-context {{x.y.z}} coding without .WorkTree overhead, plus {migrate_cmd}), "
+            "design/ (1:1 product-faithful modular offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server with domainPrefix preview URLs, tiered confirmation allowing fast-track minor tweaks/bugfixes, and default-exempt flow-*.html), "
+            "deploy/ (db/ full/delta baselines + flat infra/ across local/dev/test/uat/cs/prd with live DB migration checks, in-place verification/fix without defect-task ping-pong, <50ms audit-sdlc.py gates, and _ref.md external references), and test/ (centralized acceptance & E2E test suite)."
         ),
         "skills": ALL_SKILLS,
-        "agents": ALL_AGENTS,
+        "agents": ("gzdc-project-onboarder",),
         "suggested_prompts": [
             "按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录",
-            "按 gzdc-sdlc-ops 检查目标库真实存量数据影响并部署环境（置为 🔵 待QA验收({env})），再按 gzdc-sdlc-qa 执行审查实测（有问题在 Sprint 录入 🔧 待Dev修复 缺陷任务并闭环修复）",
-            "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代）并由 gzdc-release-gatekeeper 核验",
+            "在当前版本分支直接完成本次需求开发与自测（局部小改免停顿直通，新页面先出 HTML 原型确认），部署到本地/测试环境验证并一步收口",
+            "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代、合并分支打 Tag）并运行 audit-sdlc.py --mode post-archive 核验",
         ],
-        "readme_intro": "面向 **{host_display}** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理、验收测试（`_sdlc/test/`）** 四大标准。",
+        "readme_intro": "面向 **{host_display}** 的单人本机全栈极速版（`solo`）研发全生命周期治理（SDLC）插件：统一 **产品原型、迭代管理、部署管理、验收测试（`_sdlc/test/`）** 四大标准，专为单人热上下文直通开发深度瘦身（**零 `.WorkTree` 拆合开销、免跨角色中间排队态空转、原型大小改动分级直通、`<50ms` `audit-sdlc.py` 秒级把关**）。",
     },
     "tech-lead": {
         "dir_infix": "TechLead-",
@@ -638,17 +638,31 @@ def build_agent_file(
 
 
 def copy_and_render_tree(
-    src_dir: Path, dst_dir: Path, tokens: dict[str, str], label: str
+    src_dir: Path,
+    dst_dir: Path,
+    tokens: dict[str, str],
+    label: str,
+    *,
+    role: str = "",
 ) -> None:
     for root, dirs, files in os.walk(src_dir):
-        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        dirs[:] = sorted(
+            d
+            for d in dirs
+            if d != "__pycache__"
+            and not (role == "solo" and src_dir.name == "gzdc-sdlc-scrum" and d == "references")
+        )
         rel_root = Path(root).relative_to(src_dir)
         target_root = dst_dir / rel_root
         target_root.mkdir(parents=True, exist_ok=True)
         for fname in sorted(files):
-            if fname.endswith((".pyc", ".DS_Store")):
+            if fname.endswith((".pyc", ".DS_Store", ".solo.md")):
                 continue
             src_file = Path(root) / fname
+            if role == "solo" and src_file.suffix == ".md":
+                solo_override = Path(root) / f"{src_file.stem}.solo.md"
+                if solo_override.is_file():
+                    src_file = solo_override
             dst_file = target_root / fname
             if src_file.suffix in (".md", ".tpl", ".json", ".toml"):
                 raw = src_file.read_text(encoding="utf-8")
@@ -1155,20 +1169,25 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
     all_rows = {
         "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 自动扫描代码识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；`agent-hub`（`.role.*.md`）环境 **100% 零询问自动初始化**，个人 `solo` 模式仅一次确认未指定的 `devBranch`、短码、原型预览本机目录与域名前缀、实际环境与 IP、Scrum 后端；老项目存量 SQL/部署/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单。 |",
         "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 维护子项目全功能集成同壳的可读纯 HTML/CSS/JS 原型（SPA 单壳 `index.html` + `pages/*.js` 或多页共享 `shell.js`，禁编译打包 bundle 与孤立无外壳页；情景切换/重置/预设及 `./flow-*.html` 入口按需统一置于真实页面正上方带双重标注的独立顶栏，禁放业务导航），整目录覆盖同步至本机 Web Server 并始终发送统一主入口 `index.html` + 产品内点击路径给 PO（无论改动大小一律先置 `👀 待PO确认` 等确认后再开发）。 |",
+        "design_solo": f"| **产品原型与弹性分级确认** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型` | 维护子项目同壳可读纯 HTML/CSS/JS 离线原型（演示辅助控件与默认免出的 `./flow-*.html` 统一隔离于顶部双重标注辅助栏），同步本机 Web Server 并发统一主入口 `index.html` + 点击路径：新页面/复杂改版先置 `👀 待PO确认` 等拍板，局部微调/修 Bug 免打断直通。 |",
         "scrum_lead": f"| **全量预检方案与锁死实施详情派单** | `{cmd_prefix}gzdc-sdlc-scrum` | `PO 要求开始开发当前 sprint，请检查全部 tasks 的实施详情并派单` | 从 `devBranch` 切出/同步 `{{x.y.z}}` 分支，全量检查 `sprint{{x.y.z}}` 全部 Tasks；对 `📝 待TL设计` 或补录裸单拟定原型与方案置为 `👀 待PO确认` 与 PO 拍板，全部锁死（置为 `⚪ 待Dev开发`）后 `git push` 派单。 |",
-        "scrum_solo": f"| **需求拆单与分波并行 `.WorkTree` 开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 从 `devBranch` 切出 `{{x.y.z}}` 分支，预检补齐「实施详情」（`⚪ 待Dev开发`）后按「严格零重叠分波」写入 `依赖/波次` 列，并发唤起 `gzdc-task-coder` 在项目同级 `../.WorkTree` 并行开发（`🟡 Dev开发中`）、串行合并回 `{{x.y.z}}` 并删除 worktree，置为 `🚀 待Ops部署`。 |",
+        "scrum_solo": f"| **需求拆单与热上下文直通开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的待办任务开发完` | 从 `devBranch` 切出 `{{x.y.z}}` 分支，**免建 `.WorkTree`、免拆波次、免中间排队态打卡**，直接在当前分支热上下文连续完成代码、单测、增量 SQL 与部署验证，一步更新为 `✅ QA通过({{env}})` / `✅ 已验证({{env}})`。 |",
         "scrum_dev": f"| **零重叠分波并行 `.WorkTree` 编码与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `切到当前版本分支 git pull，按严格零重叠分波在 ../.WorkTree 并行完成开发自测合并后置为 🚀 待Ops部署并 git push` | 同步 `{{x.y.z}}` 锁定契约（优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），多任务在单轮内算出严格零重叠 `Wave 1..K` 回填 `依赖/波次` 列并并发唤起 `gzdc-task-coder` 在多个 `../.WorkTree` 并行编码，串行合并回 `{{x.y.z}}` 删除 worktree 后统一跑 1 次全量测试构建，更新为 `🚀 待Ops部署` 并推送提测。 |",
         "db_infra": f"| **数据库与部署配置变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |",
         "migrate": f"| **本地 Scrum 迁至 Outline** | `{migrate_cmd}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |",
         "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
+        "audit_solo": "| **秒级合规与发版门禁自检** | `python3 <plugin>/scripts/audit-sdlc.py` | `提交或发版前检查当前项目的 _sdlc 合规性` | `<50ms` 零依赖确定性核查 `manifest.json <-> README.md`、冻结端隔离、Scrum 表格、离线 HTML 原型与 `full/` 基线安全（`deliverable / pre-release / post-archive`），免冷启动审计子智能体。 |",
         "gate": f"| **发版前 Go/No-Go 就绪守门** | `{agent_gate_cmd}` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{{x.y.z}}` 任务均已 `✅ QA通过({{env}})`（无 `❌ QA未通过({{env}})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |",
         "ops": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{{x.y.z}}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO；仅 `prd` 需 `pre-release` + `⏳ 待PO批准上线` PO 确认，异常置 `⚠️ 待PO裁决` 即刻通知 PO），部署 `{{env}}` 完成后置为 `🔵 待QA验收({{env}})` 交接 `@QA`。 |",
+        "ops_solo": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `检查 DB 存量数据影响并部署到本地/测试环境（或经我确认部署 Prd）` | 对比 `delta/{{x.y.z}}/` 与目标库结构/数据（`local/dev/test/uat/cs` 免确认自动跑空库 `full/` 或增量 `delta/` + 扁平化 `infra/` 部署；`prd` 先跑 `audit-sdlc.py --mode pre-release` 并经用户确认后执行）。 |",
         "qa": f"| **增量审查、实测/冒烟与缺陷建单** | `{cmd_prefix}gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({{env}}) 任务做按单增量审查与业务实测（或对 Prd 变更面做无损只读 Smoke Test）` | 免重跑 `audit-sdlc.py`/本地编译单测、采信 `@Ops` `/health` 探针、无 UI 变更免读原型、同 commit 跨环境晋级免重审：无问题置 `✅ QA通过({{env}})`（全量通过且无待修单时交接 `@Tech-Lead` 汇总汇报）；有问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回修复、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({{env}})`，小问题置 `✅ QA通过({{env}})`）。 |",
+        "qa_solo": f"| **增量自审、就地直修与生产冒烟** | `{cmd_prefix}gzdc-sdlc-qa` | `对当前已部署环境做增量审查与实测（或对 Prd 做只读 Smoke Test）` | 按 `_sdlc/test/` 及变更业务接口直连实测（免重跑本地已通过单测）；**非生产发现问题直接当场改码修好重验**（免建缺陷单自己派自己），一步置 `✅ QA通过({{env}})`；`Prd` 严格执行无损只读 Smoke Test。 |",
         "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送 `refs/tags/{{x.y.z}}` 后删除本地与远端 `{{x.y.z}}` 分支。 |",
+        "archive_solo": f"| **正式上线五步收口归档** | `{cmd_prefix}gzdc-sdlc-archive` | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，合并 `{{x.y.z}}` 回 `devBranch` 打 Tag 删分支，并运行 `audit-sdlc.py --mode post-archive` 秒级终验。 |",
     }
 
     if role == "solo":
-        keys = ("init", "design", "scrum_solo", "db_infra", "migrate", "audit", "ops", "qa", "archive")
+        keys = ("init", "design_solo", "scrum_solo", "db_infra", "migrate", "audit_solo", "ops_solo", "qa_solo", "archive_solo")
     elif role == "tech-lead":
         keys = ("init", "design", "scrum_lead", "migrate", "audit", "archive")
     elif role == "developer":
@@ -1318,23 +1337,27 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
     rcfg = ROLE_CONFIGS[role]
     dir_name, manifest_name, display_name = get_target_names(role, host)
 
-    common_tree = """```text
-../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
-<project-root>/
+    wt_tree_prefix = (
+        ""
+        if role == "solo"
+        else "../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）\n"
+    )
+    common_tree = f"""```text
+{wt_tree_prefix}<project-root>/
 └── _sdlc/
-    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP表、托管模式
-    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git / designPreview / environments）
+    ├── README.md                            # 自动渲染视图：项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP表
+    ├── manifest.json                        # 唯一事实源（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git / designPreview / environments）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
-    │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，标准 9 列含『依赖/波次』、4 态类型与 15 态角色+环境显式状态机）
+    │   ├── backlog.md                       # 统一需求池 ({{CODE}}-BL-0001)
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {{x.y.z}}，标准 9 列，Task ID 终身锁定）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
-    │       ├── index.html                   # 1:1 真实产品完整基线+增量原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
+    │       ├── index.html                   # 1:1 真实产品同壳原型（原型辅助控件与 ./flow-*.html 入口按需统一置于页面正上方独立顶栏）
     │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
     ├── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
-    │   ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
+    │   ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{{x.y.z}}/
     │   └── infra/
     │       ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
     │       ├── local/                       # （按需）本地环境编排
@@ -1342,7 +1365,7 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
     │       ├── test/                        # （按需）测试环境脚本
     │       ├── uat/                         # （按需）UAT 验收环境脚本
     │       └── prd/                         # 生产环境脚本
-    └── test/                                # 4. 验收与 E2E 测试唯一目录（初始化默认含 .gitkeep；Developer / QA / solo 可读写，Tech-Lead / Ops 只读）
+    └── test/                                # 4. 验收与 E2E 测试唯一目录（初始化默认含 .gitkeep）
 ```"""
 
     intro = rcfg["readme_intro"].format(host_display=hcfg["HOST_DISPLAY_NAME"])
@@ -1461,7 +1484,9 @@ def generate_into(output_root: Path) -> None:
 
         # Copy and render shared runtime trees (_doc stays in core/ only to avoid 80x generated bloat)
         for subdir in ("assets", "rules", "scripts"):
-            copy_and_render_tree(CORE_DIR / subdir, target_dir / subdir, tokens, label)
+            copy_and_render_tree(
+                CORE_DIR / subdir, target_dir / subdir, tokens, label, role=role
+            )
 
         # Copy and render only the skills assigned to this role
         for skill_name in rcfg["skills"]:
@@ -1470,6 +1495,7 @@ def generate_into(output_root: Path) -> None:
                 target_dir / "skills" / skill_name,
                 tokens,
                 label,
+                role=role,
             )
 
         # Compile only the host-specific subagents assigned to this role

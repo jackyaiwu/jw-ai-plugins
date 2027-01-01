@@ -349,17 +349,30 @@ def resolve_policy_root(root_dir: str) -> str:
     return resolve_git_main_repo_from_worktree(root_dir) or root_dir
 
 
+CANONICAL_ROLE_ANCHORS = (
+    ".role.tech-lead.md",
+    ".role.developer.md",
+    ".role.ops.md",
+    ".role.qa.md",
+    ".role.solo.md",
+)
+
+
 def detect_hub_role_anchor(root_dir: str) -> str:
     """Return the `.role.<role>.md` filename in `root_dir` or its linked main repo."""
     for cand in dict.fromkeys((root_dir, resolve_policy_root(root_dir))):
         if not cand or not os.path.isdir(cand):
             continue
-        try:
-            for fname in sorted(os.listdir(cand)):
-                if PROTECTED_ROLE_ANCHOR_RE.match(fname) and os.path.isfile(os.path.join(cand, fname)):
-                    return fname
-        except Exception:
-            continue
+        for fn in CANONICAL_ROLE_ANCHORS:
+            if os.path.isfile(os.path.join(cand, fn)):
+                return fn
+        if os.path.exists(os.path.join(cand, ".git")) or os.path.isdir(os.path.join(cand, "_sdlc")):
+            try:
+                for fname in sorted(os.listdir(cand)):
+                    if fname.startswith(".role.") and PROTECTED_ROLE_ANCHOR_RE.match(fname) and os.path.isfile(os.path.join(cand, fname)):
+                        return fname
+            except Exception:
+                continue
     return ""
 
 
@@ -378,6 +391,8 @@ def find_hub_anchor_root(start_path: str) -> tuple[str, str]:
             anchor = detect_hub_role_anchor(check_dir)
             if anchor:
                 return check_dir, anchor
+        if os.path.exists(os.path.join(cur, ".git")) or os.path.isdir(os.path.join(cur, "_sdlc")):
+            break
         parent = os.path.dirname(cur)
         if parent == cur:
             break

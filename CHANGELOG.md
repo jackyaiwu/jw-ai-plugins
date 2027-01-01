@@ -5,6 +5,16 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.11.0] - 2027-01-01
+
+### Changed
+- **个人单兵全栈版（`solo`：`gzdc-sdlc-{antigravity,claude,codex,qwen}`）深度极速瘦身（保留 16 个 4 角色团队版严格协同机制不变）**：
+  - **移除 `solo` 模式的 `.WorkTree` 分波与 3 个非必需子智能体冷启动**：`solo` 下线 `gzdc-task-coder`、`gzdc-deliverable-auditor`、`gzdc-release-gatekeeper` 子智能体（仅保留老项目迁移管家 `gzdc-project-onboarder`，日常合规与发版把关统一走 `<50ms` `scripts/audit-sdlc.py`），并移除 `worktree-wave-execution.md` / `feishu-collect.md` 引用，所有任务直接在当前 `{x.y.z}` 分支热上下文连续开发提交。
+  - **精简 `solo` 里程碑状态流转与非生产就地直修（减少 `70%` 看板 / Outline I/O）**：跳过 `⚪ 待Dev开发` / `🚀 待Ops部署` / `🔵 待QA验收` 等跨角色排队中间态，收敛为 `👀 待PO确认`（按需）→ `🟡 Dev开发中`（可选）→ `✅ QA通过({env})` / `✅ 已验证({env})` → `🟢 已上线`（`audit-sdlc.py` 原生兼容单人 `✅ 已验证({env})` 并在 `agent-hub` 托管模式下保持标准 15 态约束）；非生产验证发现问题直接当场改码修好重验，免建 `🐛 缺陷` / `🔧 待Dev修复` 单自我循环。
+  - **专属 `AGENTS.solo.md` 与 `SKILL.solo.md` 模板剥离团队平台噪音**：物理剥离 `solo` 规则与技能中的 `agent-hub`、`.role.*.md` `configRevision` 对账、飞书 `/collect`、跨角色 `👉 交接` 及 Dev/Ops/QA 只读分权条文，常驻 `rules/AGENTS.md` 体积直降 **68%**、全套技能体积削减 **58%**。
+  - **恢复 `solo` 原型分级弹性确认与渐进式基线**：新页面、新业务模块与复杂交互改版保持 1:1 离线 HTML 原型先行与 `👀 待PO确认`；既有页面局部微调、Bug 修复或用户明确要求直接写代码时恢复免打断直通，老项目支持在统一全局导航外壳下按触达模块渐进补齐页面（4 角色团队版 `@Tech-Lead` 继续保持 100% 全量前置 PO 确认）。
+  - **Hook `--role solo` 极速短路快路径**：`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 为 `solo` 增加 O(1) 零解析快路径与角色锚点快速探测，常规测试/构建/Lint/Git 命令直接毫秒级短路放行，同时 100% 保留 `frozenPaths`、既有 `db/**/full/` 基线保护、`_ref.md` 防双写、`prd` 生产部署审批与毁灭性命令拦截。
+
 ## [2.10.7] - 2026-12-31
 
 ### Changed
