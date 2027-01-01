@@ -5,15 +5,20 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
-from typing import Any, Optional
+
+if False:  # pragma: no cover
+    from typing import Any, Optional
 
 from _sdlc_utils import (
     PARALLEL_LOCK_REL,
+    RE_IGNORECASE,
+    RE_MULTILINE,
+    begin_turn_caches,
     build_pre_tool_decision,
     check_global_or_anchor_tamper,
     check_role_write_restriction,
+    end_turn_caches,
     extract_tool_invocation,
     find_all_sdlc_roots,
     find_hub_anchor_root,
@@ -26,6 +31,7 @@ from _sdlc_utils import (
     has_active_parallel_lock,
     is_ops_initial_full_env_seed,
     is_uncommitted_or_pre_baseline_full_file,
+    lazy_re,
     load_manifest,
     match_parallel_lock_protected,
     matches_sdlc_pattern,
@@ -70,16 +76,16 @@ GREP_TOOL_NAMES = frozenset({"Grep", "grep_search", "grep"})
 GLOB_TOOL_NAMES = frozenset({"Glob", "glob", "find_by_name"})
 ROOT_SCAN_SENSITIVE_TOOLS = GREP_TOOL_NAMES | GLOB_TOOL_NAMES
 
-SUBSTANTIVE_STMT_RE = re.compile(
+SUBSTANTIVE_STMT_RE = lazy_re(
     r"^\s*(?:CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|TRUNCATE|GRANT|REVOKE|BEGIN|COMMIT|apiVersion:|kind:)\b",
-    re.IGNORECASE | re.MULTILINE,
+    RE_IGNORECASE | RE_MULTILINE,
 )
 
-PATCH_HEADER_RE = re.compile(
+PATCH_HEADER_RE = lazy_re(
     r"^\*\*\*\s+(Add|Update|Delete)\s+File:\s+(.+?)\s*$|^\*\*\*\s+Move\s+to:\s+(.+?)\s*$"
 )
-UNIFIED_DIFF_HEADER_RE = re.compile(r"^(?:---|\+\+\+)\s+(?:[ab]/)?(.+?)(?:\t.*)?$")
-GLOB_META_RE = re.compile(r"[*?\[\{]")
+UNIFIED_DIFF_HEADER_RE = lazy_re(r"^(?:---|\+\+\+)\s+(?:[ab]/)?(.+?)(?:\t.*)?$")
+GLOB_META_RE = lazy_re(r"[*?\[\{]")
 
 
 def extract_glob_literal_prefix(pattern: str) -> str:
@@ -282,6 +288,14 @@ def _build_frozen_root_scan_block(host: str, role: str, frozen: list[str]) -> di
 
 
 def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
+    begin_turn_caches()
+    try:
+        return _run_with_payload_inner(payload, argv)
+    finally:
+        end_turn_caches()
+
+
+def _run_with_payload_inner(payload: Any, argv: list[str]) -> dict[str, Any]:
     mode = "read" if ("--mode" in argv and "read" in argv) else "write"
 
     if not isinstance(payload, dict) or not payload:

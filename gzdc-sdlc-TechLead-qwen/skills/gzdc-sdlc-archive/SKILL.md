@@ -13,7 +13,7 @@ description: >-
 
 ## 阶段 A：发版前秒级把关（Pre-Release）
 
-正式发布 `prd` 前，直接运行 `<50ms` **`python3 <plugin_root>/scripts/audit-sdlc.py --mode pre-release`**（Outline 模式可传 `--scrum-text-file`）核验活跃 `sprint{x.y.z}` 非取消任务均已达成非生产 **`✅ QA通过({env})`**、`infra/prd/` 齐备且 `delta/{x.y.z}/` 命名合规无空文件。
+正式发布 `prd` 前，直接运行 `<50ms` **`python3 "<scripts_dir>/audit-sdlc.py" --mode pre-release`**（Outline 模式可用 `--scrum-stdin` 直接管道传入或传 `--scrum-text-file`）核验活跃 `sprint{x.y.z}` 非取消任务均已达成非生产 **`✅ QA通过({env})`**、`infra/prd/` 齐备且 `delta/{x.y.z}/` 命名合规无空文件。
 
 ---
 
@@ -36,7 +36,7 @@ description: >-
 ### 第 3 步：开启下一迭代、更新 `manifest.json` 并重绘 `_sdlc/README.md`
 1. 按十进制逢 9 进 1 计算 `{next}`：本地建 `_sdlc/scrum/sprint{next}.md`；Outline 模式 `create_document` 创建 `sprint{next}`（`icon: "🚀"`, `fullWidth: true`）、`patch` 登记到 `迭代管理` 总览表，**并同步更新本地 `_sdlc/scrum/_ref.md` 当前活跃迭代标题、Document ID 与 URL**；
 2. 在已启用数据库下建空目录 `db/<db_id>/delta/{next}/`（不建空 `.sql`）；
-3. 更新 **`_sdlc/manifest.json`** 的 `"currentVersion": "{next}"`，运行 **`python3 <plugin_root>/scripts/render-sdlc-readme.py`** 自动重绘 `_sdlc/README.md`。
+3. 更新 **`_sdlc/manifest.json`** 的 `"currentVersion": "{next}"`，运行 **`python3 "<scripts_dir>/render-sdlc-readme.py"`** 自动重绘 `_sdlc/README.md`。
 
 ### 第 4 步：Git 版本分支合流、打 Tag、推送远端与清理版本分支（仅 `git.enabled: true`）
 1. 在 `{x.y.z}` 提交第 1~3 步归档改动（确认 `_sdlc/.archive-lock` 已删除）；
@@ -59,4 +59,4 @@ description: >-
 
 ## 阶段 C：归档后秒级终验
 
-直接运行 `<50ms` **`python3 <plugin_root>/scripts/audit-sdlc.py --mode post-archive --archived-version {x.y.z}`** 复核全部步骤无遗漏，拿到 `ARCHIVE PASS` 方可结束。
+直接运行 `<50ms` **`python3 "<scripts_dir>/audit-sdlc.py" --mode post-archive --archived-version {x.y.z}`** 复核全部步骤无遗漏，拿到 `ARCHIVE PASS` 方可结束。

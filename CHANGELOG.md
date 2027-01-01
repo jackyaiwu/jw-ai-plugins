@@ -5,6 +5,15 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.0] - 2027-01-01
+
+### Changed
+- **全链路端到端极速优化（`P0` 砍轮次与子智能体冷启动 + `P1` 团队常驻 Prompt 减半与非 `_sdlc/` 零污染 + `P2` Python Hook / `audit-sdlc.py` 毫秒级加速，全 20 目标同步）**：
+  - **`SessionStart` 直注插件 `scripts/` 真实绝对路径 + 首轮免预读 `SKILL.md` + 单条复合 Git 同步命令（`P0`）**：`_session_ctx_core.py` 直接注入已解析的 `scripts` 绝对目录，省去 AI 每次跑 `audit-sdlc.py` / `render-sdlc-readme.py` 前搜索插件路径的额外探测轮次；团队角色章程内建常规热路径与单条零切分支 Git 同步命令（1 次调用完成 `fetch` + 读版本 + `checkout/pull`），消除开局强制先调 `read_file(SKILL.md)` 的空转轮次；`.role.tech-lead.md` 零询问老项目接入支持中小仓热上下文直迁与大仓 `gzdc-project-onboarder (apply)` 单次一气呵成迁入（免 `discover` + `apply` 双次冷启动）。
+  - **全 20 目标全面退役旧版只读审计子智能体（`P0`）**：从团队 `TechLead / Developer / Ops / QA` 目标包移除 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`（`@Ops` 与 `@QA` 实现零子智能体包开销，`@Developer` 仅保留 `gzdc-task-coder`，`@Tech-Lead` 仅保留 `gzdc-project-onboarder`），彻底统一至 `<50ms` 确定性 `scripts/audit-sdlc.py`。
+  - **团队 16 个目标包常驻 Context 瘦身 `~50%` & Antigravity 全角色非 `_sdlc/` 零污染（`P1`）**：将 `<300B` 磁盘激活边界指针（`rules/AGENTS.md`）+ `SessionStart` 按需动态加载（`scripts/bundled_rules.md`）扩展至 Antigravity 全部 5 个角色；消除 `ROLE_BANNERS`、`roles/*.md`、`rules/AGENTS.md` 与 `SKILL.md` 间的多层重复表述，团队每轮常驻 Prompt 由 `~11,300~12,450` 字降至 `<6,400` 字。
+  - **Python Hook 子进程启动与快路径提速 + `audit-sdlc.py` 增量加速（`P2`）**：四端 `hooks.json` 全面启用 `python3 -S` 跳过 `site.py`/`.pth` 扫描；`SessionStart` 首轮自动静默预热 `__pycache__/*.pyc`；移除顶层 `typing` / `functools` / `shlex` 重导入并将 68+ 个正则改为按需惰性编译（`_LazyRegex`）；新增团队角色安全命令 `O(1)` 白名单快路径（`_is_team_safe_fast_cmd`）并消除 `_guard_cmd_core.py` 双倍写目标提取；`_sdlc_utils.py` 增加基于 `(mtime_ns, size)` 的 `manifest.json` 缓存与单轮锚点缓存；`audit-sdlc.py` 新增 `--scrum-stdin` 免临时文件管道校验、静态资源 `stat` 去重缓存及活跃 Sprint 分支无原型改动时的重复扫描跳过。
+
 ## [2.13.1] - 2027-01-01
 
 ### Fixed

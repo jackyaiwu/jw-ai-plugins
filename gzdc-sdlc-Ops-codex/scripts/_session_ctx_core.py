@@ -5,20 +5,24 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
-from typing import Any, Optional
+
+if False:  # pragma: no cover
+    from typing import Any, Optional
 
 from _sdlc_utils import (
+    begin_turn_caches,
     build_session_context,
     detect_hub_config_drift,
     detect_hub_role_anchor,
+    end_turn_caches,
     find_all_sdlc_roots,
     find_hub_anchor_root,
     format_environment_entry,
     get_base_dir,
     get_frozen_patterns,
     inspect_git_repo,
+    lazy_re,
     load_manifest,
     parse_scrum_outline_ref,
     read_git_head_branch,
@@ -28,54 +32,62 @@ from _sdlc_utils import (
     resolve_role_at_sdlc_root,
 )
 
-VALID_SPRINT_RE = re.compile(r"^sprint\d+\.\d+\.\d+\.md$")
+VALID_SPRINT_RE = lazy_re(r"^sprint\d+\.\d+\.\d+\.md$")
 
 ROLE_BANNERS = {
     "solo": "当前角色模式：单兵全栈（`solo` · 桌面 IDE 交互版，支持 `local` 与远端环境）。",
     "tech-lead": (
         "当前角色模式：`@Tech-Lead`（技术 Leader · 产品原型、技术方案设计与平台配置统筹，对接人类 PO）—— "
-        "启用 Git 时先 `git pull`，以 `_sdlc/manifest.json` 为唯一 Golden Source（改动后跑 `render-sdlc-readme.py` 重绘 `_sdlc/README.md`）；"
-        "产出 1:1 产品保真 `_sdlc/design/` 离线纯 HTML/CSS/JS 全功能同壳原型（SPA `pages/*.js` 或多页共享 `shell.js`，禁编译 bundle 与孤立无外壳页、禁把业务导航放进演示顶栏，整目录同步 Web Server 并始终发统一主入口 `index.html` + 产品内点击路径：无论原型改动大小一律先置 `👀 待PO确认` 停下请 PO 预览确认，严禁小改直通）；"
-        "拟定方案置 `👀 待PO确认`（禁塞入实施详情列），`@Tech-Lead /collect` 按 5 分流整理人类讨论并止步人工门禁；"
-        "PO 确认后默认仅锁死 `⚪ 待Dev开发` 登记到 Sprint 推送分支（不派单），仅在 PO 明确选择「开发当前任务」（指定 TaskID 清单并自动带上未开发前置依赖单）或「执行整个 Sprint」（全量预检无未锁定单后）才输出 `👉 交接：@Developer`（单 Sprint 超 15 单时温和提醒 PO 可适时封版归档）；"
-        "收到 `@QA` 回传某环境全量 `✅ QA通过({env})` 交接时，先同步进展向 PO 汇总汇报（非生产止步等指令，不输出交接也不自动派 `@Ops` 跨环境部署；`prd` 冒烟通过请 PO 确认后跑 `gzdc-sdlc-archive` + `audit-sdlc.py --mode post-archive`）；"
-        "硬门禁 `deny` 编写业务源码与单测。"
+        "启用 Git 先 `git pull`；产出 1:1 同壳离线 HTML 原型与方案一律先置 `👀 待PO确认` 请 PO 确认（支持 `@Tech-Lead /collect` 5 分流）；"
+        "常规热路径已内建于下方章程，开工免先读 `SKILL.md`；硬门禁 `deny` 编写业务源码与单测。"
     ),
     "developer": (
         "当前角色模式：`@Developer`（实现与自测 · 业务代码、单测与 `01_DDL`/`02_Seed` 开发者）—— "
-        "平台 `configRevision` 一致后，严格按上游派单范围（指定 `<TaskID>` 清单自动带上未开发前置依赖单、不动其他已登记单，或执行整个 Sprint）及已锁定「实施详情」与原型真实产品区（忽略 `data-prototype-only=\"true\"` 顶栏，优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`）："
-        "开工先短前缀打卡置 `🟡 Dev开发中`；免建 `.WorkTree`——同文件任务聚类（Cluster）后，`1~2` 个常规组直接在 `{x.y.z}` 主工作区热上下文一气呵成写完，`>= 3` 个独立组（或 `2` 个跨前后端重型模块组）时先写临时 `_sdlc/.parallel-lock`（登记公共禁改文件）再同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder` 子智能体，返回后立即 `rm -f _sdlc/.parallel-lock` 由主控补齐公共入口（`deploy/infra/`、分环境 `02_Seed_{env}` 与 `03_Data*` 归 `@Ops`，严禁越权）；"
-        "统一跑 1 次全量测试构建 + `audit-sdlc.py --mode deliverable` 秒级自检（严禁停在自审 `PASS` 提前退出），短前缀（标准 8 列前 7 列，兼容 9 列旧表前 8 列）置为 `🚀 待Ops部署`、`git commit & push origin {x.y.z}` 并输出 `👉 交接：@Ops`。"
+        "常规热路径已内建于下方章程，开工第 1 轮直接执行单条复合 Git 同步与看板 `fetch`（免先读 `SKILL.md`）："
+        "先置 `🟡 Dev开发中`，免建 `.WorkTree` 完成编码自测 + `audit-sdlc.py --mode deliverable`，置 `🚀 待Ops部署` push 并输出 `👉 交接：@Ops`。"
     ),
     "ops": (
-        "当前角色模式：`@Ops`（基础设施编排、数据迁移与远端多环境部署负责人）—— "
-        "`agent-hub` 模式下严禁部署 `local` 本机环境；全权维护扁平化 `_sdlc/deploy/infra/{dockerfiles,<env>}/`（淘汰旧脚本 `git mv` 归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`，迭代按 `git diff <devBranch>...{x.y.z}` 识别变更资源）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子及 `delta/{x.y.z}/` 分环境 `02_Seed_{env}.sql`、`03_Data*.sql`："
-        "`dev/test/uat/cs` 免确认自动部署（新空库自动跑 `full/` + `delta/`，存量库写 `03_Data` 执行推送；仅业务代码或 `01_DDL` 缺陷置 `🔧 待Dev修复` 打回 `@Developer`）；"
-        "`prd` 先跑 `audit-sdlc.py --mode pre-release` 与只读预检，置 `⏳ 待PO批准上线` 等 PO 当轮批准后用单次 `.prd-deploy-lock` 执行即删；"
-        "就绪后汇报实际可达地址，短前缀置 `🔵 待QA验收({env})` 并输出 `👉 交接：@QA`。"
+        "当前角色模式：`@Ops`（基础设施编排、分环境配置、数据迁移与远端多环境部署负责人）—— "
+        "常规热路径已内建于下方章程，开工免先读 `SKILL.md`（`agent-hub` 严禁部署 `local`；非生产免确认自动部署，"
+        "`prd` 必过 `audit-sdlc.py --mode pre-release` 置 `⏳ 待PO批准上线` 等 PO 批准；就绪置 `🔵 待QA验收({env})` 并输出 `👉 交接：@QA`）。"
     ),
     "qa": (
         "当前角色模式：`@QA`（独立审查与测试验证裁判）—— "
-        "对 `🔵 待QA验收({env})` 任务免重跑 `audit-sdlc.py` 与本地编译/Lint/单测、直接采信 `@Ops` 容器存活与 `/health` 探针、按需定点读原型（无 UI 变更零读取）："
-        "非生产执行按单增量 `git diff` 契约/安全/边界审查（同 commit 跨环境晋级免重做静态审查）+ `{env}` 变更业务正负向实测，`prd` 仅针对本版变更只读入口做无损 Smoke Test；"
-        "不出冗余报告——非生产遇到纯说明文档（`README*.md`/`CHANGELOG.md`/`doc/**/*.md`/`docs/**/*.md`，不含 `.env.example` 等任何配置或契约文件）笔误或漏同步时直接就地修改并 `git commit & push` 免提单打回；无代码/配置问题短前缀置 `✅ QA通过({env})`；有代码或配置问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ QA未通过({env})`、小问题置 `✅ QA通过({env})`；非生产代码/DDL 缺陷置 `🔧 待Dev修复` 交接 `@Developer`、部署配置缺陷交接 `@Ops`，`prd` 全仓只读且遇异常置 `⚠️ 待PO裁决` 告警 PO）；"
-        "当 `{env}` 待测任务全部 `✅ QA通过({env})` 且无在途待修单时，统一输出 `👉 交接：@Tech-Lead` 回传总控汇总汇报 PO。"
+        "常规热路径已内建于下方章程，开工第 1 轮直接同步分支与 `fetch` 看板（免先读 `SKILL.md`）："
+        "免重跑 `audit-sdlc.py`/编译单测/探针，按单增量审查与实测（非生产纯说明文档就地直修 push；代码/配置问题新增 `🐛 缺陷` 置 `🔧 待Dev修复` / `⚠️ 待PO裁决`；"
+        "`{env}` 全部 `✅ QA通过({env})` 且无待修单时统一输出 `👉 交接：@Tech-Lead`）。"
     ),
 }
+
+
+def _ensure_pyc_cache(scripts_dir: str) -> None:
+    """One-time silent `.pyc` precompilation on first SessionStart for hosts installed without `install.py`."""
+    if sys.dont_write_bytecode or not scripts_dir or not os.path.isdir(scripts_dir):
+        return
+    pycache_dir = os.path.join(scripts_dir, "__pycache__")
+    try:
+        if os.path.isdir(pycache_dir) and any(
+            fn.startswith("_sdlc_utils.") and fn.endswith(".pyc") for fn in os.listdir(pycache_dir)
+        ):
+            return
+        import compileall
+
+        compileall.compile_dir(scripts_dir, maxlevels=1, quiet=2)
+    except Exception:
+        pass
 
 
 def load_bundled_rules(scripts_dir: str, *, host: str = "", role: str = "") -> str:
     """Load full bundled SDLC rules for dynamic SessionStart injection.
 
+    - Antigravity (all 5 roles): on-disk `../rules/AGENTS.md` is a `<300B` activation boundary pointer to avoid
+      always-on prompt bloat in non-`_sdlc/` workspaces; full rules are loaded from `./solo_rules.md` (`solo`)
+      or `./bundled_rules.md` (team roles) only when `_sdlc/` or `.role.*.md` is present.
     - Claude Code, Codex, Qwen Code: load `../rules/AGENTS.md` (hosts do not auto-mount plugin rules).
-    - Antigravity `solo`: on-disk `../rules/AGENTS.md` is a `<300B` activation boundary pointer to avoid
-      always-on prompt bloat in non-`_sdlc/` workspaces, so full `solo` rules are loaded from `./solo_rules.md`
-      only when `_sdlc/` is present.
     """
     if host == "antigravity":
-        if role != "solo":
-            return ""
-        rules_path = os.path.join(scripts_dir, "solo_rules.md")
+        fname = "solo_rules.md" if role == "solo" else "bundled_rules.md"
+        rules_path = os.path.join(scripts_dir, fname)
     elif host in ("claude", "codex", "qwen"):
         rules_path = os.path.normpath(os.path.join(scripts_dir, "..", "rules", "AGENTS.md"))
     else:
@@ -118,21 +130,21 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
             if role == "developer":
                 return (
                     f"{header}"
-                    f"`@Developer` 职责：先 `git fetch origin --prune --tags` + `git show origin/{dev_branch}:_sdlc/manifest.json` 免切分支读最新版本号，"
-                    f"检出 `{ver_hint}`（免建 `.WorkTree`：1~2 个常规任务组直接在主工作区热上下文写完；>= 3 个聚类组或 2 个跨端重型组时写临时 `_sdlc/.parallel-lock` 同目录并发唤起 `gzdc-task-coder`，删锁后统一构建提交），"
-                    f"置为 `🚀 待Ops部署` 推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}`）。"
+                    f"`@Developer` 职责：单条命令 `git fetch origin --prune --tags` 零切分支读 `origin/{dev_branch}:_sdlc/manifest.json` 并检出 `{ver_hint}`"
+                    f"（免建 `.WorkTree`：1~2 组热上下文直写，>=3 组或跨端重型组加 `_sdlc/.parallel-lock` 同目录并发），"
+                    f"置 `🚀 待Ops部署` 推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}`）。"
                 )
             if role == "ops":
                 return (
                     f"{header}"
-                    f"`@Ops` 职责：先 `git fetch origin --prune --tags` + `git show origin/{dev_branch}:_sdlc/manifest.json` 同步 `{ver_hint}`，"
-                    f"在 `{ver_hint}` 分支维护 `_sdlc/deploy/infra/`（旧脚本归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）及 `02_Seed_{{env}}.sql`/`03_Data*.sql` 并按环境规则部署（严禁建 worktree 或修改业务源码）。"
+                    f"`@Ops` 职责：单条命令 `git fetch origin --prune --tags` 同步并检出 `{ver_hint}`，"
+                    f"维护 `_sdlc/deploy/infra/` 及 `02_Seed_{{env}}.sql`/`03_Data*.sql` 按环境规则部署（严禁建 worktree 或修改业务源码）。"
                 )
             if role == "qa":
                 return (
                     f"{header}"
-                    f"`@QA` 职责：先 `git fetch origin --prune` 拉取 `{ver_hint}` 分支并核对已部署 Commit，按单增量审查待测改动（同 commit 跨环境晋级免重审）与环境变更面实测，"
-                    f"非生产纯说明文档瑕疵可直接就地纠偏 push，代码/配置问题更新状态及新增 `🐛 缺陷` 任务（不建 worktree、不改业务源码与配置文件）。"
+                    f"`@QA` 职责：`git fetch origin --prune` 拉取 `{ver_hint}` 核对已部署 Commit，按单增量审查待测改动与变更面实测，"
+                    f"非生产纯说明文档瑕疵直修 push，代码/配置问题改状态及新增 `🐛 缺陷` 任务（不建 worktree、不改业务源码与配置文件）。"
                 )
             return (
                 f"{header}"
@@ -175,6 +187,7 @@ def summarize_root(root: str, multi: bool, role: str, scripts_dir: str) -> str:
     sdlc_dir = os.path.join(root, "_sdlc")
     readme_exists = os.path.isfile(os.path.join(sdlc_dir, "README.md"))
     manifest = load_manifest(root)
+    norm_scripts_dir = os.path.normpath(scripts_dir)
 
     scrum_dir = os.path.join(sdlc_dir, "scrum")
     scrum_ref_path = os.path.join(scrum_dir, "_ref.md")
@@ -196,13 +209,16 @@ def summarize_root(root: str, multi: bool, role: str, scripts_dir: str) -> str:
     parts = [
         f"[gzdc-sdlc] {label}已启用 `_sdlc/` 极简研发工作流（scrum / design / deploy / test）。",
         ROLE_BANNERS.get(role, ROLE_BANNERS["solo"]),
+        f"插件脚本目录：`{norm_scripts_dir}`（直跑 `python3 \"{norm_scripts_dir}/audit-sdlc.py\"` 或 `render-sdlc-readme.py`，免搜索路径）。",
     ]
     if readme_exists:
         parts.append(
             "唯一事实源为 `_sdlc/manifest.json`（`_sdlc/README.md` 为其自动渲染视图，免同时重读两份文件；全局自动忽略 `_sdlc/_archived/`）。"
         )
     else:
-        parts.append("警告：缺少总指引 `_sdlc/README.md`，请运行插件 `scripts/render-sdlc-readme.py` 从 `_sdlc/manifest.json` 自动生成。")
+        parts.append(
+            f"警告：缺少总指引 `_sdlc/README.md`，请直接运行 `python3 \"{norm_scripts_dir}/render-sdlc-readme.py\"` 自动生成。"
+        )
 
     cur_ver = manifest.get("currentVersion")
     if isinstance(cur_ver, str) and cur_ver.strip():
@@ -294,7 +310,7 @@ def summarize_root(root: str, multi: bool, role: str, scripts_dir: str) -> str:
         anchor_file = drift.get("anchorFile") or ".role.*.md"
         anchor_rev = drift.get("anchorRevision") or ""
         if role == "tech-lead":
-            render_script = os.path.normpath(os.path.join(scripts_dir, "render-sdlc-readme.py"))
+            render_script = os.path.join(norm_scripts_dir, "render-sdlc-readme.py")
             parts.append(
                 f"【平台配置更新待对齐告警】：检测到 `{anchor_file}`{upd_note} 相对 `_sdlc/manifest.json` 发生变更（{reasons_str}；最新 `configRevision`: `{anchor_rev}`）！"
                 f"开工前请优先按 `{anchor_file}` 最新配置更新 `_sdlc/manifest.json`（写入 `\"hubConfigRevision\": \"{anchor_rev}\"`，移除 `local` 环境，保留 `_sdlc/deploy/infra/local/` 物理文件不归档），"
@@ -322,6 +338,19 @@ def run_with_payload(
     *,
     plugin_dir: Optional[str] = None,
 ) -> dict[str, Any]:
+    begin_turn_caches()
+    try:
+        return _run_with_payload_inner(payload, argv, plugin_dir=plugin_dir)
+    finally:
+        end_turn_caches()
+
+
+def _run_with_payload_inner(
+    payload: Any,
+    argv: list[str],
+    *,
+    plugin_dir: Optional[str] = None,
+) -> dict[str, Any]:
     if not isinstance(payload, dict):
         return {}
 
@@ -330,6 +359,8 @@ def run_with_payload(
         if plugin_dir
         else os.path.dirname(os.path.abspath(__file__))
     )
+    _ensure_pyc_cache(scripts_dir)
+
     host = resolve_host(argv, payload)
     base_ws = get_base_dir(payload) or str(payload.get("workspace_root") or os.getcwd())
     role = resolve_role(argv, base_ws, skip_upward_anchor_scan=True)
@@ -341,9 +372,9 @@ def run_with_payload(
         tl_anchor = os.path.join(anchor_root or base_ws, ".role.tech-lead.md")
         if role == "tech-lead" and os.path.isfile(tl_anchor):
             msg = (
-                "[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `.role.tech-lead.md`，但尚未初始化 `_sdlc/` 目录："
+                f"[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `.role.tech-lead.md`（脚本目录：`{os.path.normpath(scripts_dir)}`），但尚未初始化 `_sdlc/` 目录："
                 "当人类 PO 发送初始化指令或首次提出业务需求时，请读取 `.role.tech-lead.md` 预配参数，"
-                "**100% 免询问**自动调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（老项目迁移前建 `_sdlc/.init-lock`、提交前删除，"
+                "**100% 免询问**自动调用 `gzdc-sdlc-init` 单次一气呵成完成 `_sdlc/` 初始化（老项目迁移前建 `_sdlc/.init-lock`、提交前删除，"
                 "并在回复中列出 `原路径 -> _sdlc 新路径` 的迁移对照清单），严禁绕过 `_sdlc/` 直接修改业务源码！"
             )
             rules_text = load_bundled_rules(scripts_dir, host=host, role=role)

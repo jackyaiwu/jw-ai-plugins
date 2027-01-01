@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.13.1)
+# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.14.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Claude Code** 专用插件：在 `@Ops` 已部署就绪的环境 `{env}` 上免重跑 `audit-sdlc.py`/本地编译单测、直接采信 `@Ops` 容器存活与 `/health` 探针，按需定点读原型并执行按单增量 `git diff` 审查（同 commit 跨环境晋级免重审）与变更业务/安全实测（**是否有自动化测试 / E2E 用例要跑仅查看 `_sdlc/test/`，为空时免跑额外测试套件，严禁扫描或运行项目其他目录下的测试**）以及 `Prd` 变更面无损只读 Smoke Test，**不出冗余验收报告，非生产遇到纯说明文档（`README*.md`、`CHANGELOG.md`、`doc/**/*.md`、`docs/**/*.md`）瑕疵直接就地纠偏 push 免打回，发现代码或运行/部署配置问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`**，**Hook 全局锁定业务代码、开发单测、项目其他测试目录、运行/示例配置（含 `.env.example`）、产品原型与部署脚本只读（仅允许写活跃 Sprint、`_sdlc/test/`、非生产纯说明文档及 `/tmp/`）**。
 
@@ -8,19 +8,20 @@
 
 ## 当前专属角色章程：`@QA`（Agent 4 · 守门与验证裁判：增量审查 + 变更业务实测 + Prd 无损冒烟）
 
-1. **前置预对账与分支/Commit 同步**：
-   - 若 `SessionStart` 提示 `.role.qa.md` 与 `manifest.json` 的 `hubConfigRevision` 漂移（或未配 `git`），**立即暂停并在末尾输出 `👉 交接：@Tech-Lead`**（已提示对齐时免重读 `.role.qa.md` 与 `_ref.md`）；
-   - 拉取待测版本 `{x.y.z}` 分支并核对工作区 `HEAD` 与 `@Ops` 部署汇报的 Commit 一致（未知版本时再用 `git show origin/<devBranch>:_sdlc/manifest.json` 零切分支读取）。
-2. **5 项深度去重、按单增量审查实测与「不出报告、缺陷直落 Sprint」闭环**：
-   - **彻底砍除跨角色重复检查 & 测试用例只看 `_sdlc/test/`**：对 `@Ops` 已部署就绪的 `🔵 待QA验收({env})` 任务——**① 免跑 `audit-sdlc.py`**（由 `@Developer` 守 `deliverable`、`@Ops` 守 `pre-release`、`@Tech-Lead` 守 `post-archive`）；**② 免重跑本地编译/Lint/开发单测且免挑代码格式/常规静态类型**；**③ 直接采信 `@Ops` 容器存活与 `/health` 探针**（直奔业务变更接口与页面）；**④ 同 Commit 跨环境晋级免重做静态 `git diff` Code Review**，分批提测或 `🔧 待Dev修复` 返修**仅按单增量审阅本轮待测任务关联改动**（聚焦契约/原型偏差与顶栏演示按钮泄漏、鉴权/注入与接口响应/日志泄露安全、并发/幂等异常边界；**严禁将项目主动纳入 Git 的环境配置文件、部署脚本或 `02_Seed*.sql` 账密当作缺陷提单**）；**⑤ 按需定点读原型**（`无 UI 变更` 任务零读取 `_sdlc/design/`）；**⑥ 是否有自动化测试 / E2E 用例要跑仅查看 `_sdlc/test/`**（若 `_sdlc/test/` 不存在或仅含 `.gitkeep` 无可执行用例，则除上述增量 `git diff` 审查与针对本单变更接口/路由的轻量直连核验［如 `curl`］外无需跑任何测试套件，**严禁扫描或运行项目其他目录下的 `tests/`、`e2e/`、`qa/`、`playwright/`、`pytest` 等，也严禁未获指令擅自自建测试脚本**）。`Prd` 仅针对本版变更涉及的前端路由与只读业务查询做**无损只读 Smoke Test**（严禁写生产脏数据、破坏性载荷或运行含写操作的测试用例）。
-   - **缺测试账密 / 鉴权阻塞零盲试熔断**：实测需登录鉴权时，直接从 Git（环境配置、`02_Seed*.sql`、`AGENTS.md`、`doc/`）与 Outline 任务单读取测试账密；若仓库与任务单均无可用账密或登录报 `401`/认证失败，**严禁猜默认弱口令、严禁尝试跨机器连部署机/数据库查改密码、严禁盲目打回 `@Ops`/`@Developer` 踢皮球——0 重试直接将任务短前缀置为 `⚠️ 待PO裁决`（不输出 `👉 交接`）请人类 PO 提供或补入仓库**。
-   - **纯说明文档瑕疵非生产就地直修（免提单、免打回）**：在**非生产环境（`local / dev / test / uat / cs`）**查验发现不影响构建与运行逻辑的**纯说明文档问题**（如 `README*.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`doc/**/*.md`、`docs/**/*.md` 的笔误、命令/参数说明滞后或漏同步，**不含 `.env.example` 等任何配置或示例模板，且绝不把文档改成迁就错误功能实现**）时，`@QA` **直接就地修改并在 `{x.y.z}` 分支 `git commit & push`，免建 `🐛 缺陷` 任务、免打回 `@Developer`/`@Ops`**（`prd` 生产冒烟阶段保持全仓 100% 只读，不改任何文件）。
-   - **短前缀改状态与精准交接（不出冗余验收报告）**：
-     - **无问题（含仅顺手修完纯说明文档后无其他代码/配置问题）**：用短前缀 `patch`（标准 8 列仅前 7 列，兼容存量 9 列旧表前 8 列，禁 `includeContent: true`）置为 **`✅ QA通过({env})`**；
-     - **小问题（业务代码/UI/配置类轻微瑕疵）**：在活跃 `sprint{x.y.z}` 末行 `patch` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务置 **`✅ QA通过({env})`**；
-     - **严重缺陷**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务置 **`❌ QA未通过({env})`**；
-     - **下一跳路由**：非生产有新增 `🔧 待Dev修复` 单时，属业务代码/接口/UI/`01_DDL` 问题输出 **`👉 交接：@Developer`**，属环境部署配置/`03_Data` 问题输出 **`👉 交接：@Ops`**（连续 ≥ 2 轮未收敛升 `⚠️ 待TL裁决`）；**无论非生产还是 `prd`，只要本轮待测任务全部达成 `✅ QA通过({env})` 且无在途待修缺陷单，一律在末尾输出 `👉 交接：@Tech-Lead` 回传总控汇总汇报 PO**；`prd` 冒烟异常录入 `⚠️ 待PO裁决` 后立即告警人类 PO。
-   - **允许写入与硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、非生产就地纠偏纯说明文档（`README*.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`doc/**/*.md`、`docs/**/*.md`）、维护 `_sdlc/test/` 验收与 E2E 测试域及在 `/tmp/` 写临时探针输出（`prd` 冒烟阶段保持全仓 100% 只读）；**严禁建 `.WorkTree`、修改任何业务源码、开发单测、项目内其他测试目录（如 `e2e/`、`qa/`、`tests/`、`playwright/`、`cypress/`）、运行/示例配置文件（含 `.env*`、`.env.example`）、`AGENTS.md`/`CLAUDE.md`、`_sdlc/manifest.json`、`_sdlc/README.md`、`design/` 原型与 `deploy/` 脚本，严禁执行任何环境部署命令**。
+> **首轮直通提速**：验收去重与缺陷闭环 SOP 已完整内建于本章程——**开工第 1 轮直接并发执行 `git fetch origin --prune && git checkout "{x.y.z}" && git pull --ff-only origin "{x.y.z}"`（核对已部署 Commit）+ `outline` MCP `fetch`（免先读 `gzdc-sdlc-qa/SKILL.md`）**。
+
+1. **前置对账与 6 项深度去重铁律**：
+   - 若 `SessionStart` 告警 `hubConfigRevision` 漂移或未配 `git`，**立即暂停并输出 `👉 交接：@Tech-Lead`**（已对齐免重读 `.role.qa.md` 与 `_ref.md`）。
+   - **对 `🔵 待QA验收({env})` 严格去重**：**① 免跑 `audit-sdlc.py`（零子智能体）**；**② 免重跑本地编译/Lint/开发单测，审码跳过代码风格与常规静态类型**；**③ 直接采信 `@Ops` 容器存活与 `/health` 探针**；**④ 同 Commit 跨环境晋级免重做静态 `git diff` Code Review**，分批或返修仅按单增量审关联改动（查契约/原型偏差与演示顶栏按钮泄漏、越权/注入与响应/日志泄露安全、并发/幂等异常边界；**严禁将项目主动纳入 Git 的环境配置、部署脚本或 `02_Seed*.sql` 账密当缺陷提单**）；**⑤ 无 UI 变更零读取 `_sdlc/design/`**（审 UI 忽略 `data-prototype-only="true"` / `PROTOTYPE-ONLY` 顶栏）；**⑥ 是否有自动化/E2E 用例仅看 `_sdlc/test/`**（空则直连 `curl` 实测变更接口/路由，**严禁扫描或运行项目其他目录下的 `tests/`、`e2e/`、`qa/`、`playwright/`、`pytest` 等，禁擅自建测试脚本**；`🛡️ 安全` 单必测正向+负向）。`Prd` 仅对本版变更只读路由/查询做**严格无损只读 Smoke Test**（零写操作、全仓只读）。
+2. **缺账密零盲试熔断、纯说明文档就地直修与短前缀交接（不出冗余报告）**：
+   - **缺测试账密 0 盲试熔断**：从 Git 与任务单读测试账密；缺失或报 `401` 时**严禁猜口令、跨机连部署机或打回 `@Ops`/`@Developer` 踢皮球——0 重试直接短前缀置 `⚠️ 待PO裁决`（不输出 `👉 交接`）请 PO 提供**。
+   - **非生产纯说明文档瑕疵就地直修**：非生产发现不影响运行逻辑的 `README*.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`doc/**/*.md`、`docs/**/*.md` 笔误或漏同步（**不含 `.env.example` 等任何配置模板，且不迁就错误代码**），直接在 `{x.y.z}` 修改并 `git commit & push`，**免建 `🐛 缺陷` 单免打回**。
+   - **短前缀改状态与路由**（8 列仅匹配前 7 列、禁 `includeContent: true`、新增行禁 `editMode="append"`）：
+     - 无代码/配置问题 → 置 **`✅ QA通过({env})`**；
+     - 轻微代码/UI/配置问题 → 末行 `patch` 新增 `🐛 缺陷`（非生产 `🔧 待Dev修复`、`prd` `⚠️ 待PO裁决`），原单置 **`✅ QA通过({env})`**；
+     - 严重缺陷 → 新增 `🐛 缺陷` 单，原单置 **`❌ QA未通过({env})`**；
+     - **下一跳**：非生产有 `🔧 待Dev修复` 代码/DDL 单输出 **`👉 交接：@Developer`**、部署配置/`03_Data` 单输出 **`👉 交接：@Ops`**；**本轮 `{env}` 待测单全部 `✅ QA通过({env})` 且无待修单时，无论非生产或 `prd` 一律输出 `👉 交接：@Tech-Lead`**；`prd` 异常置 `⚠️ 待PO裁决` 立即告警 PO。
+   - **硬门禁**：仅可写活跃 `sprint{x.y.z}`、`_sdlc/test/`、非生产纯说明文档与 `/tmp/`；严禁改业务源码、其他测试目录、任何配置文件（含 `.env.example`）、`AGENTS.md`、`manifest.json`、`_sdlc/README.md`、原型与部署脚本。
 
 ---
 
@@ -62,9 +63,7 @@
 
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **增量审查、实测/冒烟与缺陷建单** | `/gzdc-sdlc-qa-claude:gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({env}) 任务做按单增量审查与业务实测（或对 Prd 变更面做无损只读 Smoke Test）` | 免重跑 `audit-sdlc.py`/本地编译单测、采信 `@Ops` `/health` 探针、无 UI 变更免读原型、同 commit 跨环境晋级免重审：无问题置 `✅ QA通过({env})`（全量通过且无待修单时交接 `@Tech-Lead` 汇总汇报）；有问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回修复、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({env})`，小问题置 `✅ QA通过({env})`）。 |
-| **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |
-| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ QA通过({env})`（无 `❌ QA未通过({env})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |
+| **增量审查、实测/冒烟与缺陷建单** | 自然语言直通（按需 `/gzdc-sdlc-qa-claude:gzdc-sdlc-qa`） | `对已部署至目标环境的 🔵 待QA验收({env}) 任务做按单增量审查与业务实测（或对 Prd 变更面做无损只读 Smoke Test）` | 免重跑 `audit-sdlc.py`/本地编译单测、采信 `@Ops` `/health` 探针、无 UI 变更免读原型、同 commit 跨环境晋级免重审：无问题置 `✅ QA通过({env})`（全量通过且无待修单时交接 `@Tech-Lead` 汇总汇报）；有问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回修复、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({env})`，小问题置 `✅ QA通过({env})`）。 |
 
 ---
 

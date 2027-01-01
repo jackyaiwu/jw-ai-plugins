@@ -2,20 +2,20 @@
 
 [← 返回项目主页 (`README.md`)](../README.md) · [`_sdlc/` 三域规范与工作流详解 →](./sdlc-directory-and-workflow.md) · [多 AI 角色组团指南 →](../README_TEAM.md)
 
-本文档提供 `GZDC SDLC` 插件在 **Google Antigravity、Claude Code、OpenAI Codex、Qwen Code** 四大平台的命令语法对照、**9 个核心 Skills 与 4 个专职 Subagents** 完整参考，以及底层 **Python Hook 安全硬门禁** 的架构与防护机制说明。
+本文档提供 `GZDC SDLC` 插件在 **Google Antigravity、Claude Code、OpenAI Codex、Qwen Code** 四大平台的命令语法对照、**9 个核心 Skills、2 个专职 Subagents 与 `<50ms` `audit-sdlc.py` 确定性门禁** 完整参考，以及底层 **Python Hook 安全硬门禁** 的架构与防护机制说明。
 
 ---
 
 ## 一、四大 AI 编程工具命令语法对照
 
-安装插件后，你既可以直接用**自然语言对话**（AI 会根据意图自动匹配对应 Skill 与 Subagent），也可以输入**显式命令**精准调用：
+安装插件后，你既可以直接用**自然语言对话**（日常热路径已由 `SessionStart` 内建直通，免首轮重复读取 `SKILL.md`），也可以输入**显式命令**精准调用：
 
-| AI 编程工具 | 技能 / 命令调用前缀 | 示例（以初始化与迭代管理为例） | 子智能体（Subagent）显式唤起方式 |
+| AI 编程工具 | 技能 / 命令调用前缀 | 示例（以初始化与原型管理为例） | 子智能体（Subagent）显式唤起方式 |
 | :--- | :--- | :--- | :--- |
-| **Google Antigravity (`agy`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design` | `@gzdc-deliverable-auditor` |
-| **Claude Code (`claude`)** | `/<插件清单名>:gzdc-sdlc-<名称>` | `/gzdc-sdlc-claude:gzdc-sdlc-init`<br/>`/gzdc-sdlc-claude:gzdc-sdlc-design` | `@gzdc-deliverable-auditor` |
-| **OpenAI Codex (`codex`)** | `$gzdc-sdlc-<名称>` | `$gzdc-sdlc-init`<br/>`$gzdc-sdlc-design` | 对话中指明委派 `gzdc-deliverable-auditor` |
-| **Qwen Code (`qwen`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design` | `@gzdc-deliverable-auditor` |
+| **Google Antigravity (`agy`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design` | `@gzdc-project-onboarder` / `@gzdc-task-coder` |
+| **Claude Code (`claude`)** | `/<插件清单名>:gzdc-sdlc-<名称>` | `/gzdc-sdlc-claude:gzdc-sdlc-init`<br/>`/gzdc-sdlc-claude:gzdc-sdlc-design` | `@gzdc-project-onboarder` / `@gzdc-task-coder` |
+| **OpenAI Codex (`codex`)** | `$gzdc-sdlc-<名称>` | `$gzdc-sdlc-init`<br/>`$gzdc-sdlc-design` | 对话中指明委派 `gzdc-project-onboarder` / `gzdc-task-coder` |
+| **Qwen Code (`qwen`)** | `/gzdc-sdlc-<名称>` | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design` | `@gzdc-project-onboarder` / `@gzdc-task-coder` |
 
 *(注：Claude Code 团队角色版的 `<插件清单名>` 为对应角色名，如 `gzdc-sdlc-techlead-claude`、`gzdc-sdlc-developer-claude` 等。)*
 
@@ -37,14 +37,13 @@
 | **`gzdc-sdlc-qa`** | `qa`<br/>*(`solo` 已内建至核心规则)* | `对已部署至 Dev 的待验收任务做审查与实测` | 在已部署环境 `{env}` 执行按单增量 `git diff` 审查 + `_sdlc/test/` 变更业务/接口/安全正负向实测，以及 `Prd` 无损只读 Smoke Test；不出冗余报告，非生产纯说明文档瑕疵就地直修，代码/配置问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务闭环。 |
 | **`gzdc-sdlc-archive`** | `solo`, `tech-lead` | `当前版本已正式上线，请执行发版收口归档` | 确认上线后自动将 `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、开启下一版 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端后安全删除本地 `{x.y.z}` 分支，运行 `audit-sdlc.py --mode post-archive` 终验。 |
 
-### 2. 4 个专职子智能体（Subagents）
+### 2. 2 个专职子智能体（Subagents）与 `<50ms` 确定性门禁脚本
 
-| 子智能体名称 | 装配角色 | 工具权限隔离 | 核心职责说明 |
+| 组件名称 | 装配角色 | 工具权限隔离 | 核心职责说明 |
 | :--- | :--- | :--- | :--- |
-| **`gzdc-project-onboarder`** | `solo`, `tech-lead` | 读写权限（`discover` 阶段严格只读） | **老项目接入管家**：两阶段工作——`discover` 只读盘点代码子项目、数据库、存量资产与全仓引用脚本；`apply` 统一将存量 SQL/部署/原型物理迁入 `_sdlc/`、同步全仓引用并返回精确的 `原路径 -> _sdlc 新路径` 对照表。 |
+| **`gzdc-project-onboarder`** | `solo`, `tech-lead` | 读写权限（`discover` 阶段严格只读） | **老项目接入管家**：支持 `.role.*.md` 零询问场景下的**单次直通 `apply`（盘点 + 迁入一气呵成，免双次冷启动）**及交互式 `discover` + `apply`；统一将存量 SQL/部署/原型物理迁入 `_sdlc/`、同步全仓引用并返回精确的 `原路径 -> _sdlc 新路径` 对照表。 |
 | **`gzdc-task-coder`** | `developer` | **同目录文件围栏读写**（禁用 `outline` MCP 与嵌套子智能体） | **同目录 `AllowedFiles` 聚类并发编码员**（仅团队版 `@Developer` 装配；`solo` 与 `1~2` 个轻量任务组直走主会话热上下文免冷启动）：在聚类后 `>= 3` 个独立组（或 `2` 个跨端重型组）且主控加好 `_sdlc/.parallel-lock` 时并发唤起，直接在主工作区各自零交集 `AllowedFiles` 内完成编码与定向单测（Hook 硬拦截写公共文件与 `git add/commit`）。 |
-| **`gzdc-deliverable-auditor`** | `tech-lead`, `developer`, `qa` | **纯只读工具**（禁用一切写文件工具） | **交付物深度合规审计员**（日常及 `solo` 模式统一由 `<50ms` `scripts/audit-sdlc.py --mode deliverable` 确定性脚本极速替代）：按需深度复核契约、原型与基线安全。 |
-| **`gzdc-release-gatekeeper`** | `tech-lead`, `ops`, `qa` | **纯只读工具**（禁用一切写文件工具） | **发版双模式深度守门官**（日常及 `solo` 模式统一由 `<50ms` `scripts/audit-sdlc.py --mode pre-release / post-archive` 极速替代）：按需深度复核发版前 `GO / NO-GO` 与归档收口完整性。 |
+| **`scripts/audit-sdlc.py`** | 全 5 角色内置（`SessionStart` 直注真实路径） | 零依赖纯只读确定性脚本（`<50ms`） | **三合一秒级合规与发版门禁**（全面替代旧版 `gzdc-deliverable-auditor` / `gzdc-release-gatekeeper` 子智能体冷启动）：支持 `--mode deliverable \| pre-release \| post-archive` 及 `--scrum-stdin` 管道校验。 |
 
 ---
 
@@ -70,8 +69,8 @@ flowchart TD
         S["init · design · scrum · db · infra · migrate-outline · ops · qa · archive"]
     end
 
-    subgraph L3["第 3 层：读写权限物理隔离的子智能体 (agents/)"]
-        A["project-onboarder (盘点迁入) · task-coder (同目录文件围栏并发编码) · deliverable-auditor (只读审计) · release-gatekeeper (只读守门)"]
+    subgraph L3["第 3 层：按需专职子智能体 (agents/) 与秒级门禁脚本"]
+        A["project-onboarder (单次盘点迁入) · task-coder (同目录文件围栏并发编码) · audit-sdlc.py (<50ms 三合一确定性把关)"]
     end
 
     H1 --> R --> L2 --> L3
