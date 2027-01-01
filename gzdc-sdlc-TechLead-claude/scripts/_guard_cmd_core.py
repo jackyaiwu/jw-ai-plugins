@@ -12,6 +12,7 @@ from typing import Any
 
 from _sdlc_utils import (
     OPS_ALLOWED_DB_FULL_DIR_RE,
+    PARALLEL_LOCK_REL,
     PRD_DEPLOY_LOCK_REL,
     PRD_DEPLOY_LOCK_RELS,
     build_pre_tool_decision,
@@ -24,15 +25,18 @@ from _sdlc_utils import (
     get_base_dir,
     get_configured_worktree_roots,
     get_frozen_patterns,
+    get_parallel_lock_protected_patterns,
     get_protected_full_patterns,
     has_active_archive_lock,
     has_active_init_lock,
+    has_active_parallel_lock,
     has_active_prd_deploy_lock,
     is_ops_allowed_env_config_dir,
     is_ops_initial_full_env_seed,
     is_qa_allowed_doc_dir,
     is_techlead_initial_sdlc_test_bootstrap,
     load_manifest,
+    match_parallel_lock_protected,
     matches_sdlc_pattern,
     resolve_host,
     resolve_role,
@@ -268,6 +272,50 @@ INLINE_SCRIPT_WRITE_PATTERNS = (
     re.compile(r"""open\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"][^'"]*[wa+]"""),
     re.compile(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*write_(?:text|bytes)\s*\("""),
     re.compile(r"""(?:writeFileSync|appendFileSync)\s*\(\s*['"]([^'"]+)['"]"""),
+    re.compile(r"""(?:shutil\.(?:copy2?|copyfile|move)|os\.(?:replace|rename))\s*\(\s*['"][^'"]+['"]\s*,\s*['"]([^'"]+)['"]"""),
+)
+INLINE_SCRIPT_DELETE_PATTERNS = (
+    re.compile(r"""(?:os\.(?:remove|unlink)|shutil\.rmtree|unlinkSync|rmSync)\s*\(\s*['"]([^'"]+)['"]"""),
+    re.compile(r"""Path\s*\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*unlink\s*\("""),
+)
+PARALLEL_SAFE_GIT_SUBCOMMANDS = frozenset(
+    {
+        "status",
+        "diff",
+        "log",
+        "show",
+        "rev-parse",
+        "ls-files",
+        "grep",
+        "blame",
+        "cat-file",
+        "symbolic-ref",
+        "describe",
+        "version",
+        "help",
+    }
+)
+PARALLEL_MUTATING_BRANCH_FLAGS = frozenset(
+    {
+        "-d",
+        "-D",
+        "--delete",
+        "-m",
+        "-M",
+        "--move",
+        "-c",
+        "-C",
+        "--copy",
+        "-f",
+        "--force",
+        "-u",
+        "--set-upstream-to",
+        "--unset-upstream",
+        "--edit-description",
+    }
+)
+PARALLEL_QUERY_BRANCH_FLAGS = frozenset(
+    {"--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
 )
 
 PRD_EXEC_RE = re.compile(
@@ -1103,6 +1151,12 @@ def extract_explicit_shell_write_targets_with_cwd_and_verbs(
                     if dest and dest != "/dev/null":
                         targets.append((effective_cwd, dest, "inline"))
 
+            for pat in INLINE_SCRIPT_DELETE_PATTERNS:
+                for im in pat.finditer(st):
+                    dest = im.group(1).strip()
+                    if dest and dest != "/dev/null":
+                        targets.append((effective_cwd, dest, "inline-delete"))
+
             verb, parts, idx, _ = parse_stage_verb_and_parts(st)
             if not verb:
                 continue
@@ -1508,7 +1562,12 @@ def check_dangerous_rm(
                 continue
 
             if rel_parts[0] == "_sdlc":
-                if not has_recursive and rel in ("_sdlc/.archive-lock", "_sdlc/.init-lock", "_sdlc/.prd-deploy-lock"):
+                if not has_recursive and rel in (
+                    "_sdlc/.archive-lock",
+                    "_sdlc/.init-lock",
+                    "_sdlc/.prd-deploy-lock",
+                    PARALLEL_LOCK_REL,
+                ):
                     continue
                 if (
                     role in ("solo", "tech-lead")
@@ -2303,6 +2362,8 @@ def _is_solo_safe_fast_cmd(
     manifest_cache: dict[str, dict],
 ) -> bool:
     """Zero-parse O(1) fast-allow for routine solo dev/lint/test/build/git commands when no hazard tokens exist."""
+    if any(has_active_parallel_lock(r) for r in roots):
+        return False
     if any(ch in cmd for ch in (">", "$", "`")):
         return False
     cmd_low = cmd.lower()
@@ -2437,6 +2498,179 @@ def check_workspace_path_bypasses(
     return list(dict.fromkeys(hard_reasons)), list(dict.fromkeys(confirm_reasons))
 
 
+def _is_readonly_git_branch_args(sub_args: list[str]) -> bool:
+    has_query_flag = False
+    positional: list[str] = []
+    i = 0
+    while i < len(sub_args):
+        arg = sub_args[i]
+        if arg in PARALLEL_MUTATING_BRANCH_FLAGS or arg.startswith(("--set-upstream-to=",)):
+            return False
+        if arg in ("--contains", "--no-contains", "--merged", "--no-merged", "--points-at"):
+            has_query_flag = True
+            i += 2 if (i + 1 < len(sub_args) and not sub_args[i + 1].startswith("-")) else 1
+            continue
+        if arg in ("--list", "-l"):
+            has_query_flag = True
+            i += 1
+            continue
+        if arg.startswith(tuple(f"{f}=" for f in PARALLEL_QUERY_BRANCH_FLAGS)):
+            has_query_flag = True
+            i += 1
+            continue
+        if arg.startswith(("--format=", "--sort=", "--color=", "--abbrev=")):
+            i += 1
+            continue
+        if arg in ("--format", "--sort") and i + 1 < len(sub_args):
+            i += 2
+            continue
+        if arg.startswith("-"):
+            if not arg.startswith("--") and any(ch in arg[1:] for ch in "dDmMcCfu"):
+                return False
+            i += 1
+            continue
+        positional.append(arg)
+        i += 1
+    return not positional or has_query_flag
+
+
+def check_parallel_lock_restrictions(
+    roots: list[str],
+    sanitized_cmd: str,
+    base_dir: str,
+    role: str,
+    wt_roots: list[str] | None,
+    explicit_write_triples: list[tuple[str, str, str]],
+) -> list[str]:
+    """Enforce `_sdlc/.parallel-lock` physical protection during same-directory parallel subagent windows:
+    1. Hard-block all state-mutating `git` subcommands (`add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `merge`, `push`, etc.);
+    2. Hard-block any shell write/delete targeting `protectedFiles` registered in `_sdlc/.parallel-lock`;
+    3. Allow standalone `rm -f _sdlc/.parallel-lock` by `developer`/`solo` to release the lock once subagents finish,
+       while hard-blocking lock tampering/overwrites or compound `rm _sdlc/.parallel-lock && git commit/...` bypasses.
+    """
+    active_lock_roots = [r for r in roots if has_active_parallel_lock(r)]
+    if not active_lock_roots:
+        return []
+
+    active_set = set(active_lock_roots)
+    hard_reasons: list[str] = []
+    git_mutating_cmds: list[str] = []
+
+    # 1. Inspect `git` commands across all execution subsegments
+    if re.search(r"\bgit\b", sanitized_cmd):
+        effective_cwd = base_dir
+        for raw_seg in split_exec_subsegments(sanitized_cmd):
+            seg = raw_seg.strip()
+            if not seg:
+                continue
+            try:
+                parts = shlex.split(seg, posix=True)
+            except Exception:
+                parts = seg.split()
+            if not parts:
+                continue
+            idx = 0
+            while idx < len(parts) and ("=" in parts[idx] or parts[idx] == "sudo"):
+                idx += 1
+            if idx >= len(parts):
+                continue
+            verb = os.path.basename(parts[idx])
+            if verb == "cd" and idx + 1 < len(parts):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
+                continue
+            if verb != "git":
+                continue
+
+            git_dir = effective_cwd
+            g_idx = idx + 1
+            while g_idx < len(parts):
+                tok = parts[g_idx]
+                if tok in ("-C", "--work-tree") and g_idx + 1 < len(parts):
+                    git_dir = resolve_cd_dir(git_dir, parts[g_idx + 1])
+                    g_idx += 2
+                    continue
+                if tok in ("-c", "--git-dir") and g_idx + 1 < len(parts):
+                    g_idx += 2
+                    continue
+                if tok.startswith(("--work-tree=",)):
+                    git_dir = resolve_cd_dir(git_dir, tok.split("=", 1)[1])
+                    g_idx += 1
+                    continue
+                if tok.startswith("-"):
+                    g_idx += 1
+                    continue
+                break
+            if g_idx >= len(parts):
+                continue
+
+            target_root = walk_up_for_sdlc(git_dir) if git_dir else (active_lock_roots[0] if active_lock_roots else "")
+            if target_root and target_root not in active_set:
+                continue
+
+            subcmd = parts[g_idx]
+            sub_args = parts[g_idx + 1 :]
+            if subcmd in PARALLEL_SAFE_GIT_SUBCOMMANDS:
+                continue
+            if subcmd == "branch" and _is_readonly_git_branch_args(sub_args):
+                continue
+            git_mutating_cmds.append(f"git {subcmd}")
+
+    for gm in dict.fromkeys(git_mutating_cmds):
+        hard_reasons.append(
+            f"并发编码窗口期（存在活跃 `_sdlc/.parallel-lock`）严禁执行 Git 写状态操作 (`{gm}`)，须待子智能体全部返回并由主控单独 `rm -f _sdlc/.parallel-lock` 后统一暂存提交"
+        )
+
+    # 2. Inspect explicit shell write/delete targets
+    protected_cache: dict[str, list[str]] = {}
+    touches_parallel_lock_delete = False
+    has_other_writes = False
+
+    for seg_cwd, wtarget, wverb in explicit_write_triples:
+        matched_root, _, rel_w = resolve_sdlc_target(roots, seg_cwd, wtarget, wt_roots)
+        if not matched_root or matched_root not in active_set or not rel_w:
+            if wtarget and strip_leading_dot_slash(wtarget) != PARALLEL_LOCK_REL:
+                has_other_writes = True
+            continue
+        clean_rel_w = strip_leading_dot_slash(rel_w)
+        if clean_rel_w == PARALLEL_LOCK_REL:
+            if role not in ("solo", "developer"):
+                hard_reasons.append(f"角色 `{role}` 严禁操作并发锁 `{PARALLEL_LOCK_REL}`")
+            elif wverb in ("rm", "unlink", "inline-delete"):
+                touches_parallel_lock_delete = True
+            else:
+                hard_reasons.append(
+                    "并发编码窗口期（存在活跃 `_sdlc/.parallel-lock`）严禁通过 Shell 覆写或篡改并发锁内容"
+                )
+            continue
+
+        has_other_writes = True
+        pats = protected_cache.get(matched_root)
+        if pats is None:
+            pats = get_parallel_lock_protected_patterns(matched_root)
+            protected_cache[matched_root] = pats
+        matched_pat = match_parallel_lock_protected(clean_rel_w, pats)
+        if matched_pat:
+            hard_reasons.append(
+                f"并发编码窗口期（`_sdlc/.parallel-lock`）严禁通过 Shell 修改或删除公共受保护文件 `{clean_rel_w}`（命中 `{matched_pat}`）"
+            )
+
+    if touches_parallel_lock_delete:
+        non_unlock_verbs: list[str] = []
+        for raw_seg in split_exec_subsegments(sanitized_cmd):
+            seg = raw_seg.strip()
+            if not seg:
+                continue
+            v_seg, _, _, _ = parse_stage_verb_and_parts(seg)
+            if v_seg and v_seg not in ("rm", "unlink", "cd", "true", "echo", "printf"):
+                non_unlock_verbs.append(v_seg)
+        if has_other_writes or git_mutating_cmds or non_unlock_verbs:
+            hard_reasons.append(
+                "解除 `_sdlc/.parallel-lock` 必须单独执行 `rm -f _sdlc/.parallel-lock`（严禁与修改其他文件、内联脚本或 Git 写命令合并在同一条复合命令中绕过并发门禁）"
+            )
+
+    return list(dict.fromkeys(hard_reasons))
+
+
 def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
     if not isinstance(payload, dict) or not payload:
         return build_pre_tool_decision(resolve_host(argv, {}), allow=True)
@@ -2530,6 +2764,16 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
     )
     hard_labels.extend(path_hard)
     confirmable_labels.extend(path_confirm)
+
+    parallel_hard = check_parallel_lock_restrictions(
+        roots,
+        sanitized_cmd,
+        base_dir,
+        role,
+        wt_roots,
+        explicit_writes,
+    )
+    hard_labels.extend(parallel_hard)
 
     if hard_labels:
         summary = "、".join(dict.fromkeys(hard_labels + catastrophic_labels + confirmable_labels))

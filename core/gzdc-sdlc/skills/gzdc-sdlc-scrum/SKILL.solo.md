@@ -1,7 +1,7 @@
 ---
 name: gzdc-sdlc-scrum
 description: >-
-  Lean solo Scrum workflow (local `_sdlc/scrum/` or Outline MCP): Task-First 9-column Sprint & 8-column Backlog,
+  Lean solo Scrum workflow (local `_sdlc/scrum/` or Outline MCP): Task-First unified 8-column Sprint & Backlog,
   direct hot-context `{x.y.z}` coding without `.WorkTree`, milestone states, and short-prefix Outline patches.
 ---
 
@@ -14,8 +14,8 @@ description: >-
    - `SessionStart` 已注入各页面 Document UUID 时直接调用 `outline` MCP `fetch` / `update_document`（免先读 `_ref.md`；建页正文不带 `# `，表格页传 `fullWidth: true`）。
    - **高速写表 4 条红线**：
      1. **严禁 `editMode: "append"` 追加表格行**（必先 `fetch` 表格末行原文，用 `editMode: "patch"` 替换为 `末行原文 + \n + 新任务行`，行间零空行）；
-     2. **短前缀改状态**：仅更新 `状态` 列时，`patch` 的 `findText` / `text` 仅截取替换前 8 列（`| <TaskID> | ... | <状态> | <依赖/波次> |`），不复读第 9 列 `实施详情`、禁传 `includeContent: true`；
-     3. **单物理行 + `<br>` + 禁裸 `|`**：每条任务严格单物理行、分段只用 `<br>`、反引号内外禁未转义裸 `|`（9 列 Sprint 行恒为 **10 个 `|`**，8 列 Backlog 行恒为 **9 个 `|`**）；
+     2. **短前缀改状态**：仅更新 `状态` 列时，`patch` 的 `findText` / `text` 仅截取替换前 7 列（`| <TaskID> | ... | <状态> |`；兼容存量 9 列旧表前 8 列），不复读最后一列 `实施详情`、禁传 `includeContent: true`；
+     3. **单物理行 + `<br>` + 禁裸 `|`**：每条任务严格单物理行、分段只用 `<br>`、反引号内外禁未转义裸 `|`（标准 8 列 Sprint / Backlog 行恒为 **9 个 `|`**，兼容存量 9 列旧表恒为 10 个 `|`）；
      4. **超 15 单温和提醒**：活跃 `sprint{x.y.z}` 累计 `> 15` 单时，顺手温和提醒用户可适时封版归档开新迭代。
 
 ---
@@ -37,12 +37,11 @@ description: >-
 
 ---
 
-## 3. 版本号与 9 列看板字段速查
+## 3. 版本号与统一 8 列看板字段速查
 
 - **纯数字版本号**：`{x.y.z}`（默认 `0.1.0`，十进制逢 9 进 1，如 `0.1.9` -> `0.2.0`）。
-- **列结构（兼容存量 8 列迭代页）**：
-  - **`sprint{x.y.z}`（9 列）**：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情`（`依赖/波次` 默认填 `-` 或前置依赖说明）
-  - **`Backlog`（8 列）**：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`（状态固定 `📥 待排期`）
+- **列结构（`sprint{x.y.z}` 与 `Backlog` 统一标准 8 列，向下兼容存量 9 列迭代页）**：
+  - **`sprint{x.y.z}` & `Backlog`（统一 8 列）**：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`（`Backlog` 状态固定 `📥 待排期`）
   - **任务ID**：`Backlog` 为 `{短码}-BL-{4位流水}`；Sprint 为 `{短码}-S{x.y.z}-{3位流水}`（定号后终身不变）。
   - **类型（4 态）**：`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`；**优先级**：`🔥 紧急` / `🔷 正常` / `🔽 较低`。
   - **`solo` 常用里程碑状态**：`👀 待PO确认` → `🟡 Dev开发中`（可选） → `✅ QA通过({env})` / `✅ 已验证({env})` → `⏳ 待PO批准上线`（`prd` 发布前） → `🟢 已上线`（砍单：`🚫 已取消`；同时完全向下兼容团队 15 态全部状态值）。

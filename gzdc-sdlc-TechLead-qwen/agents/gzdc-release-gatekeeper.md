@@ -45,6 +45,6 @@ disallowedTools:
 1. **DB `full/` 合流验证** *(有库时)*：`delta/{x.y.z}/` 下的 `01_DDL` 与 `02_Seed*` 已合流进 `full/`，`03_Data*.sql` 保留在 `delta/{x.y.z}/` 未混入 `full_02_Seed`。
 2. **Sprint 归档验证**：`sprint{x.y.z}` 已归档至 `completed`，所有条目均为 `🟢 已上线`（砍单保留 `🚫 已取消`），零遗漏延期任务。
 3. **下一版本与事实源同步验证**：`sprint{next}`（及 Outline `_ref.md`）、空 `db/**/delta/{next}/` 已就绪，`manifest.json` 已升至 `{next}`，`render-sdlc-readme.py --check` 零漂移，临时锁已删除。
-4. **Git 合流与清理验证** *(启用 Git 时)*：`{x.y.z}` 已合并回 `<devBranch>` 并打 `{x.y.z}` Tag 推送，本地与远端 `{x.y.z}` 临时分支及 Task worktree 已清理。
+4. **Git 合流与清理验证** *(启用 Git 时)*：`{x.y.z}` 已合并回 `<devBranch>` 并打 `{x.y.z}` Tag 推送，本地与远端 `{x.y.z}` 临时分支及所有临时锁文件已清理。
 
 输出总判定：**`ARCHIVE PASS`** 或 **`INCOMPLETE`** + 逐项缺失清单。

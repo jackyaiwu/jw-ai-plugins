@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.11.0](https://img.shields.io/badge/Version-2.11.0-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.12.0](https://img.shields.io/badge/Version-2.12.0-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 **让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**
@@ -18,7 +18,7 @@
 
 | 没有它时，AI 写项目的常见痛点 | 用上 `GZDC SDLC` 后，直接做到了什么 |
 | :--- | :--- |
-| **1. 需求散在聊天里，边猜边写越改越乱**<br/>几轮对话后上下文丢失，改东坏西，写一半还不停弹窗反问打断思路。 | **先锁任务契约，再一口气自动写完**<br/>改代码前先把任务方案对齐落盘（支持本地 Markdown 或 [Outline](https://github.com/outline/outline) 知识库）；个人 `solo` 模式直接在当前版本分支热上下文极速直通开发（多角色团队版支持 `.WorkTree` 并行隔离开发），**写码途中零打断**。 |
+| **1. 需求散在聊天里，边猜边写越改越乱**<br/>几轮对话后上下文丢失，改东坏西，写一半还不停弹窗反问打断思路。 | **先锁任务契约，再一口气自动写完**<br/>改代码前先把任务方案对齐落盘（支持本地 Markdown 或 [Outline](https://github.com/outline/outline) 知识库）；个人 `solo` 模式直接在当前版本分支热上下文极速直通开发（多角色团队版支持免 `.WorkTree` 同目录 `AllowedFiles` + `_sdlc/.parallel-lock` 聚类并发开发），**写码途中零打断**。 |
 | **2. 前端界面没对清，盲写几千行全返工**<br/>还没看清页面长什么样，AI 就直接生成一堆前端业务代码，跑起来发现不对只能推翻重来。 | **1:1 产品保真纯 HTML 原型先行，大小改动按模式提速**<br/>改界面生成浏览器双击直开的 1:1 真实产品 HTML 交互原型（情景切换/重置等演示辅助统一隔离于页面正上方双重标注顶栏，支持自动同步本机 Web 目录生成预览链接）；个人 `solo` 模式支持**新页面先确认原型、局部小改/修 Bug 免打断直通**（团队版保持全量前置 PO 确认）。 |
 | **3. 忘写增量 SQL、误改生产配置导致炸库**<br/>改了代码却漏写数据库迁移脚本，或者没核查生产存量数据就直接跑脚本覆盖线上。 | **数据库与多环境部署“基线 + 增量”双轨演进**<br/>已上线生产基线（`full/`）研发期物理禁改，本版改动统一归口增量目录（`delta/`）；**部署前自动对比目标库真实存量数据**，正式上线后一键合流归档并打 Git Tag。 |
 | **4. 靠提示词拦不住删库、越权与“裁判自己改代码”**<br/>叮嘱 AI“别删库、别动废弃老目录”经常失效；多 AI 协作时测试员测出 Bug 自己下场乱改源码。 | **代码级安全硬门禁 + 多 AI 物理分权**<br/>内置零依赖 Python Hook，物理拦截高危删库/强推、触碰冻结目录与篡改生产基线；同时提供 **单人全栈版** 与 **4 角色物理隔离团队版**（架构、开发、运维、测试各司其职）。 |
@@ -38,7 +38,7 @@
 
 ```mermaid
 flowchart LR
-    A["1. 对齐需求与原型<br/>_sdlc/scrum & design"] --> B["2. 热上下文直通编码 (团队版 Worktree 并行)<br/>自动写代码 + 单测 + 增量 SQL"]
+    A["1. 对齐需求与原型<br/>_sdlc/scrum & design"] --> B["2. 免 Worktree 直通 / 同目录聚类并发编码<br/>自动写代码 + 单测 + 增量 SQL"]
     B --> C["3. 存量数据核查与部署<br/>_sdlc/deploy (Dev/Test/UAT/Prd)"]
     C --> D["4. 审查实测与缺陷闭环<br/>零废话报告 · Bug 直落迭代单"]
     D --> E["5. 上线一键归档<br/>增量合流基线 + Git 合分支打 Tag"]
@@ -55,7 +55,7 @@ flowchart LR
 └── test/                        # 4. 验收测试：验收与 E2E 测试唯一目录（初始化含 .gitkeep；QA 仅查此处决定是否有自动化用例要跑）
 ```
 
-> 📖 想看 `_sdlc/` 完整目录树、`manifest.json` 字段、15 态角色+多环境任务流转、Git `.WorkTree` 隔离机制及老项目自动迁入细则？请点击查看 👉 **[《`_sdlc/` 极简四域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)**
+> 📖 想看 `_sdlc/` 完整目录树、`manifest.json` 字段、统一 8 列 15 态角色+多环境任务流转、免 `.WorkTree` 同目录 `AllowedFiles` 并发隔离机制及老项目自动迁入细则？请点击查看 👉 **[《`_sdlc/` 极简四域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)**
 
 ---
 
@@ -142,7 +142,7 @@ git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plu
 
 | 文档专页 | 适合谁看 / 包含哪些内容 |
 | :--- | :--- |
-| **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)** | `_sdlc/` 完整目录树、`manifest.json` 配置、老项目自动迁入机制、Scrum 9 列波次 Sprint / 8 列 Backlog 4 类 15 态角色+环境显式规则、严格零重叠分波并行 Git `.WorkTree` 隔离机制、HTML 原型分级确认与 DB/Infra 双轨合流细则。 |
+| **[《`_sdlc/` 极简四域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)** | `_sdlc/` 完整目录树、`manifest.json` 配置、老项目自动迁入机制、Scrum 统一 8 列（兼容存量 9 列）4 类 15 态角色+环境显式规则、免 `.WorkTree` 同目录 `AllowedFiles` + `_sdlc/.parallel-lock` 聚类并发机制、HTML 原型分级确认与 DB/Infra 双轨合流细则。 |
 | **[《命令大全、四层架构与 Python Hook 安全门禁详解》](./docs/commands-and-architecture.md)** | 四大平台命令前缀对照、全部 **9 个 Skills + 4 个 Subagents** 参数速查、四层协同架构图、Python Hook 高危拦截与本地降噪规则、五角色物理权限矩阵。 |
 | **[《多 AI 角色组团协同开发指南（1 PO + 4 Agents）》](./README_TEAM.md)** | 为什么多 AI 协作必须物理分权、`@Tech-Lead / @Developer / @Ops / @QA` 跨服务器接力时序图、`agent-hub` 零询问初始化与 **16 个团队角色专用插件**安装指南。 |
 | **[《参与贡献与构建指南 (`CONTRIBUTING.md`)》](./CONTRIBUTING.md)** | 单核源码 `core/gzdc-sdlc/` 如何零依赖一键编译出 20 个插件包，以及如何运行全套单元测试提交 PR。 |

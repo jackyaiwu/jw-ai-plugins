@@ -277,7 +277,6 @@ def render_readme_markdown(root: str, manifest: dict[str, Any], custom_notes: st
     git_cfg = manifest.get("git") if isinstance(manifest.get("git"), dict) else {}
     git_enabled = bool(git_cfg.get("enabled", True))
     dev_branch = str(git_cfg.get("devBranch") or "dev").strip() if git_enabled else "none"
-    wt_root = str(git_cfg.get("worktreeRoot") or "../.WorkTree").strip() if git_enabled else "none"
 
     envs_dict = manifest.get("environments") if isinstance(manifest.get("environments"), dict) else {}
     env_names = list(envs_dict.keys())
@@ -313,7 +312,7 @@ def render_readme_markdown(root: str, manifest: dict[str, Any], custom_notes: st
         [
             f"| **部署环境列表 (`environments`)** | {env_list_str} | 按项目实际启用环境登记（`agent-hub` 托管模式下不含 `local`） |",
             f"| **数据库实例 (`databases`)** | {db_str} | 对应 `_sdlc/deploy/db/<db_id>/`（无数据库填 `none`） |",
-            f"| **Git 工作流 (`git.enabled`)** | `{'enabled' if git_enabled else 'disabled'}` | 开发基准分支：`{dev_branch}`；Worktree 根目录：`{wt_root}` |",
+            f"| **Git 工作流 (`git.enabled`)** | `{'enabled' if git_enabled else 'disabled'}` | 开发基准分支：`{dev_branch}` |",
             f"| **原型预览 Web Server (`designPreview`)** | {dp_str} | 本机目录 + 域名前缀（未启用或纯后端为 `none`） |",
             "",
             "---",

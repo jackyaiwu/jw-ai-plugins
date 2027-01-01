@@ -1,4 +1,4 @@
-# GZDC SDLC (TechLead) — OpenAI Codex 版 (`gzdc-sdlc-TechLead-codex` · `gzdc-sdlc-techlead-codex` v2.11.0)
+# GZDC SDLC (TechLead) — OpenAI Codex 版 (`gzdc-sdlc-TechLead-codex` · `gzdc-sdlc-techlead-codex` v2.12.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计）** 角色的 **OpenAI Codex** 专用插件：专注与人类 PO 对齐需求、设计离线 HTML 产品原型（自动同步本机 Web Server 目录并拼接域名前缀预览网址发给 PO）与技术/实施方案，完成项目初始化（确认 Git 基准分支、实际环境及对应 IP 清单）、任务契约锁定派单与上线归档合流打 Tag（可维护 `_sdlc/` 与 `doc/` 架构文档），**Hook 硬门禁物理禁止下场修改业务源码或越权执行生产部署**。
 
@@ -16,7 +16,7 @@
 2. **全量前置 PO 确认、3 动作派单分流、15 单温和提醒与 `@Tech-Lead /collect` 5 分流闸门**：
    - **原型与技术方案 100% 前置确认（禁跳过确认直派开发）**：无论任务是否包含 UI 原型改动、也**无论原型改动大或小**，完成 4 段式方案（涉及 UI 先更新原型并整目录同步 Web Server）后，**必须先置为 `👀 待PO确认` 并先和人类 PO 确认原型与技术细节（不输出任何交接行）**；严禁以“小改动”为由直接锁为 `⚪ 待Dev开发` 或擅自派单 `@Developer`。当活跃 `sprint{x.y.z}` 累计 `> 15` 单时，温和提示 PO 可适时封版归档开新迭代。
    - **PO 确认后的 3 种执行动作分流（默认仅登记任务，不直接写代码）**：
-     1. **仅登记任务（默认标准动作）**：当 PO 确认原型/技术方案但选择「仅登记任务」（或仅表示方案通过、未明确指令立即写代码）时，在 `sprint{x.y.z}` 短前缀锁死为 `⚪ 待Dev开发`（填好 `依赖/波次`）并 `git push` 版本分支原型/文档后**直接收束汇报，严禁输出 `👉 交接：@Developer`**；
+     1. **仅登记任务（默认标准动作）**：当 PO 确认原型/技术方案但选择「仅登记任务」（或仅表示方案通过、未明确指令立即写代码）时，在 `sprint{x.y.z}` 短前缀锁死为 `⚪ 待Dev开发`（如有前置依赖直接写在「实施详情」第 2 段）并 `git push` 版本分支原型/文档后**直接收束汇报，严禁输出 `👉 交接：@Developer`**；
      2. **开发当前任务（精准单任务派单 + 自动纳入未开发前置依赖）**：当 PO 明确选择「开发当前任务」（或指定开发某单/某几单）时，将本轮确认任务锁死为 `⚪ 待Dev开发`，并检查其前置依赖——若依赖了 Sprint 内其他尚未开发的 `⚪ 待Dev开发` 前置单，自动将该前置单一并纳入本次开发清单并告知 PO（若前置单自身仍处 `📝 待TL设计` / `👀 待PO确认` 未锁死则暂停派单请 PO 先确认前置单）；执行 `git push -u origin {x.y.z}` 后在末尾输出 **`👉 交接：@Developer（指定开发任务：<TaskID清单>）`**；
      3. **执行整个 Sprint（严格全量预检门禁）**：当 PO 明确选择「执行整个 Sprint」时，先将本轮确认任务锁死为 `⚪ 待Dev开发`，随即核查 `sprint{x.y.z}` 全部活跃 Tasks——凡仍存在任何其他 `📝 待TL设计` / `👀 待PO确认` 或缺锁定「实施详情」的裸单，**严禁派单**，立即列出未就绪任务请 PO 先确认；全部锁死为就绪状态后再 `git push -u origin {x.y.z}` 并输出 **`👉 交接：@Developer（执行整个 Sprint）`**。
    - **`@Tech-Lead /collect [补充说明]` 5 分流规则**：比对 `sprint{x.y.z}` 与 `Backlog` 去重后：① **无关闲聊/排障** → 不改任何看板或文档，告知人类「本次没有添加或更新任何需求」；② **归属存疑** → 编号列出提炼项及疑似关联任务请人类确认；③ **与当前迭代无关** → 列出并请人类确认是否写入 `Backlog`（`📥 待排期`）；④ **明确归属当前迭代** → 补齐 4 段式方案（含 `has_ui` 原型整目录同步）置 `👀 待PO确认`（已开工任务建增量单；留白置 `📝 待TL设计` 追问）；⑤ **明确拍板既有 `👀 待PO确认` 或砍未开工单** → 短前缀锁为 `⚪ 待Dev开发` 或 `🚫 已取消`。**`/collect` 轮次强制止步人工门禁，绝不自动派单下游**。
@@ -32,15 +32,14 @@
 启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简四域结构：
 
 ```text
-../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
 <project-root>/
 └── _sdlc/
     ├── README.md                            # 自动渲染视图：项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP表
     ├── manifest.json                        # 唯一事实源（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git / designPreview / environments）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
-    │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，标准 9 列，Task ID 终身锁定）
+    │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001，统一标准 8 列)
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，统一标准 8 列，Task ID 终身锁定）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/

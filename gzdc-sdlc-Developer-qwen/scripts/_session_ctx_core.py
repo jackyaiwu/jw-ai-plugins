@@ -43,8 +43,8 @@ ROLE_BANNERS = {
     "developer": (
         "当前角色模式：`@Developer`（实现与自测 · 业务代码、单测与 `01_DDL`/`02_Seed` 开发者）—— "
         "平台 `configRevision` 一致后，严格按上游派单范围（指定 `<TaskID>` 清单自动带上未开发前置依赖单、不动其他已登记单，或执行整个 Sprint）及已锁定「实施详情」与原型真实产品区（忽略 `data-prototype-only=\"true\"` 顶栏，优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`）："
-        "严格零重叠分波后，当波仅 1 单直接在 `{x.y.z}` 热上下文直通，当波并发 `>= 2` 单时建 `../.WorkTree` 并发唤起 `gzdc-task-coder` 并串行合并即删 worktree（`deploy/infra/`、分环境 `02_Seed_{env}` 与 `03_Data*` 归 `@Ops`，严禁越权）；"
-        "全波次合流后跑 1 次全量测试构建 + `audit-sdlc.py --mode deliverable` 秒级自检（严禁停在自审 `PASS` 提前退出），Outline 短前缀（仅前 8 列）置为 `🚀 待Ops部署`、`git push origin {x.y.z}` 并输出 `👉 交接：@Ops`。"
+        "开工先短前缀打卡置 `🟡 Dev开发中`；免建 `.WorkTree`——同文件任务聚类（Cluster）后，`1~2` 个常规组直接在 `{x.y.z}` 主工作区热上下文一气呵成写完，`>= 3` 个独立组（或 `2` 个跨前后端重型模块组）时先写临时 `_sdlc/.parallel-lock`（登记公共禁改文件）再同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder` 子智能体，返回后立即 `rm -f _sdlc/.parallel-lock` 由主控补齐公共入口（`deploy/infra/`、分环境 `02_Seed_{env}` 与 `03_Data*` 归 `@Ops`，严禁越权）；"
+        "统一跑 1 次全量测试构建 + `audit-sdlc.py --mode deliverable` 秒级自检（严禁停在自审 `PASS` 提前退出），短前缀（标准 8 列前 7 列，兼容 9 列旧表前 8 列）置为 `🚀 待Ops部署`、`git commit & push origin {x.y.z}` 并输出 `👉 交接：@Ops`。"
     ),
     "ops": (
         "当前角色模式：`@Ops`（基础设施编排、数据迁移与远端多环境部署负责人）—— "
@@ -84,17 +84,16 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
         if not git_cfg["enabled"]:
             return "Git 工作流：已禁用（纯本地文件修改模式，跳过分支/worktree/tag/push 操作）。"
         dev_branch = str(git_cfg.get("devBranch") or "").strip()
-        wt_root = str(git_cfg.get("worktreeRoot") or "../.WorkTree").strip() or "../.WorkTree"
         if dev_branch:
             cur_br = read_git_head_branch(root)
             cur_br_note = f"，当前分支：`{cur_br}`" if cur_br else ""
+            header = f"Git 工作流：已启用（开发基准分支：`{dev_branch}`{cur_br_note}）。"
             if role == "solo":
                 return (
-                    f"Git 工作流：已启用（开发基准分支：`{dev_branch}`{cur_br_note}）。"
+                    f"{header}"
                     f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支并在该分支热上下文直通开发（免建 `.WorkTree`）；"
                     f"归档时合并回 `{dev_branch}`、打 `{ver_hint}` tag 推送后删本地 `{ver_hint}` 分支。"
                 )
-            header = f"Git 工作流：已启用（开发基准分支：`{dev_branch}`，Worktree 根目录：`{wt_root}`{cur_br_note}）。"
             if role == "tech-lead":
                 return (
                     f"{header}"
@@ -105,7 +104,7 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
                 return (
                     f"{header}"
                     f"`@Developer` 职责：先 `git fetch origin --prune --tags` + `git show origin/{dev_branch}:_sdlc/manifest.json` 免切分支读最新版本号，"
-                    f"检出 `{ver_hint}`（单任务或单单波次直通；当波并发 >= 2 时在本机 `{wt_root}` 建 worktree 独立开发并合并回本机 `{ver_hint}` 后删 worktree），"
+                    f"检出 `{ver_hint}`（免建 `.WorkTree`：1~2 个常规任务组直接在主工作区热上下文写完；>= 3 个聚类组或 2 个跨端重型组时写临时 `_sdlc/.parallel-lock` 同目录并发唤起 `gzdc-task-coder`，删锁后统一构建提交），"
                     f"置为 `🚀 待Ops部署` 推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}`）。"
                 )
             if role == "ops":
@@ -122,7 +121,7 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
                 )
             return (
                 f"{header}"
-                f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支（当波并发 >= 2 在 `{wt_root}` 建 worktree 开发合并回 `{ver_hint}` 后删 worktree）；"
+                f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支并在主工作区开发（免建 `.WorkTree`）；"
                 f"归档时合并回 `{dev_branch}`、打 `{ver_hint}` tag 推送后删本地 `{ver_hint}` 分支。"
             )
 
@@ -219,7 +218,7 @@ def summarize_root(root: str, multi: bool, role: str, scripts_dir: str) -> str:
                 else ""
             )
             parts.append(
-                f"Scrum 托管于 Outline（详见 `_sdlc/scrum/_ref.md`{uuid_hint}；改状态/波次仅 patch 前 8 列且禁传 `includeContent: true`，严禁在本地 `_sdlc/scrum/` 新建实体文件）。"
+                f"Scrum 托管于 Outline（详见 `_sdlc/scrum/_ref.md`{uuid_hint}；改状态仅 patch 前 7 列［兼容存量 9 列旧表前 8 列］且禁传 `includeContent: true`，严禁在本地 `_sdlc/scrum/` 新建实体文件）。"
             )
         else:
             parts.append("Scrum 为外部引用模式（详见 `_sdlc/scrum/_ref.md`，严禁在本地 `_sdlc/scrum/` 新建实体文件）。")

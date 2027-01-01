@@ -27,7 +27,7 @@ description: >-
 - **分支 1：`agent-hub` 团队角色环境（存在 `.role.*.md`）—— 100% 零询问直通**：
   - **严禁向人类 PO 提问确认任何初始化参数**！全部采用 `.role.*.md` 下发值 + 第 1 步代码扫描结果：
     - `hubConfigRevision`：写入 `.role.*.md` 的 `configRevision`；
-    - `git`：`{"enabled": true, "devBranch": "<devBranch>", "worktreeRoot": "../.WorkTree"}`；
+    - `git`：`{"enabled": true, "devBranch": "<devBranch>"}`；
     - `designPreview`：纯后端项目强制记 `"none"`（`{"mode": "none"}`）；含前端 UI 子项目取 `.role.*.md` 下发的 `targetDir` 与 `domainPrefix`；
     - `environments`：严格取 `.role.*.md` 下发的远端部署环境结构化映射（**严禁在 `manifest.json` 中写入 `local` 环境**，但若存量仓库已有本地调试编排迁入 `_sdlc/deploy/infra/local/`，物理保留该目录不归档）；
     - `Scrum 托管方式`：`scrumBackend: outline` 时锁定 Outline 云端模式（根目录取 `outlineRootFolder`），否则锁定本地 `_sdlc/scrum/` 模式。

@@ -30,13 +30,13 @@ flowchart TD
     end
 
     subgraph L1["第 1 层：常驻全局铁律 (rules/AGENTS.md)"]
-        R["8 条极简纪律<br/>按需激活 · 三域隔离 · Git 版本分支与 .WorkTree 隔离开发 · Task-First 纯数字版本 · file:// 原型 · DB/Infra 双轨"]
+        R["8 条极简纪律<br/>按需激活 · 四域隔离 · 免 Worktree 同目录聚类并发编码 · 统一 8 列纯数字版本 · file:// 原型 · DB/Infra 双轨"]
     end
 
     subgraph L2["第 2 层：按角色装配的 SOP 技能 / 命令 (skills/)"]
         S1["gzdc-sdlc-init<br/>代码自动识别 · agent-hub 零询问 / solo 一次确认 · 存量统一迁入 _sdlc/"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
-        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · 零重叠分波并行 ../.WorkTree 开发与合并清理 · 9 列波次 4 类型 15 态 Scrum"]
+        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · 免 .WorkTree 同目录聚类并发与 .parallel-lock 门禁 · 统一 8 列 4 类型 15 态 Scrum"]
         S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (同步本机目录并发域名前缀网址) ↔ 按需流程图"]
         S4["gzdc-sdlc-db<br/>多库 DB 双轨 (01_DDL / 02_Seed / 03_Data)"]
         S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 按需 local/dev/test/uat/prd)"]
@@ -47,7 +47,7 @@ flowchart TD
 
     subgraph L3["第 3 层：4 个专职子智能体 (agents/ · 按角色裁剪)"]
         A1["gzdc-project-onboarder<br/>两阶段管家：discover 只读盘点 + apply 统一迁入 _sdlc/ 并汇报迁移路径"]
-        A4["gzdc-task-coder<br/>单任务 Worktree 并行编码员 (同波文件围栏 + 定向轻量自测)"]
+        A4["gzdc-task-coder<br/>同目录 AllowedFiles 聚类并发编码员 (_sdlc/.parallel-lock + 定向轻量自测)"]
         A2["gzdc-deliverable-auditor<br/>4 项只读交付审计 (含双源一致性与无库免检)"]
         A3["gzdc-release-gatekeeper<br/>发版前 Go/No-Go 与上线后收口守门官"]
     end

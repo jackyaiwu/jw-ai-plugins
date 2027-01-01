@@ -30,7 +30,7 @@ description: >-
 
 ### 第 2 步：延期任务迁出与 Sprint 归档
 1. 未上线延期任务先迁入 `sprint{next}`（或退回 `Backlog` 置 `📥 待排期`，原任务 ID 不变）；`🚫 已取消` 保留在本迭代归档留痕；
-2. 将本次发布条目状态更新为 **`🟢 已上线`**（Outline 模式用短前缀 `editMode: "patch"` 仅替换前 8 列，禁 `includeContent: true`）；
+2. 将本次发布条目状态更新为 **`🟢 已上线`**（Outline 模式用短前缀 `editMode: "patch"` 仅替换前 7 列［兼容存量 9 列旧表前 8 列］，禁 `includeContent: true`）；
 3. 本地模式移入 `_sdlc/scrum/completed/sprint{x.y.z}.md` 并更新 `_sdlc/scrum/README.md`；Outline 模式 `move_document` 移入 `completed` 下（图标 `🏁`）并更新 `迭代管理` 总览页。
 
 ### 第 3 步：开启下一迭代、更新 `manifest.json` 并重绘 `_sdlc/README.md`

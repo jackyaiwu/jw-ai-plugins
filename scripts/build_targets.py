@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.11.0"
+PLUGIN_VERSION = "2.12.0"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -75,7 +75,7 @@ ROLE_CONFIGS: dict[str, dict] = {
         "short_desc": "Fast, ultra-lean 4-domain local SDLC workflow & safety hooks (Solo full-stack, zero .WorkTree)",
         "description_tpl": (
             "Fast, ultra-lean multi-subproject SDLC workflow plugin (Solo local full-stack mode) governing _sdlc/manifest.json (Golden Source), rendered _sdlc/README.md, and 4 core folders: "
-            "scrum/ (9-column Sprint & 8-column Backlog 4-type milestone Task-First sprints via local markdown or Outline MCP with direct hot-context {{x.y.z}} coding without .WorkTree overhead, plus {migrate_cmd}), "
+            "scrum/ (unified 8-column Sprint & Backlog 4-type milestone Task-First sprints via local markdown or Outline MCP with direct hot-context {{x.y.z}} coding without .WorkTree overhead, plus {migrate_cmd}), "
             "design/ (1:1 product-faithful modular offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server with domainPrefix preview URLs, tiered confirmation allowing fast-track minor tweaks/bugfixes, and default-exempt flow-*.html), "
             "deploy/ (db/ full/delta baselines + flat infra/ across local/dev/test/uat/cs/prd with live DB migration checks, in-place verification/fix without defect-task ping-pong, <50ms audit-sdlc.py gates, and _ref.md external references), and test/ (centralized acceptance & E2E test suite)."
         ),
@@ -98,7 +98,7 @@ ROLE_CONFIGS: dict[str, dict] = {
             "Role-isolated @Tech-Lead (Technical Leader: Product Prototype & Technical Solution Design) SDLC plugin for 1-PO + 4-Agent teams: "
             "confirms Git devBranch, local Web Server directory + domainPrefix, and actual environments/IPs (e.g. dev+prd or uat+prd) with PO, "
             "cuts Sprint {{x.y.z}} branch, designs 1:1 product-faithful _sdlc/design/ offline HTML prototypes (isolating all prototype-only switchers/resets/presets/flow links into a dual-labeled top bar above the real product page) and shares direct preview URLs with PO, audits all Sprint tasks before development starts "
-            "(confirming prototypes & technical details with PO via '📝 待TL设计' -> '👀 待PO确认' -> '⚪ 待Dev开发' for any newly added tasks missing '实施详情'), locks concrete 9-column Wave-aware 4-type 15-state Scrum contracts (via local markdown or Outline MCP / {migrate_cmd}), "
+            "(confirming prototypes & technical details with PO via '📝 待TL设计' -> '👀 待PO确认' -> '⚪ 待Dev开发' for any newly added tasks missing '实施详情'), locks concrete unified 8-column 4-type 15-state Scrum contracts (via local markdown or Outline MCP / {migrate_cmd}), "
             "dispatches to @Developer only per PO's chosen action (default register-only into Sprint, targeted single-task dispatch with undeveloped prerequisites, or full-Sprint dispatch after pre-check), summarizes stage completion to PO whenever @QA hands back all-'✅ QA通过({{env}})', and executes post-release archive merge/tag/push/branch-cleanup after PO confirmation — strictly blocked from creating .WorkTree, editing business source code, or running prd deployments."
         ),
         "skills": (
@@ -125,12 +125,12 @@ ROLE_CONFIGS: dict[str, dict] = {
         "manifest_infix": "developer-",
         "display_suffix": " (Developer)",
         "role_title": "@Developer 实现与自测版 · developer",
-        "short_desc": "SDLC Developer role plugin: zero-overlap Wave parallel .WorkTree coding, unit tests, 01_DDL/02_Seed deltas & self-audit",
+        "short_desc": "SDLC Developer role plugin: zero-.WorkTree same-directory AllowedFiles + .parallel-lock cluster coding, unit tests, 01_DDL/02_Seed deltas & self-audit",
         "description_tpl": (
             "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.developer.md configRevision parity against Golden Source _sdlc/manifest.json first, "
-            "pulls locked Sprint {{x.y.z}} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, computes strict zero-overlap Waves into the '依赖/波次' column and dispatches parallel gzdc-task-coder subagents "
-            "across isolated sibling ../.WorkTree worktrees ('🟡 Dev开发中': business code, targeted unit tests, and code-coupled 01_DDL.sql / universal 02_Seed.sql), serially merges back into local {{x.y.z}} and removes worktrees, "
-            "runs a unified full test/build gate + deliverable auditor, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering deploy/infra/, 03_Data migrations, prototypes, manifest/README baselines, or production full/ assets."
+            "pulls locked Sprint {{x.y.z}} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, marks '🟡 Dev开发中' via short-prefix patch, clusters same-file tasks and runs 1~2 lightweight clusters directly in hot context or dispatches parallel gzdc-task-coder subagents "
+            "in the same workspace with disjoint AllowedFiles and a physical _sdlc/.parallel-lock protecting shared entry files and blocking premature git commits (zero .WorkTree overhead), unlocks and runs 1 unified full test/build gate + <50ms audit-sdlc.py, "
+            "and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering deploy/infra/, 03_Data migrations, prototypes, manifest/README baselines, or production full/ assets."
         ),
         "skills": (
             "gzdc-sdlc-scrum",
@@ -138,11 +138,11 @@ ROLE_CONFIGS: dict[str, dict] = {
         ),
         "agents": ("gzdc-deliverable-auditor", "gzdc-task-coder"),
         "suggested_prompts": [
-            "切到当前版本分支 git pull 拉取最新契约，在项目同级 ../.WorkTree 按 Task 独立完成业务代码、01_DDL/02_Seed 增量脚本与单测，合并回版本分支并删除 worktree，置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
-            "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的业务代码/01_DDL 缺陷），在 ../.WorkTree 修复并补单测，合并清理 worktree 后将任务置为 🚀 待Ops部署并 git push 转交 @Ops",
-            "提测 git push 前，请调用 gzdc-deliverable-auditor 自检本次改动与 _sdlc 契约是否完全对齐",
+            "切到当前版本分支 git pull 拉取最新契约，先打卡置为 🟡 Dev开发中，免建 .WorkTree 完成业务代码、01_DDL/02_Seed 增量脚本与单测（多组重型任务自动加 _sdlc/.parallel-lock 同目录按 AllowedFiles 并发后删锁统一构建），置为 🚀 待Ops部署后 git push 转交 @Ops 部署",
+            "切到当前版本分支 git pull 查看 🔧 待Dev修复 任务（@QA 新增的 🐛 缺陷单或 @Ops 打回的业务代码/01_DDL 缺陷），先置为 🟡 Dev开发中，在主工作区修复并补单测，全量自测通过后置为 🚀 待Ops部署并 git push 转交 @Ops",
+            "提测 git push 前，请运行 audit-sdlc.py --mode deliverable（或调用 gzdc-deliverable-auditor）自检本次改动与 _sdlc 契约是否完全对齐",
         ],
-        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下按「严格零重叠分波」自动规划 `Wave 1..K` 并并发唤起 `gzdc-task-coder` 子智能体在项目同级 `../.WorkTree` 中并行隔离开发，串行合并清理后统一跑全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。",
+        "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Developer`（全栈业务编码 + 单测与 `01_DDL`/`02_Seed` 模型开发者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下**免建 `.WorkTree`**——开工先短前缀置为 `🟡 Dev开发中`，将修改同一核心文件的任务聚类打包（Cluster）：`1~2` 个常规轻量组直接主会话热上下文一气呵成写完，`>= 3` 个独立组（或 `2` 个跨前后端重型模块组）时先写物理硬锁 `_sdlc/.parallel-lock`（Hook 硬拦截写公共文件与 `git add/commit/checkout/push`）再同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder` 子智能体，删锁收尾后统一跑 1 次全量构建自检并推进至 `🚀 待Ops部署` 转交 `@Ops` 部署（部署编排 `deploy/infra/` 与 `03_Data` 存量迁移归 `@Ops` 维护），**Hook 硬门禁禁止篡改原型、部署脚本、项目基线与生产环境**。",
     },
     "ops": {
         "dir_infix": "Ops-",
@@ -202,7 +202,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
         "AGENT_TOOLS_READWRITE": "`read_file`, `write_file`, `edit_file`, `run_command`, `manage_task`",
         "AGENT_TOOLS_WORKTREE_CODER": "`read_file`, `write_file`, `edit_file`, `run_command`, `manage_task`（物理剥离 `outline` MCP 与嵌套子智能体）",
         "AGENT_TOOLS_READONLY": "`read_file`, `run_command`, `manage_task`",
-        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一个回复轮次（Single Turn）**中，为本波（`Wave k`）的所有 Tasks 并行发起多个 `invoke_subagent(TypeName=\"gzdc-task-coder\", Role=\"Task <TaskID> Coder\", Prompt=\"...\")` 调用，发完后立即结束当前轮次（不要写轮询循环），由系统在各子智能体完成时自动响应式唤醒主控合流。",
+        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一个回复轮次（Single Turn）**中，为所有独立执行组（`Cluster 1..M`）并行发起多个 `invoke_subagent(TypeName=\"gzdc-task-coder\", Role=\"Cluster <k> Coder\", Prompt=\"...\")` 调用，发完后立即结束当前轮次（不要写轮询循环），由系统在各子智能体全部完成时自动响应式唤醒主控删锁合流。",
         "SHELL_TOOL_NAME": "run_command",
         "MCP_INIT_SETUP_SECTION": """1. **配置 `.agents/mcp_config.json`（如尚未配置）**：
    - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.agents/mcp_config.json` 中合并写入（保留已有其他 `mcpServers`）：
@@ -229,7 +229,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
         "AGENT_TOOLS_READWRITE": "`Read`, `Write`, `Edit`, `MultiEdit`, `Grep`, `Glob`, `Bash`, `mcp__outline__*`",
         "AGENT_TOOLS_WORKTREE_CODER": "`Read`, `Write`, `Edit`, `MultiEdit`, `Grep`, `Glob`, `Bash`（`disallowedTools` 禁用 `mcp__outline__*` 与嵌套 `Agent`/`Task`）",
         "AGENT_TOOLS_READONLY": "`Read`, `Grep`, `Glob`, `Bash`, `mcp__outline__*`（禁用一切写文件工具）",
-        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一个回复轮次（Single Turn）**中，为本波（`Wave k`）的所有 Tasks 并行发出多个 `Agent` / `Task`（`subagent_type=\"gzdc-task-coder\"`）工具调用，使所有子智能体在各自 Worktree 中并发运行后一次性汇总返回。",
+        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一个回复轮次（Single Turn）**中，为所有独立执行组（`Cluster 1..M`）并行发出多个 `Agent` / `Task`（`subagent_type=\"gzdc-task-coder\"`）工具调用，使所有子智能体在主工作区各自 `AllowedFiles` 围栏内并发运行后一次性汇总返回。",
         "SHELL_TOOL_NAME": "Bash",
         "MCP_INIT_SETUP_SECTION": """1. **配置项目根目录 `.mcp.json`（如尚未配置）**：
    - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.mcp.json` 中合并写入（保留已有其他 `mcpServers`）：
@@ -255,9 +255,9 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
         "MCP_CONFIG_PATH": ".codex/config.toml",
         "MCP_RELOAD_HINT": "提示用户重启或刷新当前 Codex 会话以加载 `outline` MCP 后回复“继续”",
         "AGENT_TOOLS_READWRITE": "Codex Subagent (`.codex/agents/gzdc-project-onboarder.toml`)",
-        "AGENT_TOOLS_WORKTREE_CODER": "Codex Worktree Subagent (`.codex/agents/gzdc-task-coder.toml`，禁调 `outline` MCP 与嵌套 `spawn_agent`)",
+        "AGENT_TOOLS_WORKTREE_CODER": "Codex Same-Dir Parallel Subagent (`.codex/agents/gzdc-task-coder.toml`，禁调 `outline` MCP 与嵌套 `spawn_agent`)",
         "AGENT_TOOLS_READONLY": "Codex Read-Only Subagent (`.codex/agents/*.toml`)",
-        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一轮次**中通过 Codex 原生多智能体（`spawn_agent` 指定 `agent_type=\"gzdc-task-coder\"` 与 `fork_turns=\"none\"`；若当前 CLI 仅支持内置类型可回退 `agent_type=\"worker\"` 并在 `message` 中附带任务围栏）为本波（`Wave k`）的所有 Tasks 并行创建子智能体，**随后必须调用 `wait_agent`（旧版 CLI 为 `wait`）阻塞等待本波所有已派发子智能体全部返回**后再进入串行合流（同样调用只读审计子智能体后也必须 `wait_agent` 并在主会话继续完成 `git push`、看板同步与末尾 `👉 交接` 后方可结束本轮）。",
+        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一轮次**中通过 Codex 原生多智能体（`spawn_agent` 指定 `agent_type=\"gzdc-task-coder\"` 与 `fork_turns=\"none\"`；若当前 CLI 仅支持内置类型可回退 `agent_type=\"worker\"` 并在 `message` 中附带 `AllowedFiles` 与 `SharedProtectedFiles` 围栏）为所有独立执行组（`Cluster 1..M`）并行创建子智能体，**随后必须调用 `wait_agent`（旧版 CLI 为 `wait`）阻塞等待所有已派发子智能体全部返回**后再单独执行 `rm -f _sdlc/.parallel-lock` 解锁与统一提交（同样调用只读审计子智能体后也必须 `wait_agent` 并在主会话继续完成 `git push`、看板同步与末尾 `👉 交接` 后方可结束本轮）。",
         "SHELL_TOOL_NAME": "Bash",
         "MCP_INIT_SETUP_SECTION": """1. **配置 `.codex/config.toml`（如尚未配置）**：
    - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.codex/config.toml` 中合并追加（保留已有配置）：
@@ -277,7 +277,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
         "AGENT_TOOLS_READWRITE": "`read_file`, `write_file`, `edit`, `glob`, `grep_search`, `run_shell_command` 及 `outline` MCP",
         "AGENT_TOOLS_WORKTREE_CODER": "`read_file`, `write_file`, `edit`, `glob`, `grep_search`, `run_shell_command`（`disallowedTools` 禁用嵌套 `task` 与 `outline` MCP）",
         "AGENT_TOOLS_READONLY": "`read_file`, `glob`, `grep_search`, `run_shell_command` 及 `outline` MCP（通过 `disallowedTools` 禁用写文件工具）",
-        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一个回复轮次（Single Turn）**中，为本波（`Wave k`）的所有 Tasks 并行发出多个 `task`（`subagent_type=\"gzdc-task-coder\"`）工具调用，使本波各 Worktree 并发完成编码与定向单测。",
+        "PARALLEL_SUBAGENT_DISPATCH_HINT": "在**同一个回复轮次（Single Turn）**中，为所有独立执行组（`Cluster 1..M`）并行发出多个 `task`（`subagent_type=\"gzdc-task-coder\"`）工具调用，使各执行组在主工作区各自 `AllowedFiles` 围栏内并发完成编码与定向单测。",
         "SHELL_TOOL_NAME": "run_shell_command",
         "MCP_INIT_SETUP_SECTION": """1. **配置项目根目录 `.qwen/settings.json`（如尚未配置）**：
    - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.qwen/settings.json` 中合并写入（保留已有其他配置与 `mcpServers`）：
@@ -469,10 +469,12 @@ def build_agent_file(
     agents_dir = target_dir / "agents"
     agents_dir.mkdir(parents=True, exist_ok=True)
 
+    is_parallel_coder = access in ("parallel_coder", "worktree_coder")
+
     if host == "antigravity":
         tools = (
             "[read_file, write_file, edit_file, run_command, manage_task]"
-            if access in ("readwrite", "worktree_coder")
+            if (access == "readwrite" or is_parallel_coder)
             else "[read_file, run_command, manage_task]"
         )
         content = (
@@ -501,7 +503,7 @@ def build_agent_file(
                 "  - Bash\n"
                 "  - mcp__outline__*"
             )
-        elif access == "worktree_coder":
+        elif is_parallel_coder:
             tools_block = (
                 "tools:\n"
                 "  - Read\n"
@@ -561,7 +563,7 @@ def build_agent_file(
                 f"---\n\n"
                 f"{rendered_body}\n"
             )
-        elif access == "worktree_coder":
+        elif is_parallel_coder:
             disallowed_block = (
                 "disallowedTools:\n"
                 "  - task\n"
@@ -606,11 +608,11 @@ def build_agent_file(
     if host == "codex":
         escaped_desc = json.dumps(description, ensure_ascii=False)
         codex_body = rendered_body
-        if access == "worktree_coder":
+        if is_parallel_coder:
             wt_guard = (
-                "> **[单任务 Worktree 并行编码子智能体硬约束 · Worktree Isolated Task Coder]** "
-                "你仅允许在父级分配的唯一 `WorktreePath` 目录内读写代码与提交到 `task/<TaskID>` 分支；"
-                "严禁触碰主工作区、严禁修改 `SiblingReservedFiles` 同波禁改文件、严禁调用 `outline` MCP 或 `spawn_agent`、严禁执行 `git worktree`/`git merge`/`git push`！\n\n"
+                "> **[同目录文件围栏并发编码子智能体硬约束 · Same-Directory AllowedFiles Parallel Coder]** "
+                "你仅允许在主工作区内父级分配的专属 `AllowedFiles` 围栏内读写代码与运行轻量定向单测（零 `.WorkTree`）；"
+                "严禁修改 `SharedProtectedFiles` 公共受保护文件或 `_sdlc/.parallel-lock`、严禁调用 `outline` MCP 或 `spawn_agent`、严禁执行 `git add`/`git commit`/`git checkout`/`git merge`/`git push`/`git worktree`！\n\n"
             )
             codex_body = wt_guard + codex_body
         elif access != "readwrite":
@@ -1172,7 +1174,7 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
         "design_solo": f"| **产品原型与弹性分级确认** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型` | 维护子项目同壳可读纯 HTML/CSS/JS 离线原型（演示辅助控件与默认免出的 `./flow-*.html` 统一隔离于顶部双重标注辅助栏），同步本机 Web Server 并发统一主入口 `index.html` + 点击路径：新页面/复杂改版先置 `👀 待PO确认` 等拍板，局部微调/修 Bug 免打断直通。 |",
         "scrum_lead": f"| **全量预检方案与锁死实施详情派单** | `{cmd_prefix}gzdc-sdlc-scrum` | `PO 要求开始开发当前 sprint，请检查全部 tasks 的实施详情并派单` | 从 `devBranch` 切出/同步 `{{x.y.z}}` 分支，全量检查 `sprint{{x.y.z}}` 全部 Tasks；对 `📝 待TL设计` 或补录裸单拟定原型与方案置为 `👀 待PO确认` 与 PO 拍板，全部锁死（置为 `⚪ 待Dev开发`）后 `git push` 派单。 |",
         "scrum_solo": f"| **需求拆单与热上下文直通开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的待办任务开发完` | 从 `devBranch` 切出 `{{x.y.z}}` 分支，**免建 `.WorkTree`、免拆波次、免中间排队态打卡**，直接在当前分支热上下文连续完成代码、单测、增量 SQL 与部署验证，一步更新为 `✅ QA通过({{env}})` / `✅ 已验证({{env}})`。 |",
-        "scrum_dev": f"| **零重叠分波并行 `.WorkTree` 编码与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `切到当前版本分支 git pull，按严格零重叠分波在 ../.WorkTree 并行完成开发自测合并后置为 🚀 待Ops部署并 git push` | 同步 `{{x.y.z}}` 锁定契约（优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），多任务在单轮内算出严格零重叠 `Wave 1..K` 回填 `依赖/波次` 列并并发唤起 `gzdc-task-coder` 在多个 `../.WorkTree` 并行编码，串行合并回 `{{x.y.z}}` 删除 worktree 后统一跑 1 次全量测试构建，更新为 `🚀 待Ops部署` 并推送提测。 |",
+        "scrum_dev": f"| **免 `.WorkTree` 同目录聚类并发编码与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `切到当前版本分支 git pull，完成待开发任务自测后置为 🚀 待Ops部署并 git push` | 同步 `{{x.y.z}}` 锁定契约（优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），先短前缀打卡置 `🟡 Dev开发中`；`1~2` 个常规任务组直接在主工作区热上下文一气呵成写完，`>= 3` 个同文件聚类组（或 `2` 个跨端重型组）时加物理硬锁 `_sdlc/.parallel-lock` 同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder`，删锁收尾后统一跑 1 次全量测试构建 + `audit-sdlc.py`，置为 `🚀 待Ops部署` 并统一提交推送提测。 |",
         "db_infra": f"| **数据库与部署配置变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |",
         "migrate": f"| **本地 Scrum 迁至 Outline** | `{migrate_cmd}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |",
         "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
@@ -1337,20 +1339,15 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
     rcfg = ROLE_CONFIGS[role]
     dir_name, manifest_name, display_name = get_target_names(role, host)
 
-    wt_tree_prefix = (
-        ""
-        if role == "solo"
-        else "../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）\n"
-    )
     common_tree = f"""```text
-{wt_tree_prefix}<project-root>/
+<project-root>/
 └── _sdlc/
     ├── README.md                            # 自动渲染视图：项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP表
     ├── manifest.json                        # 唯一事实源（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git / designPreview / environments）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
-    │   ├── backlog.md                       # 统一需求池 ({{CODE}}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {{x.y.z}}，标准 9 列，Task ID 终身锁定）
+    │   ├── backlog.md                       # 统一需求池 ({{CODE}}-BL-0001，统一标准 8 列)
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {{x.y.z}}，统一标准 8 列，Task ID 终身锁定）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/

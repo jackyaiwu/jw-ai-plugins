@@ -57,6 +57,6 @@ description: >-
 
 ## 第 4 步：汇报实际可达地址、短前缀置 `🔵 待QA验收({env})` 并交接 `@QA`
 
-1. 将覆盖任务更新为 **`🔵 待QA验收({env})`**（Outline 模式用 `editMode="patch"` **仅匹配替换前 8 列**，不碰第 9 列 `实施详情`、禁传 `includeContent: true`、禁 `append`）；
+1. 将覆盖任务更新为 **`🔵 待QA验收({env})`**（Outline 模式用 `editMode="patch"` **仅匹配替换前 7 列**［兼容存量 9 列旧表前 8 列］，不碰最后一列 `实施详情`、禁传 `includeContent: true`、禁 `append`）；
 2. 简明汇报目标环境 `{env}`、Commit SHA、已执行 DB/Infra 变更及**实际可达访问地址**（如 `http://<宿主机IP>:<端口>` 或已映射域名）；
 3. 在回复末尾独立成行写出 **`👉 交接：@QA`**（非生产交 `@QA` 审查实测，`prd` 交 `@QA` 执行无损只读 Smoke Test）。
