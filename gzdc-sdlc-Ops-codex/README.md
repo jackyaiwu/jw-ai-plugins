@@ -1,4 +1,4 @@
-# GZDC SDLC (Ops) — OpenAI Codex 版 (`gzdc-sdlc-Ops-codex` · `gzdc-sdlc-ops-codex` v2.12.1)
+# GZDC SDLC (Ops) — OpenAI Codex 版 (`gzdc-sdlc-Ops-codex` · `gzdc-sdlc-ops-codex` v2.13.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（基础设施编排、分环境配置维护、存量数据迁移与远端多环境部署负责人）** 角色的 **OpenAI Codex** 专用插件：负责编写维护扁平化 `_sdlc/deploy/infra/` 部署脚本（旧环境淘汰脚本统一归档至 `_sdlc/_archived/<YYYYMMDD>/deploy/infra/`）、活跃子项目下的分环境配置文件（`.env.<env>`、`application-<env>.yml`、`config.<env>.yaml`、`appsettings.<Env>.json`、`secrets_<env>.env` 等）、首次新建尚不存在的 `db/<db_id>/full/full_02_Seed_{env}.sql` 环境初始种子及 `delta/` 分环境 `02_Seed_{env}.sql`、`03_Data*.sql` 数据迁移脚本，执行 `dev / test / uat / cs` 免确认自动部署（缺外置凭证或鉴权失败 0 盲试即置 `⚠️ 待PO裁决` 直报 PO，`agent-hub` 模式硬拦截 `local` 本机部署）与 `prd` 审批部署（必经 `⏳ 待PO批准上线` PO 确认），完成后汇报实际可达地址并置为 `🔵 待QA验收({env})` 交接 `@QA`，**Hook 全局锁定业务可执行代码、原型、`manifest.json`、既有 `db/**/full/` 基线与 `01_DDL` 只读**。
 

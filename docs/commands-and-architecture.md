@@ -27,15 +27,15 @@
 
 | 命令标识 | 装配角色 | 自然语言对话示例 | 核心职责说明 |
 | :--- | :--- | :--- | :--- |
-| **`gzdc-sdlc-init`** | `solo`, `tech-lead` | `按 gzdc-sdlc 规范初始化或接入当前项目` | 自动扫描识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；老项目统一将存量 SQL/部署脚本/原型物理迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单（`agent-hub` `.role.*.md` 环境 100% 零询问直通；个人 `solo` 模式仅确认一次未指定配置）。 |
-| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 先逆向补齐所属模块完整存量基线，再叠加 1:1 产品保真增量 `file://` 离线 `index.html` 原型（情景切换/重置/预设及 `flow-*.html` 入口按需统一隔离于真实页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏），自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（无论原型改动大小一律先停在 `👀 待PO确认` 请 PO/用户确认，严禁未经确认直接写代码）。 |
-| **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端统一标准 8 列（兼容存量 9 列）· 4 类（需求/缺陷/优化/安全）· 15 态角色+环境显式任务表；支持 `@Tech-Lead /collect` 按需群聊纯人类讨论需求整理及启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在主工作区免 `.WorkTree` 直通或加 `_sdlc/.parallel-lock` 按 `AllowedFiles` 同目录聚类并发编码、统一自测与推送。 |
-| **`gzdc-sdlc-db`** | `solo`, `developer` | `给订单表加退款状态字段并生成增量 SQL` | 在 `_sdlc/deploy/db/<db_id>/delta/{x.y.z}/` 下按 `01_DDL`、`02_Seed`（通用或分环境）、`03_Data`（存量数据迁移）规范维护增量脚本，保护 `full/` 基线零误改。 |
-| **`gzdc-sdlc-infra`** | `solo`, `developer` | `更新本地 docker-compose 和测试环境部署脚本` | 在 `_sdlc/deploy/infra/` 下按共用 `dockerfiles/` 与项目实际拥有的 `local / dev / test / uat / prd` 环境目录维护编排与部署配置。 |
+| **`gzdc-sdlc-init`** | `solo`, `tech-lead` | `按 gzdc-sdlc 规范初始化或接入当前项目` | 自动扫描识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；老项目统一将存量 SQL/部署脚本/原型物理迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单（`agent-hub` `.role.*.md` 环境 100% 零询问直通；个人 `solo` 模式仅确认一次未指定配置，中小型存量项目支持热上下文无锁直迁）。 |
+| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 维护同壳可读纯 HTML/CSS/JS `file://` 离线 `index.html` 原型（情景切换/重置/预设及 `flow-*.html` 入口按需统一隔离于真实页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏），自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（`solo` 新页面先确认、局部小改免打断直通；团队版 `@Tech-Lead` 保持全量前置 PO 确认）。 |
+| **`gzdc-sdlc-scrum`** | `tech-lead`, `developer`<br/>*(`solo` 已内建至核心规则)* | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端统一标准 8 列（兼容存量 9 列）· 4 类（需求/缺陷/优化/安全）· 15 态角色+环境显式任务表；支持 `@Tech-Lead /collect` 按需群聊纯人类讨论需求整理及启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在主工作区免 `.WorkTree` 直通或加 `_sdlc/.parallel-lock` 按 `AllowedFiles` 同目录聚类并发编码、统一自测与推送。 |
+| **`gzdc-sdlc-db`** | `developer`, `ops`<br/>*(`solo` 已内建至核心规则)* | `给订单表加退款状态字段并生成增量 SQL` | 在 `_sdlc/deploy/db/<db_id>/delta/{x.y.z}/` 下按 `01_DDL`、`02_Seed`（通用或分环境）、`03_Data`（存量数据迁移）规范维护增量脚本，保护 `full/` 基线零误改。 |
+| **`gzdc-sdlc-infra`** | `ops`<br/>*(`solo` 已内建至核心规则)* | `更新本地 docker-compose 和测试环境部署脚本` | 在扁平化 `_sdlc/deploy/infra/` 下按共用 `dockerfiles/` 与项目实际拥有的环境目录维护编排与部署配置（淘汰旧脚本归档至 `_sdlc/_archived/`）。 |
 | **`gzdc-sdlc-migrate-outline`** | `solo`, `tech-lead` | `把本地 _sdlc/scrum 迁移到 Outline 知识库` | 自动配置本地 git-ignored MCP 凭证，将本地 Scrum 全部路线图、Backlog、活跃 Sprint 与历史归档无损迁入 Outline，核验一致后切换为 `_sdlc/scrum/_ref.md`。 |
-| **`gzdc-sdlc-ops`** | `solo`, `ops` | `检查 DB 改动对存量数据的影响并部署到 Dev` | 部署前只读对比 `delta/{x.y.z}/` 与目标库真实存量数据；`local / dev / test / uat` 免确认自动部署（缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发，2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO）；`prd` 强制经 `⏳ 待PO批准上线` 用户/PO 确认（异常置 `⚠️ 待PO裁决` 即刻停机通知 PO），就绪后置 `🔵 待QA验收({env})` 交接 QA。 |
-| **`gzdc-sdlc-qa`** | `solo`, `qa` | `对已部署至 Dev 的待验收任务做审查与实测` | 在已部署环境 `{env}` 执行独立 `git diff` 审查 + 功能/接口/安全正负向实测，以及 `UAT / Prd` Smoke Test（`Prd` 严格无损只读）；不出冗余报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并更新 `✅ QA通过({env})` / `❌ QA未通过({env})` 闭环修复。 |
-| **`gzdc-sdlc-archive`** | `solo`, `tech-lead` | `当前版本已正式上线，请执行发版收口归档` | 确认上线后自动将 `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、开启下一版 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端后安全删除本地 `{x.y.z}` 分支。 |
+| **`gzdc-sdlc-ops`** | `ops`<br/>*(`solo` 已内建至核心规则)* | `检查 DB 改动对存量数据的影响并部署到 Dev` | 部署前只读对比 `delta/{x.y.z}/` 与目标库真实存量数据；非生产环境免确认自动部署；`prd` 强制经 `audit-sdlc.py --mode pre-release` + `⏳ 待PO批准上线` PO 确认，就绪后置 `🔵 待QA验收({env})` 交接 QA。 |
+| **`gzdc-sdlc-qa`** | `qa`<br/>*(`solo` 已内建至核心规则)* | `对已部署至 Dev 的待验收任务做审查与实测` | 在已部署环境 `{env}` 执行按单增量 `git diff` 审查 + `_sdlc/test/` 变更业务/接口/安全正负向实测，以及 `Prd` 无损只读 Smoke Test；不出冗余报告，非生产纯说明文档瑕疵就地直修，代码/配置问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务闭环。 |
+| **`gzdc-sdlc-archive`** | `solo`, `tech-lead` | `当前版本已正式上线，请执行发版收口归档` | 确认上线后自动将 `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、开启下一版 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端后安全删除本地 `{x.y.z}` 分支，运行 `audit-sdlc.py --mode post-archive` 终验。 |
 
 ### 2. 4 个专职子智能体（Subagents）
 
@@ -94,7 +94,9 @@ flowchart TD
 - **生产全量基线（`deploy/**/full/`）保护**：研发测试期严禁改写已存在的 `full/` 基线文件（首次初始化新建 `full/` 自动免弹窗；正式上线归档时支持通过匹配当前版本号的临时 `_sdlc/.archive-lock` 免弹窗合流并在合流后即刻删除）。
 - **`_ref.md` 防脑裂保护**：目录内存在 `_ref.md`（如 Outline 云端 Scrum 模式）时，硬拦截在该目录新建本地 `sprint*.md` / `backlog.md` 等实体文件。
 
-### 3. 高危命令拦截与本地开发精准降噪（`guard-dangerous-cmd.py`）
+### 3. 团队角色版高危命令拦截与本地开发精准降噪（`guard-dangerous-cmd.py` · 仅 16 个团队角色包挂载）
+
+*(注：个人桌面 `solo` 版不再挂载 `guard-dangerous-cmd.py`，直接复用本地桌面 AI 工具原生沙箱与交互审批以实现零 Shell Hook 开销；以下门禁在 16 个多角色团队包 `TechLead / Developer / Ops / QA` 中严格启用。)*
 - **严格拦截的红线动作**：
   - 删根、删子项目根、删 `.git` 或 `_sdlc/` 的破坏性 `rm -rf`，以及主工作区 `git reset --hard` / `git clean -f`；
   - 远端或未指明本机的 `DROP TABLE / TRUNCATE`、任何环境的 `DROP DATABASE / SCHEMA`、非测试编排的 `docker volume rm / compose down -v`、生产命名空间 `kubectl delete`；

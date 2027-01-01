@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-developer-antigravity",
   "displayName": "GZDC SDLC (Developer)",
-  "version": "2.12.1",
+  "version": "2.13.0",
   "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 4-Agent teams: verifies .role.developer.md configRevision parity against Golden Source _sdlc/manifest.json first, pulls locked Sprint {x.y.z} task contracts ('⚪ 待Dev开发') and '🔧 待Dev修复' rework/defect tasks, marks '🟡 Dev开发中' via short-prefix patch, clusters same-file tasks and runs 1~2 lightweight clusters directly in hot context or dispatches parallel gzdc-task-coder subagents in the same workspace with disjoint AllowedFiles and a physical _sdlc/.parallel-lock protecting shared entry files and blocking premature git commits (zero .WorkTree overhead), unlocks and runs 1 unified full test/build gate + <50ms audit-sdlc.py, and pushes '🚀 待Ops部署' for @Ops deployment — blocked from altering deploy/infra/, 03_Data migrations, prototypes, manifest/README baselines, or production full/ assets.",
   "author": {
     "name": "jackyaiwu",

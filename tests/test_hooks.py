@@ -25,7 +25,7 @@ QWEN_DIR = REPO_ROOT / "gzdc-sdlc-qwen"
 
 HOSTS = ("antigravity", "claude", "codex", "qwen")
 ROLES_META = (
-    ("solo", "", "", 9, 1),
+    ("solo", "", "", 4, 1),
     ("tech-lead", "TechLead-", "techlead-", 5, 3),
     ("developer", "Developer-", "developer-", 2, 2),
     ("ops", "Ops-", "ops-", 3, 1),
@@ -179,7 +179,13 @@ class TestBuildAndManifests(unittest.TestCase):
                 target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
 
                 # Core rule #5 must propagate to every role x host target
-                rules_md = (target_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+                # (for Antigravity `solo`, full rules live in `scripts/solo_rules.md` while `rules/AGENTS.md` is <300B pointer)
+                rules_file = (
+                    target_dir / "scripts" / "solo_rules.md"
+                    if (role == "solo" and host == "antigravity")
+                    else target_dir / "rules" / "AGENTS.md"
+                )
+                rules_md = rules_file.read_text(encoding="utf-8")
                 self.assertIn("完整存量基线原型", rules_md)
                 self.assertIn("默认免出", rules_md)
                 self.assertIn('data-prototype-only="true"', rules_md)
@@ -254,13 +260,15 @@ class TestBuildAndManifests(unittest.TestCase):
                         self.assertIn("免打断直通", design_md)
                         self.assertIn("渐进式基线", design_md)
 
-                # Downstream QA anti-misread awareness (packaged in solo and qa)
+                # Downstream QA anti-misread awareness (folded into core rules in solo, packaged skill in qa)
+                qa_check_text = (
+                    rules_md
+                    if role == "solo"
+                    else (target_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
+                ) if role in ("solo", "qa") else ""
                 if role in ("solo", "qa"):
-                    qa_md = (
-                        target_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md"
-                    ).read_text(encoding="utf-8")
-                    self.assertIn('data-prototype-only="true"', qa_md)
-                    self.assertIn("PROTOTYPE-ONLY", qa_md)
+                    self.assertIn('data-prototype-only="true"', qa_check_text)
+                    self.assertIn("PROTOTYPE-ONLY", qa_check_text)
 
                 # Init templates (packaged in solo and tech-lead)
                 if role in ("solo", "tech-lead"):
@@ -273,14 +281,19 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", sprint_tpl)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", backlog_tpl)
 
-                # Scrum skill (packaged in solo, tech-lead, developer)
+                # Scrum rules/skill (folded into core rules in solo; packaged skill in tech-lead & developer)
                 if role in ("solo", "tech-lead", "developer"):
                     scrum_md = (
-                        target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
-                    ).read_text(encoding="utf-8")
+                        rules_md
+                        if role == "solo"
+                        else (target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md").read_text(encoding="utf-8")
+                    )
                     self.assertIn("免出 flow", scrum_md)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", scrum_md)
-                    self.assertIn('editMode: "append"', scrum_md)
+                    self.assertIn(
+                        'editMode="append"' if role == "solo" else 'editMode: "append"',
+                        scrum_md,
+                    )
                     self.assertIn("9 个 `|`", scrum_md)
                     self.assertIn("前 **7 列**" if role != "solo" else "前 7 列", scrum_md)
                     for item_type in ("✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"):
@@ -293,21 +306,25 @@ class TestBuildAndManifests(unittest.TestCase):
                     else:
                         self.assertNotIn("gzdc-task-coder", scrum_md)
 
-                # Ops skill (packaged in solo and ops)
+                # Ops rules/skill (folded into core rules in solo; packaged skill in ops)
                 if role in ("solo", "ops"):
                     ops_md = (
-                        target_dir / "skills" / "gzdc-sdlc-ops" / "SKILL.md"
-                    ).read_text(encoding="utf-8")
+                        rules_md
+                        if role == "solo"
+                        else (target_dir / "skills" / "gzdc-sdlc-ops" / "SKILL.md").read_text(encoding="utf-8")
+                    )
                     self.assertIn("03_Data", ops_md)
                     self.assertIn("Smoke Test", ops_md)
                     if role == "ops":
                         self.assertIn("修改 2 次", ops_md)
 
-                # QA skill (packaged in solo and qa)
+                # QA rules/skill (folded into core rules in solo; packaged skill in qa)
                 if role in ("solo", "qa"):
                     qa_md = (
-                        target_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md"
-                    ).read_text(encoding="utf-8")
+                        rules_md
+                        if role == "solo"
+                        else (target_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md").read_text(encoding="utf-8")
+                    )
                     self.assertIn("负向", qa_md)
                     self.assertIn("✅ QA通过({env})", qa_md)
                     self.assertIn("Smoke Test", qa_md)
@@ -326,7 +343,10 @@ class TestBuildAndManifests(unittest.TestCase):
             hjson = json.loads((tdir / "hooks.json").read_text(encoding="utf-8"))
             self.assertIn("sdlc-session-context", hjson)
             self.assertIn("guard-sdlc-paths", hjson)
-            self.assertIn("guard-dangerous-cmd", hjson)
+            if role == "solo":
+                self.assertNotIn("guard-dangerous-cmd", hjson)
+            else:
+                self.assertIn("guard-dangerous-cmd", hjson)
             self.assertIn(f"--role {role}", json.dumps(hjson))
             for agent_md in (tdir / "agents").glob("*.md"):
                 atext = agent_md.read_text(encoding="utf-8")
@@ -475,12 +495,29 @@ class TestBuildAndManifests(unittest.TestCase):
 class TestSessionContextHook(unittest.TestCase):
     def test_non_sdlc_repo_stays_standby_across_all_4_hosts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            res_agy = run_hook(AGY_DIR, "session-context.py", {"cwd": tmp}, ["--host", "antigravity"])
-            msg_agy = res_agy["injectSteps"][0]["systemMessage"]["systemMessage"]
+            # Solo targets emit `{}` (zero injection) when no `_sdlc/` directory exists
+            for host, pdir in (
+                ("antigravity", AGY_DIR),
+                ("claude", CLAUDE_DIR),
+                ("codex", CODEX_DIR),
+                ("qwen", QWEN_DIR),
+            ):
+                res_solo = run_hook(pdir, "session-context.py", {"cwd": tmp}, ["--host", host, "--role", "solo"])
+                self.assertEqual(res_solo, {}, f"{host} solo must output {{}} on non-_sdlc workspace")
+
+            # Team targets still emit explicit standby guidance when no `_sdlc/` or `.role.*.md` exists
+            res_agy_tl = run_hook(
+                REPO_ROOT / "gzdc-sdlc-TechLead-antigravity",
+                "session-context.py",
+                {"cwd": tmp},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
+            msg_agy = res_agy_tl["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("待命状态", msg_agy)
 
-            for host, pdir in (("claude", CLAUDE_DIR), ("codex", CODEX_DIR), ("qwen", QWEN_DIR)):
-                res = run_hook(pdir, "session-context.py", {"cwd": tmp}, ["--host", host])
+            for host in ("claude", "codex", "qwen"):
+                tdir = REPO_ROOT / f"gzdc-sdlc-TechLead-{host}"
+                res = run_hook(tdir, "session-context.py", {"cwd": tmp}, ["--host", host, "--role", "tech-lead"])
                 msg = res["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("待命状态", msg)
                 self.assertNotIn("8 条核心铁律", msg)
@@ -658,7 +695,12 @@ class TestSessionContextHook(unittest.TestCase):
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
                 target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
-                rules_text = (target_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+                rules_file = (
+                    target_dir / "scripts" / "solo_rules.md"
+                    if (role == "solo" and host == "antigravity")
+                    else target_dir / "rules" / "AGENTS.md"
+                )
+                rules_text = rules_file.read_text(encoding="utf-8")
                 self.assertIn("devBranch", rules_text, f"{target_dir}: missing devBranch rule")
                 self.assertIn("不建 `../.WorkTree`", rules_text, f"{target_dir}: missing zero-.WorkTree rule")
                 if role != "solo":
@@ -2652,7 +2694,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.12.1")
+        self.assertEqual(m_claude["version"], "2.13.0")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2660,9 +2702,16 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                 self.assertTrue((tdir / "scripts" / "audit-sdlc.py").is_file())
                 self.assertTrue((tdir / "scripts" / "_session_ctx_core.py").is_file())
                 self.assertTrue((tdir / "scripts" / "_guard_paths_core.py").is_file())
-                self.assertTrue((tdir / "scripts" / "_guard_cmd_core.py").is_file())
+                if role == "solo":
+                    self.assertFalse((tdir / "scripts" / "_guard_cmd_core.py").exists())
+                    self.assertFalse((tdir / "scripts" / "guard-dangerous-cmd.py").exists())
+                    thin_list: tuple[str, ...] = ("session-context.py", "guard-sdlc-paths.py")
+                else:
+                    self.assertTrue((tdir / "scripts" / "_guard_cmd_core.py").is_file())
+                    self.assertTrue((tdir / "scripts" / "guard-dangerous-cmd.py").is_file())
+                    thin_list = ("session-context.py", "guard-sdlc-paths.py", "guard-dangerous-cmd.py")
 
-                for thin in ("session-context.py", "guard-sdlc-paths.py", "guard-dangerous-cmd.py"):
+                for thin in thin_list:
                     lines = (tdir / "scripts" / thin).read_text(encoding="utf-8").splitlines()
                     self.assertLessEqual(len(lines), 15, f"{thin} must remain a <15-line thin entrypoint")
 
@@ -2679,11 +2728,14 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.12.1")
+                self.assertEqual(pjson["version"], "2.13.0")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
-                self.assertIn("guard-dangerous-cmd.py", hraw)
+                if role == "solo":
+                    self.assertNotIn("guard-dangerous-cmd.py", hraw)
+                else:
+                    self.assertIn("guard-dangerous-cmd.py", hraw)
 
     def test_wire_protocol_real_subprocess_smoke_across_all_4_hosts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -2697,9 +2749,11 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
                 },
             )
-            # Antigravity wire protocol
+            # Antigravity wire protocol (including dynamic solo_rules.md injection on _sdlc repo)
             s_agy = run_hook_subprocess(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])
-            self.assertIn("0.8.6", s_agy["injectSteps"][0]["systemMessage"]["systemMessage"])
+            s_agy_msg = s_agy["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("0.8.6", s_agy_msg)
+            self.assertIn("8 条核心铁律", s_agy_msg)
             p_agy = run_hook_subprocess(
                 AGY_DIR,
                 "guard-sdlc-paths.py",
@@ -2708,19 +2762,19 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
             )
             self.assertEqual(p_agy["decision"], "force_ask")
 
-            # Claude, Codex, Qwen wire protocols
-            for host, pdir, expected_deny in (
-                ("claude", CLAUDE_DIR, "ask"),
-                ("codex", CODEX_DIR, "deny"),
-                ("qwen", QWEN_DIR, "ask"),
+            # Claude, Codex, Qwen wire protocols (`session-context` on solo + `guard-dangerous-cmd` on team packages)
+            for host, solo_pdir, team_pdir, expected_deny in (
+                ("claude", CLAUDE_DIR, REPO_ROOT / "gzdc-sdlc-TechLead-claude", "ask"),
+                ("codex", CODEX_DIR, REPO_ROOT / "gzdc-sdlc-TechLead-codex", "deny"),
+                ("qwen", QWEN_DIR, REPO_ROOT / "gzdc-sdlc-TechLead-qwen", "ask"),
             ):
-                s_res = run_hook_subprocess(pdir, "session-context.py", {"cwd": str(root)}, ["--host", host])
+                s_res = run_hook_subprocess(solo_pdir, "session-context.py", {"cwd": str(root)}, ["--host", host])
                 self.assertIn("0.8.6", s_res["hookSpecificOutput"]["additionalContext"])
                 c_res = run_hook_subprocess(
-                    pdir,
+                    team_pdir,
                     "guard-dangerous-cmd.py",
                     {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": "rm -rf /"}},
-                    ["--host", host],
+                    ["--host", host, "--role", "tech-lead"],
                 )
                 self.assertEqual(c_res["hookSpecificOutput"]["permissionDecision"], expected_deny)
 
@@ -3023,28 +3077,35 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             # 1. PYTHONSAFEPATH=1 hardened subprocess execution on thin entrypoints & CLI scripts
             safe_env = {**os.environ, "PYTHONSAFEPATH": "1"}
-            for script_rel, stdin_json, extra in (
-                ("session-context.py", {"cwd": td}, ["--host", "antigravity"]),
+            tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+            for script_path, stdin_json, extra, expect_empty_dict in (
+                (AGY_DIR / "scripts" / "session-context.py", {"cwd": td}, ["--host", "antigravity"], True),
                 (
-                    "guard-sdlc-paths.py",
+                    AGY_DIR / "scripts" / "guard-sdlc-paths.py",
                     {"cwd": td, "toolCall": {"name": "write_file", "args": {"Path": str(Path(td) / "a.txt")}}},
                     ["--host", "antigravity", "--mode", "write"],
+                    False,
                 ),
                 (
-                    "guard-dangerous-cmd.py",
+                    tl_agy / "scripts" / "guard-dangerous-cmd.py",
                     {"cwd": td, "toolCall": {"name": "run_command", "args": {"CommandLine": "echo ok"}}},
-                    ["--host", "antigravity"],
+                    ["--host", "antigravity", "--role", "tech-lead"],
+                    False,
                 ),
             ):
                 p = subprocess.run(
-                    [sys.executable, str(AGY_DIR / "scripts" / script_rel), *extra],
+                    [sys.executable, str(script_path), *extra],
                     input=json.dumps(stdin_json),
                     text=True,
                     capture_output=True,
                     env=safe_env,
                     check=True,
                 )
-                self.assertTrue(json.loads(p.stdout))
+                parsed_out = json.loads(p.stdout)
+                if expect_empty_dict:
+                    self.assertEqual(parsed_out, {})
+                else:
+                    self.assertTrue(parsed_out)
 
             p_aud = subprocess.run(
                 [sys.executable, str(auditor), "--mode", "deliverable", "--root", td, "--json"],
@@ -3718,9 +3779,15 @@ class TestV2110SoloLeanSpeedOverhaul(unittest.TestCase):
             self.assertEqual(agents, [f"gzdc-project-onboarder.{ext}"], f"{tdir} must only package onboarder")
             self.assertFalse((tdir / "skills" / "gzdc-sdlc-scrum" / "references").exists())
             self.assertFalse(list(tdir.rglob("*.solo.md")), f"{tdir} leaked raw *.solo.md template")
+            self.assertFalse(list(tdir.rglob("*.solo.tpl")), f"{tdir} leaked raw *.solo.tpl template")
 
-            rules_md = (tdir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
-            self.assertLess(len(rules_md.encode("utf-8")), 5800, "Solo AGENTS.md must stay ultra-lean (<5.8KB)")
+            if host == "antigravity":
+                on_disk_ptr = (tdir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+                self.assertLess(len(on_disk_ptr.encode("utf-8")), 300, "Antigravity solo on-disk rules/AGENTS.md must stay <300B")
+                rules_md = (tdir / "scripts" / "solo_rules.md").read_text(encoding="utf-8")
+            else:
+                rules_md = (tdir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertLess(len(rules_md.encode("utf-8")), 5800, "Solo full rules must stay ultra-lean (<5.8KB)")
             self.assertNotIn("agent-hub", rules_md)
             self.assertNotIn("configRevision", rules_md)
             self.assertNotIn("👉 交接", rules_md)
@@ -4355,6 +4422,254 @@ class TestV2120SameDirParallelClusterAndUnified8ColumnScrum(unittest.TestCase):
                 "deny",
                 f"Expected deny for NotebookEdit hitting protected file, got {nb_out}",
             )
+
+
+class TestV2130SoloDesktopZeroBloatAndLockFreeOnboarding(unittest.TestCase):
+    def test_solo_packages_4_skills_no_cmd_hook_no_locks_and_clean_solo_templates(self) -> None:
+        expected_solo_skills = {
+            "gzdc-sdlc-init",
+            "gzdc-sdlc-design",
+            "gzdc-sdlc-migrate-outline",
+            "gzdc-sdlc-archive",
+        }
+        forbidden_solo_tokens = (
+            ".init-lock",
+            ".archive-lock",
+            ".prd-deploy-lock",
+            ".parallel-lock",
+            "hubConfigRevision",
+            "configRevision",
+            "📝 待TL设计",
+            ".role.",
+        )
+
+        for host in HOSTS:
+            tdir = REPO_ROOT / f"gzdc-sdlc-{host}"
+            # 1. Exact 4 exposed skills
+            actual_skills = {p.name for p in (tdir / "skills").iterdir() if p.is_dir()}
+            self.assertEqual(actual_skills, expected_solo_skills, f"{tdir} skill mismatch")
+
+            # 2. `guard-dangerous-cmd.py` and `_guard_cmd_core.py` are NOT packaged in solo
+            self.assertFalse((tdir / "scripts" / "guard-dangerous-cmd.py").exists())
+            self.assertFalse((tdir / "scripts" / "_guard_cmd_core.py").exists())
+
+            # 3. Clean solo templates, rules, skills & onboarder free of lock-file and team-only noise
+            tpl_dir = tdir / "skills" / "gzdc-sdlc-init" / "resources"
+            manifest_tpl = json.loads((tpl_dir / "manifest.json.tpl").read_text(encoding="utf-8"))
+            self.assertNotIn("hubConfigRevision", manifest_tpl)
+            self.assertIn("local", manifest_tpl["environments"])
+
+            check_paths = [
+                tdir / "rules" / "AGENTS.md",
+                tdir / "skills" / "gzdc-sdlc-init" / "SKILL.md",
+                tdir / "skills" / "gzdc-sdlc-design" / "SKILL.md",
+                tdir / "skills" / "gzdc-sdlc-archive" / "SKILL.md",
+                tpl_dir / "sprint.md.tpl",
+                tpl_dir / "scrum_readme.md.tpl",
+                tpl_dir / "backlog.md.tpl",
+                tdir / "agents" / ("gzdc-project-onboarder.toml" if host == "codex" else "gzdc-project-onboarder.md"),
+            ]
+            if host == "antigravity":
+                check_paths.append(tdir / "scripts" / "solo_rules.md")
+
+            for cp in check_paths:
+                txt = cp.read_text(encoding="utf-8")
+                for tok in forbidden_solo_tokens:
+                    self.assertNotIn(tok, txt, f"Solo {cp} leaked team/lock token: {tok}")
+
+            # 4. Init skill allows small brownfield hot-context migration without mandatory 2x subagent cold-start
+            init_txt = (tdir / "skills" / "gzdc-sdlc-init" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("热上下文", init_txt)
+            self.assertIn("免去双次冷启动", init_txt)
+
+    def test_antigravity_solo_minimal_disk_rule_and_zero_injection_outside_sdlc(self) -> None:
+        on_disk_rules = (AGY_DIR / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertLess(len(on_disk_rules.encode("utf-8")), 300)
+
+        with tempfile.TemporaryDirectory() as td:
+            parent = Path(td)
+            # Place a `.role.qa.md` in an ancestor directory above a non-_sdlc subproject:
+            # solo mode without GZDC_SDLC_ROLE must skip upward `.role.*.md` directory scans!
+            (parent / ".role.qa.md").write_text("- **角色编码 (`role`)**: `qa`\n", encoding="utf-8")
+            plain_ws = parent / "plain_project"
+            plain_ws.mkdir()
+
+            for host, pdir in (
+                ("antigravity", AGY_DIR),
+                ("claude", CLAUDE_DIR),
+                ("codex", CODEX_DIR),
+                ("qwen", QWEN_DIR),
+            ):
+                s_res = run_hook_subprocess(pdir, "session-context.py", {"cwd": str(plain_ws)}, ["--host", host, "--role", "solo"])
+                self.assertEqual(s_res, {}, f"{host} solo must output {{}} outside _sdlc workspace")
+
+            # Writing a business file inside plain_ws as solo skips upward `.role.qa.md` scan and allows immediately
+            w_res = run_hook_subprocess(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(plain_ws), "toolCall": {"name": "write_file", "args": {"Path": str(plain_ws / "app.py"), "Content": "x = 1\n"}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(w_res, {"decision": "allow"})
+
+            # Inside an actual `_sdlc/` repo, Antigravity solo dynamically injects full 8 core rules,
+            # whereas Antigravity team packages do NOT double-inject bundled rules on SessionStart
+            sdlc_ws = create_sdlc_repo(parent / "sdlc_project", manifest={"currentVersion": "0.1.0"})
+            s_agy_sdlc = run_hook_subprocess(AGY_DIR, "session-context.py", {"cwd": str(sdlc_ws)}, ["--host", "antigravity", "--role", "solo"])
+            agy_msg = s_agy_sdlc["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("## 8 条核心铁律（`solo` 极速版）", agy_msg)
+            self.assertIn("_sdlc/test/", agy_msg)
+
+            tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+            s_tl_sdlc = run_hook_subprocess(tl_agy, "session-context.py", {"cwd": str(sdlc_ws)}, ["--host", "antigravity", "--role", "tech-lead"])
+            tl_msg = s_tl_sdlc["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertNotIn("## 8 条核心铁律", tl_msg)
+
+    def test_lock_free_pre_baseline_full_sql_multi_edits_vs_committed_full_protection(self) -> None:
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+
+        with tempfile.TemporaryDirectory() as td:
+            # Case A: Brand-new Git repo (0 commits / unborn HEAD) -> create & edit full/*.sql multiple times without .init-lock
+            green = create_sdlc_repo(
+                Path(td) / "greenfield",
+                manifest={
+                    "currentVersion": "0.1.0",
+                    "databases": ["main"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                },
+            )
+            subprocess.run(["git", "init", "-b", "dev"], cwd=green, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=green, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=green, check=True, capture_output=True)
+
+            full_ddl = green / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql"
+            full_ddl.parent.mkdir(parents=True, exist_ok=True)
+            full_ddl.write_text("CREATE TABLE users(id INT);\n", encoding="utf-8")
+
+            # Multiple edits (`edit_file`, `write_file` overwrite, Codex `apply_patch Update`) succeed WITHOUT `.init-lock`!
+            for _ in range(2):
+                res_edit = run_hook(
+                    AGY_DIR,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(green), "toolCall": {"name": "edit_file", "args": {"Path": str(full_ddl)}}},
+                    ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+                )
+                self.assertEqual(res_edit["decision"], "allow")
+
+            patch_upd = (
+                "*** Begin Patch\n"
+                "*** Update File: _sdlc/deploy/db/main/full/full_01_DDL.sql\n"
+                "@@\n"
+                "-CREATE TABLE users(id INT);\n"
+                "+CREATE TABLE IF NOT EXISTS users(id INT PRIMARY KEY);\n"
+                "*** End Patch\n"
+            )
+            res_cdx = run_hook(
+                CODEX_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(green), "tool_name": "apply_patch", "tool_input": {"command": patch_upd}},
+                ["--host", "codex", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_cdx, {})
+
+            # Developer role is STILL hard-denied on `full_01_DDL.sql` even when uncommitted
+            res_dev_deny = run_hook(
+                dev_agy,
+                "guard-sdlc-paths.py",
+                {"cwd": str(green), "toolCall": {"name": "edit_file", "args": {"Path": str(full_ddl)}}},
+                ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_dev_deny["decision"], "deny")
+
+            # Case B: Brownfield Git repo with prior commits on `dev`, `git mv` legacy SQL into `full/`, edit before commit -> ALLOWED
+            brown = Path(td) / "brownfield"
+            (brown / "sql").mkdir(parents=True)
+            (brown / "sql" / "init.sql").write_text("CREATE TABLE legacy(id INT);\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-b", "dev"], cwd=brown, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=brown, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=brown, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=brown, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "legacy commit"], cwd=brown, check=True, capture_output=True)
+
+            create_sdlc_repo(
+                brown,
+                manifest={
+                    "currentVersion": "0.1.0",
+                    "databases": ["main"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                },
+            )
+            bf_full = brown / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql"
+            bf_full.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "mv", "sql/init.sql", "_sdlc/deploy/db/main/full/full_01_DDL.sql"], cwd=brown, check=True, capture_output=True)
+
+            res_bf_edit = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(brown), "toolCall": {"name": "edit_file", "args": {"Path": str(bf_full)}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_bf_edit["decision"], "allow")
+
+            # Once `_sdlc/manifest.json` + `full_01_DDL.sql` are committed on `dev`, mid-sprint edits on `dev` AND `0.1.0` are GATED!
+            subprocess.run(["git", "add", "."], cwd=brown, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "chore: onboard _sdlc"], cwd=brown, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "0.1.0"], cwd=brown, check=True, capture_output=True)
+
+            res_post_commit_agy = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(brown), "toolCall": {"name": "edit_file", "args": {"Path": str(bf_full)}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_post_commit_agy["decision"], "force_ask")
+            self.assertNotIn(".archive-lock", res_post_commit_agy["reason"])
+
+            res_post_commit_cdx = run_hook(
+                CODEX_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(brown), "tool_name": "apply_patch", "tool_input": {"command": patch_upd}},
+                ["--host", "codex", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_post_commit_cdx["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_codex_solo_installer_strips_legacy_dangerous_cmd_hook_on_upgrade(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            codex_cfg = proj / ".codex"
+            codex_cfg.mkdir()
+            (codex_cfg / "hooks.json").write_text(
+                json.dumps(
+                    {
+                        "hooks": {
+                            "PreToolUse": [
+                                {
+                                    "matcher": "Bash",
+                                    "hooks": [
+                                        {
+                                            "type": "command",
+                                            "command": "python3 /old/gzdc-sdlc-codex/scripts/guard-dangerous-cmd.py --host codex --role solo",
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            subprocess.run(
+                [sys.executable, "-B", str(CODEX_DIR / "install.py"), "--project", str(proj)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            merged_raw = (codex_cfg / "hooks.json").read_text(encoding="utf-8")
+            self.assertNotIn("guard-dangerous-cmd.py", merged_raw)
+            self.assertIn("guard-sdlc-paths.py", merged_raw)
+            self.assertIn("session-context.py", merged_raw)
 
 
 if __name__ == "__main__":

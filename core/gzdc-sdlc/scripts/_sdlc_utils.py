@@ -138,7 +138,12 @@ def normalize_role(raw: str) -> str:
     return ROLE_ALIASES.get(cleaned, "")
 
 
-def resolve_role(argv: list[str], base_dir: str = "") -> str:
+def resolve_role(
+    argv: list[str],
+    base_dir: str = "",
+    *,
+    skip_upward_anchor_scan: bool = False,
+) -> str:
     """Determine active SDLC role from GZDC_SDLC_ROLE env var, '--role <name>' CLI flag, or workspace `.role.<role>.md` anchor."""
     env_raw = os.environ.get("GZDC_SDLC_ROLE", "")
     if env_raw.strip():
@@ -157,6 +162,9 @@ def resolve_role(argv: list[str], base_dir: str = "") -> str:
     if cli_role and cli_role != "solo":
         return cli_role
 
+    if skip_upward_anchor_scan:
+        return cli_role or "solo"
+
     if base_dir:
         _, anchor_file = find_hub_anchor_root(base_dir)
         if anchor_file:
@@ -167,6 +175,20 @@ def resolve_role(argv: list[str], base_dir: str = "") -> str:
                     return anchor_role
 
     return cli_role or "solo"
+
+
+def resolve_role_at_sdlc_root(role: str, root: str) -> str:
+    """O(1) direct anchor check at a known `_sdlc/` root (or its linked main repo) without upward directory walks."""
+    if role != "solo" or not root or os.environ.get("GZDC_SDLC_ROLE", "").strip():
+        return role
+    anchor_file = detect_hub_role_anchor(root)
+    if anchor_file:
+        m = PROTECTED_ROLE_ANCHOR_RE.match(anchor_file)
+        if m:
+            anchor_role = normalize_role(m.group(1))
+            if anchor_role in SUPPORTED_ROLES:
+                return anchor_role
+    return role
 
 
 def resolve_host(argv: list[str], payload: dict) -> str:
@@ -1009,6 +1031,65 @@ def is_ops_initial_full_env_seed(root: str, rel_posix: str) -> bool:
             ok_in_base, _ = _run_git(root, ["cat-file", "-e", f"{base_ref}:{clean}"])
             if not ok_in_base:
                 return True
+    return False
+
+
+def is_uncommitted_or_pre_baseline_full_file(
+    root: str,
+    rel_posix: str,
+    manifest: Optional[dict] = None,
+) -> bool:
+    """Return True when a `protectedFullPaths` file (e.g. `db/**/full/*.sql`) in a Git repo has not yet landed
+    in the committed baseline (`HEAD` / `<devBranch>`), allowing `solo` (and `@Tech-Lead`) to create and edit
+    initial onboarding `full/*.sql` files multiple times without requiring `_sdlc/.init-lock`.
+    Once committed on `<devBranch>` (or `HEAD` when on `<devBranch>`), the file is treated as a locked baseline.
+    """
+    clean = strip_leading_dot_slash(rel_posix)
+    if not root or not clean:
+        return False
+
+    policy_root = resolve_policy_root(root) or root
+    if not os.path.exists(os.path.join(root, ".git")) and not os.path.exists(
+        os.path.join(policy_root, ".git")
+    ):
+        return False
+
+    ok_repo, is_wt = _run_git(root, ["rev-parse", "--is-inside-work-tree"])
+    if not (ok_repo and is_wt.lower() == "true"):
+        return False
+
+    # Unborn HEAD (0 commits) or file not yet committed to HEAD (untracked / newly staged / git-mv'd)
+    ok_in_head, _ = _run_git(root, ["cat-file", "-e", f"HEAD:{clean}"])
+    if not ok_in_head:
+        return True
+
+    # Pre-SDLC onboarding commit before `_sdlc/manifest.json` itself has ever been committed
+    ok_mf_head, _ = _run_git(root, ["cat-file", "-e", "HEAD:_sdlc/manifest.json"])
+    if not ok_mf_head:
+        return True
+
+    mf = manifest if isinstance(manifest, dict) else load_manifest(policy_root)
+    git_cfg = mf.get("git") if isinstance(mf.get("git"), dict) else {}
+    dev_branch = str(git_cfg.get("devBranch") or "").strip()
+    cur_branch = read_git_head_branch(root)
+    if dev_branch and cur_branch and cur_branch != dev_branch:
+        base_ref = ""
+        ok_rem, _ = _run_git(
+            root, ["rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{dev_branch}"]
+        )
+        if ok_rem:
+            base_ref = f"origin/{dev_branch}"
+        else:
+            ok_loc, _ = _run_git(
+                root, ["rev-parse", "--verify", "--quiet", f"refs/heads/{dev_branch}"]
+            )
+            if ok_loc:
+                base_ref = dev_branch
+        if base_ref:
+            ok_in_base, _ = _run_git(root, ["cat-file", "-e", f"{base_ref}:{clean}"])
+            if not ok_in_base:
+                return True
+
     return False
 
 

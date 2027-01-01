@@ -22,7 +22,7 @@ description: >-
 > **前置确认（`git.enabled: true`）**：确保当前工作区位于 `{x.y.z}` 分支且已同步最新代码与脚本。
 
 ### 第 1 步：数据库 `delta/{x.y.z}/` 合流至 `full/`
-遍历 `manifest.json` 登记的 `databases`（无库跳过；合流前可写临时锁 `_sdlc/.archive-lock`［内容 `{x.y.z}`］免弹窗，**合流一结束立即 `rm -f _sdlc/.archive-lock` 删锁**）：
+遍历 `manifest.json` 登记的 `databases`（无库跳过）：
 1. `{x.y.z}_01_DDL.sql` → 合流至 `full/full_01_DDL.sql`；
 2. 通用 `{x.y.z}_02_Seed.sql` → 合流至 `full/full_02_Seed.sql`（若采用分环境全量 Seed 则同步合流至各环境 `full_02_Seed_{env}.sql`）；
 3. 分环境 `{x.y.z}_02_Seed_{env}.sql` → 合流至对应 `full/full_02_Seed_{env}.sql`；
@@ -39,7 +39,7 @@ description: >-
 3. 更新 **`_sdlc/manifest.json`** 的 `"currentVersion": "{next}"`，运行 **`python3 <plugin_root>/scripts/render-sdlc-readme.py`** 自动重绘 `_sdlc/README.md`。
 
 ### 第 4 步：Git 版本分支合流、打 Tag、推送远端与清理版本分支（仅 `git.enabled: true`）
-1. 在 `{x.y.z}` 提交第 1~3 步归档改动（确认 `_sdlc/.archive-lock` 已删除）；
+1. 在 `{x.y.z}` 提交第 1~3 步归档改动；
 2. 合并回 `<devBranch>` 并打版本 Tag：
    ```bash
    git checkout <devBranch>

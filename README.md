@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.12.1](https://img.shields.io/badge/Version-2.12.1-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.13.0](https://img.shields.io/badge/Version-2.13.0-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 **让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**
@@ -127,9 +127,9 @@ git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plu
 | :--- | :--- | :--- |
 | **1. 新项目启用 / 老项目接入** | `按 gzdc-sdlc 规范初始化当前项目`<br/>*(命令：`/gzdc-sdlc-init`)* | 自动扫描代码识别子项目与数据库，一次确认 Git 开发分支、原型预览目录与域名、实际部署环境及 IP、Scrum 存放方式后建好 `_sdlc/`（老项目存量 SQL/部署脚本自动迁入并汇报迁移路径对照表）。 |
 | **2. 画界面交互原型** | `帮我先设计退款管理页的交互原型`<br/>*(命令：`/gzdc-sdlc-design`)* | 生成同壳离线直开的 `index.html` 并同步到本机 Web 目录发你预览链接；**新页面/大改版先等你确认，局部小改/修 Bug 免停顿直通**。 |
-| **3. 开发新功能或跑完整个迭代** | `帮我加个按手机号导出订单的功能` 或 `开始把当前 sprint 的任务开发完`<br/>*(命令：`/gzdc-sdlc-scrum`)* | 切出版本分支，**免建 `.WorkTree`、免中间排队态空转**，直接在当前热上下文连续写完代码、单测、增量 SQL 与部署配置。 |
-| **4. 核查存量数据并部署环境** | `检查 DB 改动对存量数据的影响并部署到 Dev（或 UAT / Prd）`<br/>*(命令：`/gzdc-sdlc-ops`)* | 先对比增量 SQL 与目标库真实存量数据防炸库；`local / dev / test / uat / cs` 自动部署，`prd` 生产环境经你确认后执行。 |
-| **5. 代码审查、实测与就地修 Bug** | `对当前已部署任务做代码审查与实测（或做 Smoke Test）`<br/>*(命令：`/gzdc-sdlc-qa`)* | 聚焦审查增量 `git diff` 并按 `_sdlc/test/` 及变更接口实测；**非生产发现问题当场改码修好重验**，一步置 `✅ QA通过({env})`。 |
+| **3. 开发新功能或跑完整个迭代** | `帮我加个按手机号导出订单的功能` 或 `开始把当前 sprint 的任务开发完`<br/>*(自然语言直通，规范已内建)* | 切出版本分支，**免建 `.WorkTree`、免中间排队态空转**，直接在当前热上下文连续写完代码、单测、增量 SQL 与部署配置。 |
+| **4. 核查存量数据并部署环境** | `检查 DB 改动对存量数据的影响并部署到 Dev（或 UAT / Prd）`<br/>*(自然语言直通，规范已内建)* | 先对比增量 SQL 与目标库真实存量数据防炸库；`local / dev / test / uat / cs` 自动部署，`prd` 生产环境先跑 `audit-sdlc.py --mode pre-release` 并经你确认后执行。 |
+| **5. 代码审查、实测与就地修 Bug** | `对当前已部署任务做代码审查与实测（或做 Smoke Test）`<br/>*(自然语言直通，规范已内建)* | 聚焦审查增量 `git diff` 并按 `_sdlc/test/` 及变更接口实测；**非生产发现问题当场改码修好重验**，一步置 `✅ QA通过({env})`。 |
 | **6. 正式上线后归档发版** | `当前版本已正式上线，请执行发版收口归档`<br/>*(命令：`/gzdc-sdlc-archive`)* | 自动把增量 SQL/配置合流进 `full/` 生产基线、归档当前迭代、开启下一版本，并将版本分支合并回开发分支、打版本 Tag 推送远端。 |
 
 *(附加实用命令：本地迭代任务想一键搬上团队 Outline 云端知识库？直接说 `把本地 _sdlc/scrum 迁移到 Outline` 或输入 `/gzdc-sdlc-migrate-outline` 即可。)*
