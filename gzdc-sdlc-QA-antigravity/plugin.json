@@ -1,7 +1,7 @@
 {
   "name": "gzdc-sdlc-qa-antigravity",
   "displayName": "GZDC SDLC (QA)",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "description": "Role-isolated @QA (Code Reviewer + QA Engineer + Smoke Tester) SDLC plugin for 1-PO + 4-Agent teams: skips duplicate audit-sdlc.py, local compile/Lint/unit tests, and @Ops /health probes, runs task-scoped delta git diff reviews (skipping static re-review on same-commit cross-env promotions and skipping prototype reads on non-UI tasks) plus live business/API/security verification on non-prod (checking ONLY _sdlc/test/ for automated/E2E test suites and ignoring any in-repo tests/e2e/playwright folders) and change-scoped read-only Smoke Tests on Prd without verbose reports — directly fixes pure Markdown documentation typos/sync issues (README*.md, CHANGELOG.md, doc/**/*.md, docs/**/*.md) on non-prod without bouncing back, logs code/config '🐛 缺陷' tasks directly into active sprint{x.y.z} ('🔧 待Dev修复' on non-prod, '⚠️ 待PO裁决' on Prd; marking tested tasks '❌ QA未通过({env})' for severe defects or '✅ QA通过({env})' for minor issues) and hands off back to @Tech-Lead whenever all tested tasks in {env} reach '✅ QA通过({env})' with no pending rework, while strictly read-only on business code, in-project test folders, configs (including .env.example), prototypes, and deploy files.",
   "author": {
     "name": "jackyaiwu",

@@ -30,7 +30,7 @@ description: >-
 
 ## 第 3 步：在 Outline 建树并无损迁移数据
 
-写入规范：`title` 独立传参，**迁移本地 `.md` 时剥离首行 `# ` 一级标题**；含 8/9 列任务表的页面传 `fullWidth: true`；原样保留所有既定 `任务ID`、类型、优先级、状态与 `依赖/波次`。
+写入规范：`title` 独立传参，**迁移本地 `.md` 时剥离首行 `# ` 一级标题**；含标准 8 列（或兼容存量 9 列）任务表的页面传 `fullWidth: true`；原样保留所有既定 `任务ID`、类型、优先级、状态与实施详情。
 
 依次调用 `outline` MCP `create_document`：
 1. **`迭代管理`**（`icon: "🗂️"`, `fullWidth: true`，父级为 `<项目主页ID>` 或 `collectionId`）：迁入 `README.md` 的元数据规范与路线图总表。

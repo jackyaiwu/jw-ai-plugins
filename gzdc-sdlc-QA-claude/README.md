@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.11.0)
+# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.12.0)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Claude Code** 专用插件：在 `@Ops` 已部署就绪的环境 `{env}` 上免重跑 `audit-sdlc.py`/本地编译单测、直接采信 `@Ops` 容器存活与 `/health` 探针，按需定点读原型并执行按单增量 `git diff` 审查（同 commit 跨环境晋级免重审）与变更业务/安全实测（**是否有自动化测试 / E2E 用例要跑仅查看 `_sdlc/test/`，为空时免跑额外测试套件，严禁扫描或运行项目其他目录下的测试**）以及 `Prd` 变更面无损只读 Smoke Test，**不出冗余验收报告，非生产遇到纯说明文档（`README*.md`、`CHANGELOG.md`、`doc/**/*.md`、`docs/**/*.md`）瑕疵直接就地纠偏 push 免打回，发现代码或运行/部署配置问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`）并按严重度标记原任务 `❌ QA未通过({env})` / `✅ QA通过({env})`**，**Hook 全局锁定业务代码、开发单测、项目其他测试目录、运行/示例配置（含 `.env.example`）、产品原型与部署脚本只读（仅允许写活跃 Sprint、`_sdlc/test/`、非生产纯说明文档及 `/tmp/`）**。
 
@@ -16,7 +16,7 @@
    - **缺测试账密 / 鉴权阻塞零盲试熔断**：实测需登录鉴权时，直接从 Git（环境配置、`02_Seed*.sql`、`AGENTS.md`、`doc/`）与 Outline 任务单读取测试账密；若仓库与任务单均无可用账密或登录报 `401`/认证失败，**严禁猜默认弱口令、严禁尝试跨机器连部署机/数据库查改密码、严禁盲目打回 `@Ops`/`@Developer` 踢皮球——0 重试直接将任务短前缀置为 `⚠️ 待PO裁决`（不输出 `👉 交接`）请人类 PO 提供或补入仓库**。
    - **纯说明文档瑕疵非生产就地直修（免提单、免打回）**：在**非生产环境（`local / dev / test / uat / cs`）**查验发现不影响构建与运行逻辑的**纯说明文档问题**（如 `README*.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`doc/**/*.md`、`docs/**/*.md` 的笔误、命令/参数说明滞后或漏同步，**不含 `.env.example` 等任何配置或示例模板，且绝不把文档改成迁就错误功能实现**）时，`@QA` **直接就地修改并在 `{x.y.z}` 分支 `git commit & push`，免建 `🐛 缺陷` 任务、免打回 `@Developer`/`@Ops`**（`prd` 生产冒烟阶段保持全仓 100% 只读，不改任何文件）。
    - **短前缀改状态与精准交接（不出冗余验收报告）**：
-     - **无问题（含仅顺手修完纯说明文档后无其他代码/配置问题）**：用短前缀 `patch`（仅前 8 列、禁 `includeContent: true`）置为 **`✅ QA通过({env})`**；
+     - **无问题（含仅顺手修完纯说明文档后无其他代码/配置问题）**：用短前缀 `patch`（标准 8 列仅前 7 列，兼容存量 9 列旧表前 8 列，禁 `includeContent: true`）置为 **`✅ QA通过({env})`**；
      - **小问题（业务代码/UI/配置类轻微瑕疵）**：在活跃 `sprint{x.y.z}` 末行 `patch` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务置 **`✅ QA通过({env})`**；
      - **严重缺陷**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（非生产置 `🔧 待Dev修复`、`prd` 置 `⚠️ 待PO裁决`），原任务置 **`❌ QA未通过({env})`**；
      - **下一跳路由**：非生产有新增 `🔧 待Dev修复` 单时，属业务代码/接口/UI/`01_DDL` 问题输出 **`👉 交接：@Developer`**，属环境部署配置/`03_Data` 问题输出 **`👉 交接：@Ops`**（连续 ≥ 2 轮未收敛升 `⚠️ 待TL裁决`）；**无论非生产还是 `prd`，只要本轮待测任务全部达成 `✅ QA通过({env})` 且无在途待修缺陷单，一律在末尾输出 `👉 交接：@Tech-Lead` 回传总控汇总汇报 PO**；`prd` 冒烟异常录入 `⚠️ 待PO裁决` 后立即告警人类 PO。
@@ -29,15 +29,14 @@
 启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简四域结构：
 
 ```text
-../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
 <project-root>/
 └── _sdlc/
     ├── README.md                            # 自动渲染视图：项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP表
     ├── manifest.json                        # 唯一事实源（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git / designPreview / environments）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
-    │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，标准 9 列，Task ID 终身锁定）
+    │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001，统一标准 8 列)
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，统一标准 8 列，Task ID 终身锁定）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/

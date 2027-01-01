@@ -1,11 +1,11 @@
 ---
 name: gzdc-sdlc-scrum
 description: >-
-  Manage 9-column Wave-aware Scrum planning (local `_sdlc/scrum/` or Outline MCP), Task-First 4-type 15-state lifecycle,
-  short-prefix Outline status patches, and `>= 2` concurrent wave `.WorkTree` execution.
+  Manage unified 8-column Scrum planning (local `_sdlc/scrum/` or Outline MCP), Task-First 4-type 15-state lifecycle,
+  short-prefix Outline status patches, and zero-`.WorkTree` same-directory `AllowedFiles` + `_sdlc/.parallel-lock` cluster execution.
 ---
 
-# 跨子项目 Scrum 敏捷计划与按波并发执行 (`gzdc-sdlc-scrum`)
+# 跨子项目 Scrum 敏捷计划与免 `.WorkTree` 同目录聚类并发执行 (`gzdc-sdlc-scrum`)
 
 ## 1. 托管后端与 Outline 高速防炸表铁律
 
@@ -14,31 +14,34 @@ description: >-
    - 若 `SessionStart` 已注入各页面 Document UUID，直接调用 `outline` MCP `fetch` / `update_document`（免重复先读 `_ref.md`）；新建页面标题传 `title`、正文不带 `# `、表格页传 `fullWidth: true`。
    - **Outline 写表与高速改状态 5 条硬铁律**：
      1. **严禁 `editMode: "append"` 追加表格行**：`append` 会插入空行导致新行脱表退化为纯文本！新增行必先 `fetch` 复制表格末行原文作 `findText`，用 `editMode: "patch"` 替换为 `末行原文 + \n + 新任务行`（行间严格零空行）；
-     2. **短前缀无回显流转状态/波次（保留完整 4 段详情）**：仅更新 `状态` 或 `依赖/波次` 列时，`update_document(editMode: "patch")` 的 `findText` 与 `text` **严格只截取该行前 8 列**（从行首 `| <TaskID> |` 到第 8 列末尾 `| <状态> | <依赖/波次> |`），**严禁复读第 9 列 `实施详情`，且严禁传 `includeContent: true`**；
+     2. **短前缀无回显流转状态（保留完整 4 段详情）**：仅更新 `状态` 列时，`update_document(editMode: "patch")` 的 `findText` 与 `text` **严格只截取该行 `实施详情` 之前的前置列**（统一标准 8 列只截取前 **7 列** `| <TaskID> | ... | <状态> |`；若遇存量 9 列旧表则截取前 8 列），**严禁复读最后一列 `实施详情`，且严禁传 `includeContent: true`**；
      3. **单物理行 + `<br>`**：每条任务严格处于单一物理行，单元格内分段只用 `<br>`（禁真实换行或字面 `\n`）；
-     4. **裸竖线 `|` 清零**：单元格正文与代码反引号内禁未转义裸 `|`（改用 `/`、`或` 或 `｜`），确保每条 9 列 Sprint 行恒为 **10 个 `|`**（8 列 Backlog 行恒为 **9 个 `|`**）；
+     4. **裸竖线 `|` 清零**：单元格正文与代码反引号内禁未转义裸 `|`（改用 `/`、`或` 或 `｜`），确保每条标准 8 列 Sprint / Backlog 行恒为 **9 个 `|`**（存量兼容 9 列旧表行恒为 10 个 `|`）；
      5. **超 15 单温和封版提醒**：当活跃 `sprint{x.y.z}` 累计任务数 **`> 15` 单**时，`@Tech-Lead` / `solo` 在排期或阶段汇报末尾温和提醒 PO 可适时封版归档并开启下一迭代。
 
 ---
 
-## 2. 零切分支版本同步与「当波并发 `>= 2` 才建 `.WorkTree`」规范
+## 2. 零切分支版本同步与「免 `.WorkTree` · 同文件聚类 + 智能阈值并发」规范
 
-先确认 `_sdlc/manifest.json` 的 `git` 配置（托管工作区若 `SessionStart` 告警 `configRevision != manifest.hubConfigRevision` 或未配 `git`，非总控角色立即暂停并输出 `👉 交接：@Tech-Lead`；`git.enabled == false` 时跳过所有 Git / Worktree 操作）：
+先确认 `_sdlc/manifest.json` 的 `git` 配置（托管工作区若 `SessionStart` 告警 `configRevision != manifest.hubConfigRevision` 或未配 `git`，非总控角色立即暂停并输出 `👉 交接：@Tech-Lead`；`git.enabled == false` 时跳过所有 Git 操作）：
 
 1. **Step A · 版本分支 `{x.y.z}` 准备、按 PO 动作分流派单与零切分支同步**：
-   - **`solo` / `@Tech-Lead`**：新 Sprint 从 `devBranch` 切出纯数字 `{x.y.z}` 分支（`git checkout <devBranch> && git checkout -b {x.y.z}`）；经 PO 确认原型与技术方案后锁死「实施详情」列（`⚪ 待Dev开发`）并执行 `git push -u origin {x.y.z}`——在多角色模式下：**① 选择「仅登记任务」（默认）时直接收束汇报，严禁输出交接行**；**② 选择「开发当前任务」时自动核查并纳入未开发的 `⚪ 待Dev开发` 前置依赖单，输出 `👉 交接：@Developer（指定开发任务：<TaskID清单>）`**；**③ 选择「执行整个 Sprint」时通过整期全量预检后输出 `👉 交接：@Developer（执行整个 Sprint）`**（纯环境迁移单直派 `👉 交接：@Ops`；`@Tech-Lead` 严禁建 `.WorkTree` 改业务代码）。
+   - **`solo` / `@Tech-Lead`**：新 Sprint 从 `devBranch` 切出纯数字 `{x.y.z}` 分支（`git checkout <devBranch> && git checkout -b {x.y.z}`）；经 PO 确认原型与技术方案后锁死「实施详情」列（`⚪ 待Dev开发`）并执行 `git push -u origin {x.y.z}`——在多角色模式下：**① 选择「仅登记任务」（默认）时直接收束汇报，严禁输出交接行**；**② 选择「开发当前任务」时自动核查并纳入未开发的 `⚪ 待Dev开发` 前置依赖单，输出 `👉 交接：@Developer（指定开发任务：<TaskID清单>）`**；**③ 选择「执行整个 Sprint」时通过整期全量预检后输出 `👉 交接：@Developer（执行整个 Sprint）`**（纯环境迁移单直派 `👉 交接：@Ops`；`@Tech-Lead` 严禁改业务代码）。
    - **`@Developer`（跨机零切分支同步，保留编译缓存）**：
      1. 执行 `git fetch origin --prune --tags` + `git show origin/<devBranch>:_sdlc/manifest.json` 直接读取真实活跃版本 `{x.y.z}`（**免切回 `<devBranch>` 刷新文件时间戳**；顺手 `git branch -d {prev}` 清理已归档旧分支）；
      2. 检出并拉取 `origin/{x.y.z}`（若远端尚无 `origin/{x.y.z}` 但云端 `sprint{x.y.z}` 已有锁定待做单，基于 `origin/<devBranch>` 执行 `git checkout -b "{x.y.z}" && git push -u origin "{x.y.z}"` 自愈建分支）。
-2. **Step B · 严格零重叠分波与按当波并发数执行（仅 `solo` / `@Developer`）**：
-   - **Step B1 · 按派单范围领单与严格零重叠法则分波**：若上游指定了目标 `<TaskID>` 清单，仅提取该清单（及任何尚未开发的 `⚪ 待Dev开发` 前置依赖单），保持 Sprint 内其他无关 `⚪ 待Dev开发` 任务原状不动；仅在执行整个 Sprint 时提取全表待做单（`🔧 待Dev修复`、`🛡️ 安全`、`🔥 紧急` 优先于常规 `⚪ 待Dev开发`）。解析本次待做单的 `依赖/波次` 与 `实施详情` 改动路径（含 `db.py`、路由聚合入口、依赖清单等隐式公共文件）——**凡存在契约依赖或改动文件集合有任意 1 个相同文件，一律拆入先后波次（`Wave 1`、`Wave 2`…）**；单次短前缀 `patch` 回填 `依赖/波次` 列并将当波置为 `🟡 Dev开发中`。
-   - **Step B2 · 按当波任务数分流（砍除 1 单波次 Worktree 冷启动）**：
-     - **当波仅 1 单（`len(wave_tasks) == 1`，含全迭代仅 1 单，或重叠任务拆成 `Wave 1 (1单) → Wave 2 (1单)`）**：跳过 `.WorkTree` 与子智能体，**直接在当前 `{x.y.z}` 分支热上下文直通完成编码、定向验证与本地 `git commit`**！
-     - **当波实际并发零重叠任务 `>= 2` 单（`len(wave_tasks) >= 2`）**：按同目录 [`references/worktree-wave-execution.md`](./references/worktree-wave-execution.md) 执行——主控串行创建 Worktree（`git worktree add -b "task/<TaskID>" "../.WorkTree/<repo-name>/<TaskID>" "{x.y.z}"`，按需软链 `.venv`/`node_modules`），在**同一个回复轮次（Single Turn）**中，为本波（`Wave k`）的所有 Tasks 并行发出多个 `Agent` / `Task`（`subagent_type="gzdc-task-coder"`）工具调用，使所有子智能体在各自 Worktree 中并发运行后一次性汇总返回。；本波返回后在 `{x.y.z}` 串行 `git merge --no-ff` 并即刻 `git worktree remove "../.WorkTree/<repo-name>/<TaskID>" && git branch -d "task/<TaskID>"`（契约冲突单置 `⚠️ 待TL裁决` 并清理其 worktree）。
-3. **Step C · 单次全量测试构建 + 秒级 `audit-sdlc.py` 门禁 + 同轮提测推送**：
-   - 全部波次完成后，在 `{x.y.z}` 主仓统一跑 **1 次**受影响子项目全量测试与构建门禁；
-   - 运行 `<50ms` 确定性门禁 **`python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`**（无需默认冷启动 `gzdc-deliverable-auditor` 子智能体；若用户显式点名调用审计子智能体，**严禁将审计 `PASS` 文本当作主会话最终回复提前结束退出**）；
-   - 用短前缀 `patch` 批量将已合流任务（含严重缺陷关联的原 `❌ QA未通过({env})` 单）置为不带环境名的 **`🚀 待Ops部署`**，执行 `git push origin {x.y.z}` 并在末尾输出 **`👉 交接：@Ops`**。
+2. **Step B · 开工打卡 `🟡 Dev开发中`、同文件聚类（Cluster）与智能阈值并发（`@Developer`，零 `.WorkTree`）**：
+   - **Step B1 · 按派单范围领单、开工打卡（第 1 次看板调用）与同文件聚类**：
+     - 若上游指定了目标 `<TaskID>` 清单，仅提取该清单（及任何尚未开发的 `⚪ 待Dev开发` 前置依赖单），保持 Sprint 内其他无关 `⚪ 待Dev开发` 任务原状不动；仅在执行整个 Sprint 时提取全表待做单（`🔧 待Dev修复`、`🛡️ 安全`、`🔥 紧急` 优先于常规 `⚪ 待Dev开发`）；
+     - **先执行 1 次短前缀 `patch` 将本轮目标任务置为 `🟡 Dev开发中`**；
+     - 解析待做单 `实施详情` 改动路径：将公共聚合入口文件（如 `app.py`、`core/db.py`、`App.tsx`、公共路由总表、依赖清单或多组共用的 `delta/{x.y.z}/*.sql`）抽离为主控独占的 **`SharedProtectedFiles`**，并将**重度修改同一核心业务文件/模块的多个 Tasks 合并为一个独立执行组（Cluster）**，确保各并发组 `Cluster 1..M` 的专属可写围栏 **`AllowedFiles` 严格零重叠法则（100% 零交集）**。
+   - **Step B2 · 智能并发阈值分流（彻底告别 `.WorkTree` 创建、软链与合并拆合开销）**：
+     - **`1~2` 个常规轻量任务组（聚类后 `< 3` 个组且非跨前后端重型模块组）**：跳过子智能体与并发锁，**直接由主会话在当前 `{x.y.z}` 主工作区热上下文一气呵成连续写完代码、单测与 `01_DDL`/`02_Seed` SQL**！
+     - **`>= 3` 个独立执行组（或 `2` 个跨前后端子项目的重型模块组）**：按同目录 [`references/parallel-cluster-execution.md`](./references/parallel-cluster-execution.md) 执行【免 `.WorkTree` 同目录并发子智能体】——主控先写临时锁 **`_sdlc/.parallel-lock`**（JSON 登记 `protectedFiles`: `SharedProtectedFiles`，并发窗口期由 Hook 物理硬拦截任何写公共文件及 `git add/commit/checkout/push`），在**同一个回复轮次（Single Turn）**中，为所有独立执行组（`Cluster 1..M`）并行发出多个 `Agent` / `Task`（`subagent_type="gzdc-task-coder"`）工具调用，使所有子智能体在主工作区各自 `AllowedFiles` 围栏内并发运行后一次性汇总返回。 全部返回后主控**第一步单独执行 `rm -f _sdlc/.parallel-lock` 删锁**（若某组返回契约冲突或失败，仅按该组 `AllowedFiles` 定点回滚并将该组单置 `⚠️ 待TL裁决`），随后主控在主工作区统一补齐 `SharedProtectedFiles` 公共入口接线。
+3. **Step C · 单次全量测试构建 + 秒级 `audit-sdlc.py` 门禁 + 统一提交提测（第 2 次看板调用）**：
+   - 在 `{x.y.z}` 主工作区统一跑 **1 次**受影响子项目全量测试与构建门禁；
+   - 运行 `<50ms` 确定性门禁 **`python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`**（核验 `_sdlc/.parallel-lock` 零残留；无需默认冷启动 `gzdc-deliverable-auditor` 子智能体；若用户显式点名调用审计子智能体，**严禁将审计 `PASS` 文本当作主会话最终回复提前结束退出**）；
+   - 执行统一 `git add`、`git commit` 与 `git push origin {x.y.z}`，并用短前缀 `patch` 批量将已完成任务（含严重缺陷关联的原 `❌ QA未通过({env})` 单）置为不带环境名的 **`🚀 待Ops部署`**，在末尾输出 **`👉 交接：@Ops`**。
 
 ---
 
@@ -50,7 +53,7 @@ description: >-
    - `@QA` 实测发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 单（非生产初始置 `🔧 待Dev修复` 免等 PO 确认直派修复，`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重缺陷置原单 `❌ QA未通过({env})`，小问题置原单 `✅ QA通过({env})`）；
    - 飞书群触发 **`@Tech-Lead /collect [补充说明]`** 时，按 [`references/feishu-collect.md`](./references/feishu-collect.md) 执行 5 分流并强制止步于人工 PO 门禁。
 2. **显式状态流转、原型全量前置确认与 PO 3 动作派单分流**：
-   - 未定方案置 **`📝 待TL设计`** → 方案（及原型）拟定后**无论改动大小一律置 `👀 待PO确认` 呈报确认**（严禁把待确认标签写进 `实施详情` 列；砍单置 `🚫 已取消`）→ PO 拍板后锁死完整 4 段式 `实施详情`（含具体改动路径）与 `依赖/波次` 前置依赖，置为 **`⚪ 待Dev开发`**；
+   - 未定方案置 **`📝 待TL设计`** → 方案（及原型）拟定后**无论改动大小一律置 `👀 待PO确认` 呈报确认**（严禁把待确认标签写进 `实施详情` 列；砍单置 `🚫 已取消`）→ PO 拍板后锁死完整 4 段式 `实施详情`（含具体改动路径与前置依赖），置为 **`⚪ 待Dev开发`**；
    - `has_ui: true` 界面变更（含局部微调与加 CRUD）必先更新 `_sdlc/design/<子项目>/` 原型并整目录同步至 `<targetDir>/<子项目>/` 给出 `<domainPrefix>/<子项目>/index.html` 预览网址，**100% 停在 `👀 待PO确认` 等待 PO/用户确认，严禁小改免确认直通写代码**；
    - 多角色模式下 PO 确认方案后按所选动作分流：**仅登记任务**（默认，锁 `⚪ 待Dev开发` 不派单） / **开发当前任务**（精准派单目标 TaskID 清单并自动带上未开发的 `⚪ 待Dev开发` 前置依赖单，其他已登记单不动） / **执行整个 Sprint**（走下方关卡 B 全量预检后整期派单）。
 
@@ -61,16 +64,15 @@ description: >-
 
 ---
 
-## 4. 纯数字版本号 (`{x.y.z}`) 与 9 列看板规范
+## 4. 纯数字版本号 (`{x.y.z}`) 与统一 8 列看板规范
 
 - **十进制纯数字版本号**：统一 `{x.y.z}`（默认 `0.1.0`），下一版本按十进制逢 9 进 1（如 `1.3.9` -> `1.4.0`）。
-- **列结构（向下兼容存量 8 列迭代页）**：
-  - **`sprint{x.y.z}` 标准 9 列**：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情`
-  - **`Backlog` 固定 8 列**：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`
+- **统一 8 列结构（`sprint{x.y.z}` 与 `Backlog` 完全同构，向下兼容存量含 `依赖/波次` 的 9 列迭代页）**：
+  - **`sprint{x.y.z}` & `Backlog` 统一标准 8 列**：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`
   - **任务ID**：`Backlog` 为 `{短码}-BL-{4位流水}`；排入 Sprint 定号 `{短码}-S{x.y.z}-{3位流水}` 后**终身锁定不变**。
   - **类型（4 态）**：`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`；**优先级**：`🔥 紧急` / `🔷 正常` / `🔽 较低`。
   - **状态（15 态）**：`📥 待排期`（仅 Backlog） / `📝 待TL设计` / `👀 待PO确认` / `⚪ 待Dev开发` / `🟡 Dev开发中` / `🔧 待Dev修复` / `⚠️ 待TL裁决` / `⚠️ 待PO裁决` / `🚀 待Ops部署` / `🔵 待QA验收({env})` / `❌ QA未通过({env})` / `✅ QA通过({env})` / `⏳ 待PO批准上线` / `🟢 已上线` / `🚫 已取消`。
-  - **完整 4 段式 `实施详情`（100% 完整保留信息量，不截断、不限字数；用 `<br>` 分隔，禁 `\n` 与裸 `|`，明确写出改动文件相对路径）**：
-    - **`✨ 需求` / `🔧 优化`**：`1. 原型/流程引用`（`无 UI 变更免出原型`，或指向已完成「子项目全功能同壳 · 存量功能基线补齐 + 1:1 产品保真增量叠加」同步的统一主入口 `_sdlc/design/<子项目>/index.html` 并注明产品内真实点击路径，注明 `免出 flow` 或 `需产出 flow-<topic>.html`）`<br>2. 数据与契约变更<br>3. 核心改动落点与规则<br>4. 验证标准`；
+  - **完整 4 段式 `实施详情`（100% 完整保留信息量，不截断、不限字数；用 `<br>` 分隔，禁 `\n` 与裸 `|`，明确写出改动文件相对路径及前置依赖［如有］）**：
+    - **`✨ 需求` / `🔧 优化`**：`1. 原型/流程引用`（`无 UI 变更免出原型`，或指向已完成「子项目全功能同壳 · 存量功能基线补齐 + 1:1 产品保真增量叠加」同步的统一主入口 `_sdlc/design/<子项目>/index.html` 并注明产品内真实点击路径，注明 `免出 flow` 或 `需产出 flow-<topic>.html`）`<br>2. 数据与契约变更`（如有前置依赖注明 `前置依赖：<TaskID>`）`<br>3. 核心改动落点与规则<br>4. 验证标准`；
     - **`🐛 缺陷`**：`1. 复现步骤与现象<br>2. 根因定位`（精确到模块/文件）`<br>3. 修复方案与影响面<br>4. 回归验证点`；
     - **`🛡️ 安全`**：`1. 风险类型与威胁面<br>2. 触发条件与利用路径`（脱敏）`<br>3. 加固方案与权限边界<br>4. 安全验证与回归标准`（正向验证 + 负向验证）。

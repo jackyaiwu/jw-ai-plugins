@@ -10,6 +10,7 @@ import sys
 from typing import Any, Optional
 
 from _sdlc_utils import (
+    PARALLEL_LOCK_REL,
     build_pre_tool_decision,
     check_global_or_anchor_tamper,
     check_role_write_restriction,
@@ -18,15 +19,19 @@ from _sdlc_utils import (
     find_hub_anchor_root,
     get_base_dir,
     get_frozen_patterns,
+    get_parallel_lock_protected_patterns,
     get_protected_full_patterns,
     has_active_archive_lock,
     has_active_init_lock,
+    has_active_parallel_lock,
     is_ops_initial_full_env_seed,
     load_manifest,
+    match_parallel_lock_protected,
     matches_sdlc_pattern,
     resolve_host,
     resolve_role,
     resolve_target_root_and_rel,
+    strip_leading_dot_slash,
     walk_up_for_sdlc,
 )
 
@@ -129,6 +134,28 @@ def parse_apply_patch_entries(patch_text: str) -> list[tuple[str, Optional[str],
 
     flush_add()
     return entries
+
+
+def _is_pure_apply_patch_delete(tool_name: str, args: dict) -> bool:
+    """Return True if the tool call is an `apply_patch` containing ONLY `*** Delete File:` operations."""
+    for patch_key in ("command", "patch", "input", "diff", "raw_input"):
+        cand_patch = args.get(patch_key)
+        if isinstance(cand_patch, str) and (
+            tool_name == "apply_patch" or "*** Begin Patch" in cand_patch
+        ):
+            saw_delete = False
+            for raw_line in cand_patch.splitlines():
+                m = PATCH_HEADER_RE.match(raw_line)
+                if m:
+                    action, _, move_path = m.group(1), m.group(2), m.group(3)
+                    if action == "Delete" and not move_path:
+                        saw_delete = True
+                        continue
+                    return False
+                if UNIFIED_DIFF_HEADER_RE.match(raw_line):
+                    return False
+            return saw_delete
+    return False
 
 
 def extract_target_entries(
@@ -340,6 +367,43 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
 
         if mode == "read":
             continue
+
+        # 2.5 Active `_sdlc/.parallel-lock` same-directory parallel coding fence (O(1) stat when absent)
+        if has_active_parallel_lock(root):
+            clean_rel_lock = strip_leading_dot_slash(rel_posix)
+            if clean_rel_lock == PARALLEL_LOCK_REL:
+                role_lock_err = check_role_write_restriction(role, rel_posix, root=root)
+                if role_lock_err:
+                    return build_pre_tool_decision(host, allow=False, reason=role_lock_err, hard_deny=True)
+                if (
+                    role in ("solo", "developer")
+                    and len(entries) == 1
+                    and _is_pure_apply_patch_delete(tool_name, args)
+                ):
+                    continue
+                return build_pre_tool_decision(
+                    host,
+                    allow=False,
+                    reason=(
+                        "[gzdc-sdlc · 并发锁防篡改] 检测到活跃 `_sdlc/.parallel-lock`，并发编码窗口期内严禁覆写篡改并发锁"
+                        "（或在同一补丁中混入其他文件修改）；待全部并发子智能体返回后，请由主控单独移除 `_sdlc/.parallel-lock` 解除并发锁。"
+                    ),
+                    hard_deny=True,
+                )
+            matched_parallel_pat = match_parallel_lock_protected(
+                rel_posix, get_parallel_lock_protected_patterns(root)
+            )
+            if matched_parallel_pat:
+                return build_pre_tool_decision(
+                    host,
+                    allow=False,
+                    reason=(
+                        f"[gzdc-sdlc · 同目录并发公共文件锁] 当前处于 `_sdlc/.parallel-lock` 并发编码窗口期，"
+                        f"目标 `{rel_posix}` 命中主控独占保护范围（`{matched_parallel_pat}`），已被物理硬拦截。"
+                        "并发子智能体仅允许在各自分配的 `AllowedFiles` 围栏内编码（公共聚合注册项请在返回摘要标注 `NEEDS_SERIAL_FOLLOWUP` 交主控删锁后统一补齐）。"
+                    ),
+                    hard_deny=True,
+                )
 
         # Fast-path for solo business code edits outside `_sdlc/` when no custom external protectedFullPaths exist
         if role == "solo" and not rel_posix.startswith("_sdlc/") and ".role." not in rel_posix:

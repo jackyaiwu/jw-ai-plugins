@@ -33,6 +33,8 @@ ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
 ARCHIVE_LOCK_MAX_AGE_SECS = 1800
 INIT_LOCK_REL = "_sdlc/.init-lock"
 INIT_LOCK_MAX_AGE_SECS = 1800
+PARALLEL_LOCK_REL = "_sdlc/.parallel-lock"
+PARALLEL_LOCK_MAX_AGE_SECS = 1800
 PRD_DEPLOY_LOCK_REL = ".agents/.prd-deploy-lock"
 ALT_PRD_DEPLOY_LOCK_REL = "_sdlc/.prd-deploy-lock"
 PRD_DEPLOY_LOCK_RELS = (PRD_DEPLOY_LOCK_REL, ALT_PRD_DEPLOY_LOCK_REL)
@@ -459,6 +461,11 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
             f"[gzdc-sdlc · 生产部署锁保护] 当前角色 `{role}` 严禁创建或修改生产部署审批锁 `{clean}`（仅限 @Ops 在获人类 PO 显式批准后单次创建并立即清理）。"
         )
 
+    if clean == PARALLEL_LOCK_REL and role in ("tech-lead", "ops", "qa"):
+        return (
+            f"[gzdc-sdlc · 并发锁保护] 当前角色 `{role}` 严禁创建或修改同目录并发编码锁 `{clean}`（仅限 @Developer 主控在多组并发编码窗口期创建并立即清理）。"
+        )
+
     if role == "tech-lead":
         if root and has_active_init_lock(root):
             return ""
@@ -486,7 +493,7 @@ def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> s
         return (
             f"[gzdc-sdlc · TechLead 角色门禁] 当前角色为 @Tech-Lead（技术 Leader · 产品原型与技术方案设计），严禁直接修改业务源码或单元测试文件 `{clean}`"
             "（仅允许维护 `_sdlc/` 治理契约与原型、`doc/` 架构文档、`README*.md` 及 MCP 配置；首次存量老项目迁移期间须先创建 `_sdlc/.init-lock`）。"
-            "请将确定方案锁定至 `sprint{x.y.z}`「实施详情」列（及 `依赖/波次` 列前置依赖）后 `git push` 派单给 @Developer 执行。"
+            "请将确定方案锁定至 `sprint{x.y.z}`「实施详情」列后 `git push` 派单给 @Developer 执行。"
         )
 
     if role == "developer":
@@ -855,6 +862,106 @@ def has_active_prd_deploy_lock(root: str) -> bool:
             except Exception:
                 continue
     return False
+
+
+def resolve_active_parallel_lock_path(root: str) -> str:
+    """Return absolute path to active `_sdlc/.parallel-lock` (<= 30m old) if present, else empty string."""
+    if not root:
+        return ""
+    lock_parts = PARALLEL_LOCK_REL.split("/")
+    first_path = os.path.join(root, *lock_parts)
+    if os.path.isfile(first_path):
+        try:
+            age = time.time() - os.path.getmtime(first_path)
+            if -60 <= age <= PARALLEL_LOCK_MAX_AGE_SECS:
+                return first_path
+        except Exception:
+            pass
+    policy_root = resolve_policy_root(root)
+    if policy_root and policy_root != root:
+        second_path = os.path.join(policy_root, *lock_parts)
+        if os.path.isfile(second_path):
+            try:
+                age = time.time() - os.path.getmtime(second_path)
+                if -60 <= age <= PARALLEL_LOCK_MAX_AGE_SECS:
+                    return second_path
+            except Exception:
+                pass
+    return ""
+
+
+def has_active_parallel_lock(root: str) -> bool:
+    """Fast O(1) stat check whether `_sdlc/.parallel-lock` is currently active in `root`."""
+    return bool(resolve_active_parallel_lock_path(root))
+
+
+def get_parallel_lock_protected_patterns(root: str) -> list[str]:
+    """Parse protected shared file patterns from active `_sdlc/.parallel-lock` (JSON dict/list or plain lines)."""
+    lock_path = resolve_active_parallel_lock_path(root)
+    if not lock_path:
+        return []
+    try:
+        with open(lock_path, "r", encoding="utf-8", errors="ignore") as lf:
+            raw = lf.read().strip()
+    except Exception:
+        return []
+    if not raw:
+        return []
+
+    candidates: list[str] = []
+    parsed_json = False
+    if raw[0] in ("{", "["):
+        try:
+            obj = json.loads(raw)
+            parsed_json = True
+            if isinstance(obj, list):
+                candidates.extend(x for x in obj if isinstance(x, str))
+            elif isinstance(obj, dict):
+                for key in ("protectedFiles", "protected_files", "sharedFiles", "shared_files", "files", "paths"):
+                    val = obj.get(key)
+                    if isinstance(val, str):
+                        candidates.append(val)
+                    elif isinstance(val, list):
+                        candidates.extend(x for x in val if isinstance(x, str))
+        except Exception:
+            parsed_json = False
+
+    if not parsed_json:
+        for line in raw.splitlines():
+            s = line.strip()
+            if not s or s.startswith(("#", "//")):
+                continue
+            candidates.append(s)
+
+    cleaned: list[str] = []
+    for raw_pat in candidates:
+        p = strip_leading_dot_slash(raw_pat)
+        if p and p != "." and p not in cleaned:
+            cleaned.append(p)
+    return cleaned
+
+
+def match_parallel_lock_protected(rel_posix: str, patterns: list[str]) -> str:
+    """Return matching protected pattern if `rel_posix` hits or encompasses any pattern in `patterns`."""
+    clean_rel = strip_leading_dot_slash(rel_posix)
+    if not clean_rel or clean_rel == ".":
+        return ""
+    for pat in patterns:
+        clean_pat = strip_leading_dot_slash(pat)
+        if not clean_pat:
+            continue
+        if matches_sdlc_pattern(clean_rel, clean_pat):
+            return clean_pat
+        # Also block deleting/moving/overwriting a parent directory of a protected file
+        glob_cut = len(clean_pat)
+        for ch in ("*", "?", "["):
+            pos = clean_pat.find(ch)
+            if pos != -1 and pos < glob_cut:
+                glob_cut = pos
+        lit_prefix = clean_pat[:glob_cut].rstrip("/")
+        if lit_prefix and (lit_prefix == clean_rel or lit_prefix.startswith(clean_rel + "/")):
+            return clean_pat
+    return ""
 
 
 def is_ops_initial_full_env_seed(root: str, rel_posix: str) -> bool:

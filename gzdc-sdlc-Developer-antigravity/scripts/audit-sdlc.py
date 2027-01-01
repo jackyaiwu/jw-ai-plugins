@@ -5,10 +5,10 @@ Replaces routine LLM subagent cold-starts (`gzdc-deliverable-auditor` / `gzdc-re
 with instant deterministic checks across:
   1. `_sdlc/manifest.json` schema & `render-sdlc-readme.py --check` parity
   2. `agent-hub` `.role.*.md` `configRevision == hubConfigRevision` & `local` env exclusion
-  3. Residual `../.WorkTree` task worktrees & temporary lock files (`.init-lock`, `.archive-lock`, `.prd-deploy-lock`)
+  3. Residual temporary lock files (`.init-lock`, `.archive-lock`, `.parallel-lock`, `.prd-deploy-lock`) & linked worktrees
   4. `git diff` / status immutability on `frozenPaths` & `_sdlc/deploy/db/**/full/` baselines + flat `deploy/infra/`
   5. DB `delta/{x.y.z}/` SQL naming, non-empty SQL files, and `post-archive` `full/` merge completeness
-  6. Scrum 8/9-column table integrity, zero blank-line split, and 15-state lifecycle rules (local or `--scrum-text-file`)
+  6. Scrum unified 8-column (and legacy 9-column) table integrity, zero blank-line split, and 15-state lifecycle rules (local or `--scrum-text-file`)
   7. HTML prototype `file://` compatibility (no `<script type="module">`, dual `data-prototype-only="true"` + `PROTOTYPE-ONLY` markers, and unbroken relative `.css`/`.js`/`.html` links)
 
 Usage:
@@ -34,6 +34,7 @@ from _sdlc_utils import (
     ALT_PRD_DEPLOY_LOCK_REL,
     ARCHIVE_LOCK_REL,
     INIT_LOCK_REL,
+    PARALLEL_LOCK_REL,
     PRD_DEPLOY_LOCK_REL,
     _run_git,
     detect_hub_config_drift,
@@ -90,6 +91,11 @@ HTML_ASSET_LINK_RE = re.compile(
 )
 _MD_CELL_UNESCAPE_RE = re.compile(r"\\([-\[\]_*`~<>()#+.!])")
 _LEGACY_README_SECRET_SUFFIX = "严禁写入任何明文密码、私钥或真实 API Key。"
+_LEGACY_README_WORKTREE_RE = re.compile(r"；Worktree 根目录：`[^`]*`")
+
+
+def _normalize_legacy_readme_text(text: str) -> str:
+    return _LEGACY_README_WORKTREE_RE.sub("", text.replace(_LEGACY_README_SECRET_SUFFIX, ""))
 
 _RENDERER_MOD: Any = None
 
@@ -401,7 +407,9 @@ def validate_scrum_table(
                 table_ended_with_blank = False
                 col_count = len(cells)
                 if col_count not in (8, 9):
-                    blockers.append(f"{label}:L{lineno} 表头列数非法（期望 9 列或兼容 8 列，实际 {col_count} 列）")
+                    blockers.append(
+                        f"{label}:L{lineno} 表头列数非法（期望统一标准 8 列或兼容存量 9 列，实际 {col_count} 列）"
+                    )
                 expected_pipes = col_count + 1
                 continue
 
@@ -788,7 +796,7 @@ def run_audit(
             actual_readme = rf.read()
         if (
             actual_readme != expected_readme
-            and actual_readme.replace(_LEGACY_README_SECRET_SUFFIX, "") != expected_readme
+            and _normalize_legacy_readme_text(actual_readme) != expected_readme
         ):
             msg = "`_sdlc/README.md` 与唯一事实源 `_sdlc/manifest.json` 不同步（请运行 `render-sdlc-readme.py` 重绘）"
             if norm_mode == "deliverable" and role == "developer":
@@ -816,7 +824,13 @@ def run_audit(
     # 3. Residual locks & linked `.WorkTree` check
     policy_root = resolve_policy_root(root)
     for chk_root in dict.fromkeys((root, policy_root)):
-        for lock_rel in (INIT_LOCK_REL, ARCHIVE_LOCK_REL, PRD_DEPLOY_LOCK_REL, ALT_PRD_DEPLOY_LOCK_REL):
+        for lock_rel in (
+            INIT_LOCK_REL,
+            ARCHIVE_LOCK_REL,
+            PARALLEL_LOCK_REL,
+            PRD_DEPLOY_LOCK_REL,
+            ALT_PRD_DEPLOY_LOCK_REL,
+        ):
             lp = os.path.join(chk_root, *lock_rel.split("/"))
             if os.path.exists(lp):
                 blockers.append(f"检测到未清理的临时锁文件 `{lock_rel}`")

@@ -27,8 +27,7 @@
   "frozenPaths": [],
   "git": {
     "enabled": true,
-    "devBranch": "develop",
-    "worktreeRoot": "../.WorkTree"
+    "devBranch": "develop"
   },
   "designPreview": {
     "targetDir": "/var/www/html/prototypes/prj",

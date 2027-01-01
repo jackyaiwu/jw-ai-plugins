@@ -5,6 +5,16 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.0] - 2027-01-01
+
+### Changed
+- **团队 `@Developer` 彻底下线 `.WorkTree` + `Wave` 分波拆合机制，升级为「免 `.WorkTree` 同目录同文件聚类（Cluster）+ 智能阈值 `AllowedFiles` 并发 + `_sdlc/.parallel-lock` Python Hook 物理硬锁」（全 20 目标同步）**：
+  - **同文件聚类打包（Cluster）与零交集 `AllowedFiles`**：将重度修改同一核心业务文件/模块的多个 Tasks 合并为同一独立执行组（同一上下文按依赖连续写完），并将公共契约/聚合入口文件（如 `app.py`、`core/db.py`、`App.tsx`、公共路由总表、依赖清单或多组共用的 `delta/{x.y.z}/*.sql`）抽离为主控独占收尾的 `SharedProtectedFiles`，确保各并发组 `AllowedFiles` 100% 严格零交集；局部组失败或契约冲突时仅按该组 `AllowedFiles` 定点回滚（`git checkout -- <AllowedFiles>` + 清理该组新建未追踪文件），零误伤同轮其他组。
+  - **智能并发触发阈值（砍除 `1~2` 单冷启动与多波次串行 `git merge` 开销）**：`1~2` 个常规轻量任务组直接由主会话在 `{x.y.z}` 主工作区热上下文一气呵成写完；仅当聚类后 `>= 3` 个独立执行组（或 `2` 个跨前后端子项目的重型模块组）时启用同目录并发 `gzdc-task-coder` 子智能体（子智能体直接在主工作区 `AllowedFiles` 内读写并复用现成 `.venv`/`node_modules`，不建 `.WorkTree`、不跑重复全量构建、不执行 `git add/commit`，由主控删锁收尾后统一跑 1 次全量测试构建 + `audit-sdlc.py` + 统一 `git commit & push`）。
+  - **新增 `_sdlc/.parallel-lock` Python Hook 物理硬锁 + `audit-sdlc.py` 残留锁门禁**：主控并发派发前写入临时 `_sdlc/.parallel-lock`（支持 JSON `protectedFiles` 或纯文本路径/Glob 列表）；并发窗口期内 `guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 物理硬拦截（`hard_deny=True`）一切针对 `protectedFiles` 的文件/Shell 写入删除、对活跃 `.parallel-lock` 的覆写篡改或复合绕过命令、以及所有修改 Git 索引/工作树/分支状态的命令（`git add`、`git commit`、`git checkout`、`git switch`、`git restore`、`git reset`、`git merge`、`git push`、`git stash`、`git worktree` 等）；子智能体全部返回后主控单独执行 `rm -f _sdlc/.parallel-lock` 零弹窗解锁，`audit-sdlc.py` 同步校验零残留 `_sdlc/.parallel-lock`。
+- **移除 Scrum 看板 `依赖/波次` 列，回归 `sprint{x.y.z}` 与 `Backlog` 统一标准 8 列（向下兼容存量 9 列历史迭代页）**：
+  - `sprint.md.tpl`、`gzdc-sdlc-{init,scrum,ops,qa,archive}` 与 `rules/AGENTS*.md` 统一采用标准 **8 列**（`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`，每行恒为 9 个 `|`，前置依赖按需写在 `实施详情` 第 2 段）；Outline 短前缀改状态仅匹配替换前 **7 列**（存量 9 列旧表兼容前 8 列），`@Developer` 保持「开工打卡置 `🟡 Dev开发中` + 自测通过置 `🚀 待Ops部署`」2 次精简看板调用；`audit-sdlc.py` 对新 8 列与存量 9 列迭代页、以及旧版含 `Worktree 根目录` 的 `_sdlc/README.md` 均保持 100% 无损向下兼容。
+
 ## [2.11.0] - 2027-01-01
 
 ### Changed

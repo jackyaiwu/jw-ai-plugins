@@ -35,10 +35,10 @@ sequenceDiagram
     Main->>Main: (git.enabled 时) 从 devBranch 切出 1.2.3 版本分支；预检待办条目「实施详情」并同步更新 index.html 原型
     Main->>User: 对待办条目置为 👀 待PO确认，发送同步后的 HTML 原型预览链接与技术方案请用户/PO 拍板确认（无论原型改动大小一律先经确认，严禁直通写码）
     User-->>Main: 拍板确认原型与技术方案（多角色模式下选择「仅登记任务 / 开发当前任务 / 执行整个 Sprint」）
-    Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3「实施详情」列（顺手标注「依赖/波次」前置依赖）并置为 ⚪ 待Dev开发（在 1.2.3 分支提交干净基线）
+    Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3 统一 8 列看板「实施详情」列并置为 ⚪ 待Dev开发（在 1.2.3 分支提交干净基线）
 
-    Note over User,Sub: 阶段 3：严格零重叠分波并行（gzdc-task-coder）或单树 ../.WorkTree 隔离开发、串行合并回 {x.y.z} 并清理 Worktree
-    Main->>Sub: 多任务同轮极速算出严格零重叠 Wave 1..K 回填「依赖/波次」并置 Wave 1 为 🟡 Dev开发中，串行建 Worktrees 后并发唤起 gzdc-task-coder -> 串行 merge 回 1.2.3 并删 worktree -> 全波次后跑 1 次全量测试构建 -> 批量置 🚀 待Ops部署
+    Note over User,Sub: 阶段 3：免 .WorkTree 热上下文直通或同目录 AllowedFiles + _sdlc/.parallel-lock 聚类并发开发
+    Main->>Sub: 先打卡置为 🟡 Dev开发中；1~2 个常规任务组直通写完，>= 3 个聚类组（或 2 个跨端重型组）加 _sdlc/.parallel-lock 后同目录并发唤起 gzdc-task-coder -> rm -f _sdlc/.parallel-lock 删锁合流 -> 统一跑 1 次全量测试构建 -> 批量置 🚀 待Ops部署并统一 commit & push
     Note right of Hook: 主仓与 ../.WorkTree 内均强制拦截：偷读/修改冻结端 · 误改 full/<br/>_ref.md 双写 · 角色越权写 · 免 TABLE TRUNCATE / Git 强推
 
     Note over User,Sub: 阶段 4：提交前只读审计、多环境部署 (Ops) 与审查实测/冒烟 (QA)

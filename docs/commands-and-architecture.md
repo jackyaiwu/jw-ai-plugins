@@ -29,7 +29,7 @@
 | :--- | :--- | :--- | :--- |
 | **`gzdc-sdlc-init`** | `solo`, `tech-lead` | `按 gzdc-sdlc 规范初始化或接入当前项目` | 自动扫描识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；老项目统一将存量 SQL/部署脚本/原型物理迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单（`agent-hub` `.role.*.md` 环境 100% 零询问直通；个人 `solo` 模式仅确认一次未指定配置）。 |
 | **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `帮我先设计退款管理页的交互原型` | 先逆向补齐所属模块完整存量基线，再叠加 1:1 产品保真增量 `file://` 离线 `index.html` 原型（情景切换/重置/预设及 `flow-*.html` 入口按需统一隔离于真实页面正上方带 `data-prototype-only="true"` 与视觉声明的独立顶栏），自动覆盖同步至本机 Web Server 目录并拼接 `domainPrefix` 在线预览网址（无论原型改动大小一律先停在 `👀 待PO确认` 请 PO/用户确认，严禁未经确认直接写代码）。 |
-| **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端 9 列波次 · 4 类（需求/缺陷/优化/安全）· 15 态角色+环境显式任务表；支持 `@Tech-Lead /collect` 按需群聊纯人类讨论需求整理及启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在同级 `../.WorkTree` 按 Task 隔离开发、自测、合并与清理 worktree。 |
+| **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | `把当前 sprint 里的待办任务全部开发完` | 管理本地或 Outline 云端统一标准 8 列（兼容存量 9 列）· 4 类（需求/缺陷/优化/安全）· 15 态角色+环境显式任务表；支持 `@Tech-Lead /collect` 按需群聊纯人类讨论需求整理及启动 Sprint 前全量预检「实施详情」防裸单开写；切 `{x.y.z}` 版本分支并在主工作区免 `.WorkTree` 直通或加 `_sdlc/.parallel-lock` 按 `AllowedFiles` 同目录聚类并发编码、统一自测与推送。 |
 | **`gzdc-sdlc-db`** | `solo`, `developer` | `给订单表加退款状态字段并生成增量 SQL` | 在 `_sdlc/deploy/db/<db_id>/delta/{x.y.z}/` 下按 `01_DDL`、`02_Seed`（通用或分环境）、`03_Data`（存量数据迁移）规范维护增量脚本，保护 `full/` 基线零误改。 |
 | **`gzdc-sdlc-infra`** | `solo`, `developer` | `更新本地 docker-compose 和测试环境部署脚本` | 在 `_sdlc/deploy/infra/` 下按共用 `dockerfiles/` 与项目实际拥有的 `local / dev / test / uat / prd` 环境目录维护编排与部署配置。 |
 | **`gzdc-sdlc-migrate-outline`** | `solo`, `tech-lead` | `把本地 _sdlc/scrum 迁移到 Outline 知识库` | 自动配置本地 git-ignored MCP 凭证，将本地 Scrum 全部路线图、Backlog、活跃 Sprint 与历史归档无损迁入 Outline，核验一致后切换为 `_sdlc/scrum/_ref.md`。 |
@@ -42,7 +42,7 @@
 | 子智能体名称 | 装配角色 | 工具权限隔离 | 核心职责说明 |
 | :--- | :--- | :--- | :--- |
 | **`gzdc-project-onboarder`** | `solo`, `tech-lead` | 读写权限（`discover` 阶段严格只读） | **老项目接入管家**：两阶段工作——`discover` 只读盘点代码子项目、数据库、存量资产与全仓引用脚本；`apply` 统一将存量 SQL/部署/原型物理迁入 `_sdlc/`、同步全仓引用并返回精确的 `原路径 -> _sdlc 新路径` 对照表。 |
-| **`gzdc-task-coder`** | `developer` | **Worktree 隔离读写**（禁用 `outline` MCP 与嵌套子智能体） | **单任务 Worktree 并行编码员**（仅团队版 `@Developer` 装配；`solo` 直走热上下文免冷启动）：由主控在严格零重叠分波后并发唤起，仅在各自专属 `../.WorkTree/<repo>/<TaskID>` 内完成编码、定向单测与本地 commit。 |
+| **`gzdc-task-coder`** | `developer` | **同目录文件围栏读写**（禁用 `outline` MCP 与嵌套子智能体） | **同目录 `AllowedFiles` 聚类并发编码员**（仅团队版 `@Developer` 装配；`solo` 与 `1~2` 个轻量任务组直走主会话热上下文免冷启动）：在聚类后 `>= 3` 个独立组（或 `2` 个跨端重型组）且主控加好 `_sdlc/.parallel-lock` 时并发唤起，直接在主工作区各自零交集 `AllowedFiles` 内完成编码与定向单测（Hook 硬拦截写公共文件与 `git add/commit`）。 |
 | **`gzdc-deliverable-auditor`** | `tech-lead`, `developer`, `qa` | **纯只读工具**（禁用一切写文件工具） | **交付物深度合规审计员**（日常及 `solo` 模式统一由 `<50ms` `scripts/audit-sdlc.py --mode deliverable` 确定性脚本极速替代）：按需深度复核契约、原型与基线安全。 |
 | **`gzdc-release-gatekeeper`** | `tech-lead`, `ops`, `qa` | **纯只读工具**（禁用一切写文件工具） | **发版双模式深度守门官**（日常及 `solo` 模式统一由 `<50ms` `scripts/audit-sdlc.py --mode pre-release / post-archive` 极速替代）：按需深度复核发版前 `GO / NO-GO` 与归档收口完整性。 |
 
@@ -71,7 +71,7 @@ flowchart TD
     end
 
     subgraph L3["第 3 层：读写权限物理隔离的子智能体 (agents/)"]
-        A["project-onboarder (盘点迁入) · task-coder (Worktree并行编码) · deliverable-auditor (只读审计) · release-gatekeeper (只读守门)"]
+        A["project-onboarder (盘点迁入) · task-coder (同目录文件围栏并发编码) · deliverable-auditor (只读审计) · release-gatekeeper (只读守门)"]
     end
 
     H1 --> R --> L2 --> L3

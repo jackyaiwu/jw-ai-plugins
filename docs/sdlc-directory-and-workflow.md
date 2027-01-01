@@ -11,16 +11,15 @@
 启用本插件后，项目根目录只维护一个极简的 **`_sdlc/`** 目录，砍掉冗余的形式主义文档目录（不在 `_sdlc/` 内建架构图、部署说明文档或冗长测试报告目录），仅聚焦研发交付最核心的四件事：**迭代计划 (`scrum/`)**、**产品原型 (`design/`)**、**数据库与环境部署 (`deploy/`)**、**验收与 E2E 测试 (`test/`)**。
 
 ```text
-../.WorkTree/<项目目录名>/<TaskID>/          # 【启用 Git 时】项目同级 Task 隔离开发 worktree（合并回版本分支后即刻删除）
 <你的项目根目录>/
 └── _sdlc/
-    ├── README.md                            # 【唯一事实源】项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与 IP 表、托管模式
-    ├── manifest.json                        # 【机器门禁配置】基准版本 / 活跃端 / full 保护路径 / 冻结路径 / git / designPreview / environments
+    ├── README.md                            # 【自动渲染视图】项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与 IP 表、托管模式
+    ├── manifest.json                        # 【唯一机器事实源】基准版本 / 活跃端 / full 保护路径 / 冻结路径 / git / designPreview / environments
     │
     ├── scrum/                               # 1. 迭代管理（本地模式结构如下；若选 Outline 云端模式则仅放唯一一个 _ref.md）
     │   ├── README.md                        #    迭代路线图总表（对应 Outline「迭代管理」）
-    │   ├── backlog.md                       #    未排期需求池 ({短码}-BL-0001，状态：📥 待排期)
-    │   ├── sprint0.1.0.md                   #    当前活跃迭代（纯数字 {x.y.z}，标准 9 列含『依赖/波次』 · 4 类任务 · 15 态角色+环境显式流转，Task ID 终身锁定）
+    │   ├── backlog.md                       #    未排期需求池 ({短码}-BL-0001，统一标准 8 列，状态：📥 待排期)
+    │   ├── sprint0.1.0.md                   #    当前活跃迭代（纯数字 {x.y.z}，统一标准 8 列 · 4 类任务 · 15 态角色+环境显式流转，Task ID 终身锁定）
     │   └── completed/                       #    已上线历史迭代归档
     │
     ├── design/                              # 2. 产品原型与按需流程图（100% 兼容 file:// 本地双击直开，零后端依赖）
@@ -55,8 +54,7 @@
   "frozenPaths": ["legacy-app/"],
   "git": {
     "enabled": true,
-    "devBranch": "dev",
-    "worktreeRoot": "../.WorkTree"
+    "devBranch": "dev"
   },
   "designPreview": {
     "targetDir": "/var/www/html/prototypes/my-app",
@@ -96,13 +94,13 @@
 - **本地模式**：在 `_sdlc/scrum/` 维护 `README.md`、`backlog.md`、`sprint{x.y.z}.md` 与 `completed/`，开箱即用。
 - **Outline 云端模式**：对接团队自建或云端 [Outline](https://github.com/outline/outline) MCP，自动创建 `迭代管理` › `Backlog` / `sprint{x.y.z}` / `completed` 标准文档树（API Token 自动写入本地 git-ignored MCP 配置文件，绝不入库）。本地起步的项目后续也可随时通过 `/gzdc-sdlc-migrate-outline` 一键无损迁移上云。
 
-### 2. 9 列波次迭代看板（兼容存量 8 列）与 4 类差异化「实施详情」
-改任何业务代码前，当前活跃 `sprint{x.y.z}` 必须存在对应任务行（标准 9 列：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情`，向下兼容存量 8 列迭代页与 8 列 `Backlog`），技术/实施方案经用户（PO）确认后按第 2 列「类型」锁死「实施详情」列（顺手在 `依赖/波次` 列填 `-` 或 `依赖 <Task尾号>`，`@Developer` 多任务开工时在单轮内算出严格零重叠 `Wave 1..K` 回填并并发唤起 `gzdc-task-coder`）：
-- **`✨ 需求` / `🔧 优化`**：写明原型路径（或免出说明）、接口/数据模型契约、代码改动落点与验收标准；
+### 2. 统一 8 列迭代看板（兼容存量 9 列）与 4 类差异化「实施详情」
+改任何业务代码前，当前活跃 `sprint{x.y.z}` 必须存在对应任务行（`sprint{x.y.z}` 与 `Backlog` 统一标准 8 列：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`，同时向下兼容存量含 `依赖/波次` 的 9 列历史迭代页），技术/实施方案经用户（PO）确认后按第 2 列「类型」锁死「实施详情」列（如有前置依赖直接写在「2. 数据与契约变更」首句；仅更新状态时 Outline 短前缀只截取替换前 7 列）：
+- **`✨ 需求` / `🔧 优化`**：写明原型路径（或免出说明）、接口/数据模型契约（及前置依赖，如有）、代码改动落点与验收标准；
 - **`🐛 缺陷`**：写明关联原任务 ID + 复现路径、精确到 `文件:行号` 的根因、修复影响面与回归验证点（默认免出原型）；
 - **`🛡️ 安全`**：写明风险威胁面、脱敏触发路径、加固与权限边界，以及**正向业务通行 + 负向越权/攻击阻断**双重验证要求。
 
-> **启动整 Sprint 开发全量预检门禁**：当用户/PO 指令“开始开发当前 Sprint”时，AI（`solo` 或 `@Tech-Lead`）必先拉取最新 `sprint{x.y.z}` 逐条检查全部 Tasks 是否均已锁死第 9 列「实施详情」（兼容存量 8 列）。若发现他人后续补录了尚无「实施详情」的裸单，必须先与用户确认原型和技术细节并补齐锁死后，方可进入编码或派单。
+> **启动整 Sprint 开发全量预检门禁**：当用户/PO 指令“开始开发当前 Sprint”时，AI（`solo` 或 `@Tech-Lead`）必先拉取最新 `sprint{x.y.z}` 逐条检查全部 Tasks 是否均已锁死第 8 列「实施详情」（兼容存量 9 列）。若发现他人后续补录了尚无「实施详情」的裸单，必须先与用户确认原型和技术细节并补齐锁死后，方可进入编码或派单。
 
 ### 3. Sprint 任务全链路 15 态流转闭环（角色 + 环境显式可见）
 
@@ -114,8 +112,8 @@ flowchart TD
     TLD -->|"TL 输出原型+技术方案"| POC["👀 待PO确认"]
     POC -->|"PO 提出修改意见"| TLD
     POC -->|"PO 拍板 · 锁死实施详情"| TODO["⚪ 待Dev开发"]
-    TODO -->|"建 .WorkTree 开始编码"| WIP["🟡 Dev开发中"]
-    FIX["🔧 待Dev修复 (Ops打回 / QA缺陷单)"] -->|"建 .WorkTree 修复"| WIP
+    TODO -->|"打卡开工（免 .WorkTree）"| WIP["🟡 Dev开发中"]
+    FIX["🔧 待Dev修复 (Ops打回 / QA缺陷单)"] -->|"打卡修复（免 .WorkTree）"| WIP
     WIP -->|"遇原型/契约冲突"| TLA["⚠️ 待TL裁决"]
     TLA --> FIX
     WIP -->|"自测全绿 + 交付物审计通过"| OPS["🚀 待Ops部署"]
@@ -139,14 +137,14 @@ flowchart TD
 
 ---
 
-## 四、Git 版本分支与团队版 `../.WorkTree` 并行隔离机制
+## 四、Git 版本分支与团队版免 `.WorkTree` 同目录聚类并发机制
 
 - **个人 `solo` 模式（当前分支热上下文极速直通）**：
-  - 启用 Git（`git.enabled: true`）时从 `devBranch` 切出纯数字 `{x.y.z}` 分支，**所有任务直接在 `{x.y.z}` 热上下文连续开发提交，免建 `../.WorkTree`、免拆波次、免子智能体冷启动**（`git.enabled: false` 时直接修改本地文件）；同时看板跳过跨角色排队中间态，验证完成一步置为 `✅ QA通过({env})` / `✅ 已验证({env})`。
-- **团队 `@Developer` 模式（当波并发 `>= 2` `.WorkTree` 并行隔离）**：
-  1. 新 Sprint 从开发基准分支 `devBranch`（如 `dev`）切出纯数字版本分支 `{x.y.z}`（单任务或单单波次同样在 `{x.y.z}` 热上下文直通）。
-  2. 当同一波次内存在 `>= 2` 个严格零重叠并发任务时，在项目根目录同级自动创建独立工作树 **`../.WorkTree/<项目目录名>/<TaskID>`** 并发唤起 `gzdc-task-coder`。
-  3. 各 worktree 内完成业务代码、单元测试与 `01_DDL`/`02_Seed` SQL 后，串行合并回本地 `{x.y.z}` 版本分支，并**立即删除该 worktree 目录与临时任务分支**。
+  - 启用 Git（`git.enabled: true`）时从 `devBranch` 切出纯数字 `{x.y.z}` 分支，**所有任务直接在 `{x.y.z}` 热上下文连续开发提交，免建 `../.WorkTree`、免子智能体冷启动**（`git.enabled: false` 时直接修改本地文件）；同时看板跳过跨角色排队中间态，验证完成一步置为 `✅ QA通过({env})` / `✅ 已验证({env})`。
+- **团队 `@Developer` 模式（免 `.WorkTree` · 同文件聚类 + 智能阈值同目录并发 + `_sdlc/.parallel-lock` 物理硬锁）**：
+  1. 新 Sprint 从开发基准分支 `devBranch`（如 `dev`）切出纯数字版本分支 `{x.y.z}`，`@Developer` 开工先执行 1 次短前缀 `patch` 打卡置为 `🟡 Dev开发中`。
+  2. 将重度修改同一核心业务文件的多个 Tasks 聚类打包（Cluster，同一上下文按依赖连续写完），并将公共路由/DB/契约入口抽离为主控独占的 `SharedProtectedFiles`（确保各并发组 `AllowedFiles` 严格零交集）：`1~2` 个常规轻量任务组直接在主会话热上下文一气呵成写完；当聚类后 `>= 3` 个独立执行组（或 `2` 个跨前后端子项目重型模块组）时，主控写入临时 **`_sdlc/.parallel-lock`**（Python Hook 物理硬拦截任何写公共文件及 `git add/commit/checkout/push`），同目录单轮并发唤起 `gzdc-task-coder` 在各自 `AllowedFiles` 内编码与定向单测。
+  3. 子智能体返回后主控**第一步单独执行 `rm -f _sdlc/.parallel-lock` 删锁**（失败/冲突组仅按其 `AllowedFiles` 定点回滚），补齐公共入口后统一执行 1 次全量测试构建 + `audit-sdlc.py --mode deliverable`、统一 `git commit & push` 并置为 `🚀 待Ops部署` 转交 `@Ops`。
 
 ---
 

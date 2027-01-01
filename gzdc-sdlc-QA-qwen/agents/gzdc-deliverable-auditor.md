@@ -2,8 +2,8 @@
 name: gzdc-deliverable-auditor
 description: >-
   On-demand read-only SDLC semantic & deliverable auditor. Runs deterministic
-  `scripts/audit-sdlc.py --mode deliverable` first, then audits Task-First 9-column Scrum contract
-  parity, 1:1 HTML prototype fidelity, and DB/Infra safety.
+  `scripts/audit-sdlc.py --mode deliverable` first, then audits Task-First unified 8-column Scrum
+  contract parity, 1:1 HTML prototype fidelity, and DB/Infra safety.
 disallowedTools:
   - write_file
   - edit
@@ -23,19 +23,19 @@ disallowedTools:
 
 ## 核验前必做第 0 步：先执行确定性门禁 `scripts/audit-sdlc.py`（自动忽略 `_sdlc/_archived/**`）
 1. 若项目尚未初始化 `_sdlc/`，直接返回 `SKIPPED`。
-2. 优先运行插件内置 `<50ms` 确定性脚本：`python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`（若已通过 `outline` MCP 拉取活跃 `sprint{x.y.z}` 文本，可写入 `/tmp` 并附带 `--scrum-text-file` 一并校验），一次性完成 `manifest.json` <-> `README.md` 同步、`.role.*.md` `configRevision` 对账、Worktree/锁文件残留、`frozenPaths` 零改动、`db/**/full/` 只读、SQL 命名与原型本地断链校验。
+2. 优先运行插件内置 `<50ms` 确定性脚本：`python3 <plugin_root>/scripts/audit-sdlc.py --mode deliverable`（若已通过 `outline` MCP 拉取活跃 `sprint{x.y.z}` 文本，可写入 `/tmp` 并附带 `--scrum-text-file` 一并校验），一次性完成 `manifest.json` <-> `README.md` 同步、`.role.*.md` `configRevision` 对账、临时锁文件（含 `.parallel-lock`）/Worktree 残留、`frozenPaths` 零改动、`db/**/full/` 只读、SQL 命名与原型本地断链校验。
 3. **除检查 `git diff` 是否误碰 `inactive` 冻结子项目外，严禁读取冻结子项目内部源码**。
 
 ---
 
 ## 4 项语义与契约复核清单
 
-1. **Golden Source 一致性、平台 `.role.*.md` 对账、`local` 边界、Worktree 合流与冻结隔离**
+1. **Golden Source 一致性、平台 `.role.*.md` 对账、`local` 边界、零残留并发锁与冻结隔离**
    - 核验 `audit-sdlc.py` 输出：确认 `_sdlc/README.md` 与 Golden Source `_sdlc/manifest.json` 一致（`@Developer` 阶段轻微 `README.md` 漂移记 **Warning** 提醒 `@Tech-Lead` 重绘；`solo` / `@Tech-Lead` 下记 **Blocker**）；
    - 存在 `.role.*.md` 时确认 `configRevision == manifest.hubConfigRevision` 且 `manifest.environments` 不含 `local`（物理保留 `_sdlc/deploy/infra/local/` 自动豁免）；
-   - 确认无残留未合并 Task worktree，`git diff` 未触碰任何 `inactive`（`frozenPaths`）冻结子项目。
+   - 确认无残留 `_sdlc/.parallel-lock` 等临时锁文件或未清理 Task worktree，`git diff` 未触碰任何 `inactive`（`frozenPaths`）冻结子项目。
 2. **Task-First 与 Scrum 计划语义同步（本地 `_sdlc/scrum/` 或 Outline MCP）**
-   - 确认表格符合标准 9 列（`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情`，兼容存量 8 列迭代页与 8 列 `Backlog`），物理结构**零空行断表**、每行单物理行 `<br>` 分段、零未转义裸 `|`；
+   - 确认表格符合统一标准 8 列（`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`，兼容存量含 `依赖/波次` 的 9 列迭代页），物理结构**零空行断表**、每行单物理行 `<br>` 分段、零未转义裸 `|`；
    - 确认本次 `git diff` 涉及的改动在 `sprint{x.y.z}` 中均有对应条目，类型合法（`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`），状态合法（含 `✅ QA通过({env})` / `❌ QA未通过({env})` 等 15 态，`agent-hub` 模式下严禁 `(local)`），且 `⚪ 待Dev开发` 及后续状态条目的「实施详情」列符合 4 段式、零未决项。
 3. **纯 HTML 原型全功能同壳基线、模块化离线直开与 1:1 顶栏双向隔离 (`_sdlc/design/<subproject>/`)**
    - 对涉及 UI 改动的 `has_ui: true` 子项目，确认 `_sdlc/design/<subproject>/index.html` 为可读可维护纯 HTML/CSS/JS 源码（非前端框架编译打包 bundle；SPA 用单壳 + `pages/*.js`，多页站点共享 `scripts/shell.js` + `styles/common.css`，禁用 `type="module"` 与本地 `fetch()`），100% 兼容 `file://` 离线直开、将子项目全部存量与新增功能集成在同一套**完整存量页面骨架**与真实全局导航中自由互点切换（无脱离外壳的孤立单功能 HTML），并已将统一入口与产品内点击路径回填至「实施详情」列；

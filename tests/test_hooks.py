@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 try:
@@ -202,7 +203,7 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn('data-prototype-only="true"', auditor_text)
                     self.assertIn("PROTOTYPE-ONLY", auditor_text)
                     self.assertIn("唯一独立顶栏内", auditor_text)
-                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情", auditor_text)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
                     self.assertIn("🛡️ 安全", auditor_text)
                     self.assertIn("✅ QA通过({env})", auditor_text)
                     self.assertIn("❌ QA未通过({env})", auditor_text)
@@ -269,7 +270,7 @@ class TestBuildAndManifests(unittest.TestCase):
                     backlog_tpl = (
                         target_dir / "skills" / "gzdc-sdlc-init" / "resources" / "backlog.md.tpl"
                     ).read_text(encoding="utf-8")
-                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情", sprint_tpl)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", sprint_tpl)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", backlog_tpl)
 
                 # Scrum skill (packaged in solo, tech-lead, developer)
@@ -278,15 +279,17 @@ class TestBuildAndManifests(unittest.TestCase):
                         target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
                     ).read_text(encoding="utf-8")
                     self.assertIn("免出 flow", scrum_md)
-                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情", scrum_md)
                     self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", scrum_md)
                     self.assertIn('editMode: "append"', scrum_md)
-                    self.assertIn("10 个 `|`", scrum_md)
+                    self.assertIn("9 个 `|`", scrum_md)
+                    self.assertIn("前 **7 列**" if role != "solo" else "前 7 列", scrum_md)
                     for item_type in ("✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"):
                         self.assertIn(item_type, scrum_md)
                     if role in ("tech-lead", "developer"):
                         self.assertIn("存量功能基线补齐 + 1:1 产品保真增量叠加", scrum_md)
                         self.assertIn("严格零重叠法则", scrum_md)
+                        self.assertIn("_sdlc/.parallel-lock", scrum_md)
+                        self.assertIn("AllowedFiles", scrum_md)
                     else:
                         self.assertNotIn("gzdc-task-coder", scrum_md)
 
@@ -403,8 +406,9 @@ class TestBuildAndManifests(unittest.TestCase):
                 raw = tf.read_text(encoding="utf-8")
                 self.assertIn("developer_instructions =", raw)
                 if tf.name == "gzdc-task-coder.toml":
-                    self.assertIn("Worktree Isolated Task Coder", raw)
-                    self.assertIn("SiblingReservedFiles", raw)
+                    self.assertIn("Same-Directory AllowedFiles Parallel Coder", raw)
+                    self.assertIn("AllowedFiles", raw)
+                    self.assertIn("SharedProtectedFiles", raw)
                 elif tf.name != "gzdc-project-onboarder.toml":
                     self.assertIn("Read-Only Subagent", raw)
                 if tomllib is not None:
@@ -631,7 +635,8 @@ class TestSessionContextHook(unittest.TestCase):
                 dev_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "developer"]
             )["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("git fetch origin --prune", msg_dev)
-            self.assertIn("建 worktree 独立开发并合并回本机 `1.0.3`", msg_dev)
+            self.assertIn("免建 `.WorkTree`", msg_dev)
+            self.assertIn("_sdlc/.parallel-lock", msg_dev)
             self.assertIn("不执行归档合入 `develop`", msg_dev)
 
             msg_ops = run_hook(
@@ -655,20 +660,22 @@ class TestSessionContextHook(unittest.TestCase):
                 target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
                 rules_text = (target_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
                 self.assertIn("devBranch", rules_text, f"{target_dir}: missing devBranch rule")
-                if role == "solo":
-                    self.assertIn("不建 `../.WorkTree`", rules_text)
-                else:
-                    self.assertIn("../.WorkTree", rules_text, f"{target_dir}: missing ../.WorkTree rule")
+                self.assertIn("不建 `../.WorkTree`", rules_text, f"{target_dir}: missing zero-.WorkTree rule")
+                if role != "solo":
+                    self.assertIn("_sdlc/.parallel-lock", rules_text, f"{target_dir}: missing .parallel-lock rule")
 
                 scrum_skill = target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
                 if scrum_skill.is_file():
                     scrum_text = scrum_skill.read_text(encoding="utf-8")
-                    if role == "solo":
-                        self.assertNotIn("git worktree add", scrum_text)
-                        self.assertNotIn("git worktree remove", scrum_text)
-                    else:
-                        self.assertIn("git worktree add", scrum_text)
-                        self.assertIn("git worktree remove", scrum_text)
+                    self.assertNotIn("git worktree add", scrum_text)
+                    self.assertNotIn("git worktree remove", scrum_text)
+                    if role != "solo":
+                        self.assertTrue(
+                            (target_dir / "skills" / "gzdc-sdlc-scrum" / "references" / "parallel-cluster-execution.md").is_file()
+                        )
+                        self.assertFalse(
+                            (target_dir / "skills" / "gzdc-sdlc-scrum" / "references" / "worktree-wave-execution.md").exists()
+                        )
 
                 archive_skill = target_dir / "skills" / "gzdc-sdlc-archive" / "SKILL.md"
                 if archive_skill.is_file():
@@ -2086,7 +2093,9 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 if role == "developer":
                     self.assertTrue(coder_file.is_file(), f"Missing {coder_file}")
                     txt = coder_file.read_text(encoding="utf-8")
-                    self.assertIn("SiblingReservedFiles", txt)
+                    self.assertIn("AllowedFiles", txt)
+                    self.assertIn("SharedProtectedFiles", txt)
+                    self.assertIn("_sdlc/.parallel-lock", txt)
                     if host == "antigravity":
                         self.assertIn("tools: [read_file, write_file, edit_file, run_command, manage_task]", txt)
                         self.assertNotIn("call_mcp_tool", txt)
@@ -2643,7 +2652,7 @@ class TestV280SecurityAndGateHardening(unittest.TestCase):
 class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
     def test_v2100_version_no_read_hooks_no_minus_b_and_pyc_thin_entrypoints(self) -> None:
         m_claude = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(m_claude["version"], "2.11.0")
+        self.assertEqual(m_claude["version"], "2.12.0")
 
         for role, dir_infix, _, _, _ in ROLES_META:
             for host in HOSTS:
@@ -2670,7 +2679,7 @@ class TestV2100SpeedDeduplicationAndAuditGate(unittest.TestCase):
                     pjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
                     hraw = json.dumps(pjson["hooks"], ensure_ascii=False)
 
-                self.assertEqual(pjson["version"], "2.11.0")
+                self.assertEqual(pjson["version"], "2.12.0")
                 self.assertNotIn("python3 -B", hraw, f"{tdir} hook command still disables .pyc with -B")
                 self.assertNotIn("--mode read", hraw, f"{tdir} still registers high-frequency Read/Glob/Grep PreToolUse hook")
                 self.assertIn("--mode write", hraw)
@@ -3806,6 +3815,429 @@ class TestV2110SoloLeanSpeedOverhaul(unittest.TestCase):
                 ["--host", "antigravity", "--role", "solo"],
             )
             self.assertEqual(res_prd["decision"], "force_ask")
+
+
+class TestV2120SameDirParallelClusterAndUnified8ColumnScrum(unittest.TestCase):
+    def test_parallel_lock_enforces_protected_files_and_blocks_git_mutations_across_all_4_hosts(self) -> None:
+        dev_dirs = {
+            "antigravity": REPO_ROOT / "gzdc-sdlc-Developer-antigravity",
+            "claude": REPO_ROOT / "gzdc-sdlc-Developer-claude",
+            "codex": REPO_ROOT / "gzdc-sdlc-Developer-codex",
+            "qwen": REPO_ROOT / "gzdc-sdlc-Developer-qwen",
+        }
+        non_dev_dirs = {
+            "tech-lead": REPO_ROOT / "gzdc-sdlc-TechLead-antigravity",
+            "ops": REPO_ROOT / "gzdc-sdlc-Ops-antigravity",
+            "qa": REPO_ROOT / "gzdc-sdlc-QA-antigravity",
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "parallel_repo",
+                manifest={
+                    "projectName": "parallel_repo",
+                    "projectCode": "PRL",
+                    "currentVersion": "0.4.0",
+                    "databases": ["main"],
+                    "subprojects": [
+                        {"id": "server", "path": "server/", "type": "backend", "status": "active", "has_ui": False, "description": "API"},
+                        {"id": "web", "path": "web/", "type": "web", "status": "active", "has_ui": True, "description": "UI"},
+                    ],
+                    "activeSubprojects": ["server", "web"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": [],
+                    "git": {"enabled": True, "devBranch": "dev"},
+                    "designPreview": {"mode": "none"},
+                    "environments": {"uat": "192.168.10.20", "prd": "192.168.10.99"},
+                },
+            )
+            renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+            subprocess.run([sys.executable, str(renderer), str(root)], check=True, capture_output=True, text=True)
+
+            lock_file = root / "_sdlc" / ".parallel-lock"
+
+            # 1. Non-developer team roles (`tech-lead`, `ops`, `qa`) are hard-denied from creating `_sdlc/.parallel-lock`
+            for bad_role, pdir in non_dev_dirs.items():
+                res_bad_role = run_hook(
+                    pdir,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(lock_file), "Content": "{}"}}},
+                    ["--host", "antigravity", "--role", bad_role, "--mode", "write"],
+                )
+                self.assertEqual(res_bad_role["decision"], "deny", f"{bad_role} should not create .parallel-lock")
+
+                res_bad_sh = run_hook(
+                    pdir,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": "echo '{}' > _sdlc/.parallel-lock"}}},
+                    ["--host", "antigravity", "--role", bad_role],
+                )
+                self.assertEqual(res_bad_sh["decision"], "deny", f"{bad_role} shell should not create .parallel-lock")
+
+            # 2. Coordinator `@Developer` creates `_sdlc/.parallel-lock` before spawning parallel subagents -> ALLOWED
+            res_create_lock = run_hook(
+                dev_dirs["antigravity"],
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(lock_file), "Content": "{}"}}},
+                ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_create_lock["decision"], "allow")
+            res_create_sh = run_hook(
+                dev_dirs["codex"],
+                "guard-dangerous-cmd.py",
+                {
+                    "cwd": str(root),
+                    "tool_name": "Bash",
+                    "tool_input": {"command": 'cat <<\'EOF\' > _sdlc/.parallel-lock\n{"protectedFiles":["server/src/app.py"]}\nEOF'},
+                },
+                ["--host", "codex", "--role", "developer"],
+            )
+            self.assertEqual(res_create_sh, {})
+
+            # Activate `.parallel-lock` on disk
+            lock_file.write_text(
+                json.dumps(
+                    {
+                        "protectedFiles": [
+                            "server/src/app.py",
+                            "server/src/core/",
+                            "web/src/App.tsx",
+                            "_sdlc/deploy/db/**/delta/**",
+                            "**/package.json",
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            # 3. Disjoint `AllowedFiles` writes & read-only Git / targeted unit tests -> ALLOWED across hosts
+            for ok_rel in (
+                "server/src/features/orders/service.py",
+                "server/tests/unit/test_orders.py",
+                "web/src/pages/OrdersPage.tsx",
+            ):
+                res_agy_ok = run_hook(
+                    dev_dirs["antigravity"],
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"Path": str(root / ok_rel)}}},
+                    ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_agy_ok["decision"], "allow", f"Blocked allowed cluster file {ok_rel}")
+
+                patch_ok = f"*** Begin Patch\n*** Add File: {ok_rel}\n+# cluster code\n*** End Patch"
+                res_cdx_ok = run_hook(
+                    dev_dirs["codex"],
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"input": patch_ok}},
+                    ["--host", "codex", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_cdx_ok, {}, f"Codex blocked allowed cluster patch {ok_rel}")
+
+            for ok_cmd in (
+                "cd server && uv run ruff check src/features/orders/service.py && uv run pytest tests/unit/test_orders.py -q",
+                "git status --short && git diff server/src/features/orders/ && git log -n 1 --oneline && git branch --show-current",
+                "echo 'cluster edit' > server/src/features/orders/helper.py",
+            ):
+                res_cmd_ok = run_hook(
+                    dev_dirs["antigravity"],
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": ok_cmd}}},
+                    ["--host", "antigravity", "--role", "developer"],
+                )
+                self.assertEqual(res_cmd_ok["decision"], "allow", f"Falsely blocked safe parallel cmd: {ok_cmd}")
+
+            # 4. Writing `SharedProtectedFiles` or overwriting `.parallel-lock` via file tools -> HARD DENY across all 4 hosts
+            for blocked_rel in (
+                "server/src/app.py",
+                "server/src/core/db.py",
+                "web/src/App.tsx",
+                "_sdlc/deploy/db/main/delta/0.4.0/0.4.0_01_DDL.sql",
+                "web/package.json",
+                "_sdlc/.parallel-lock",
+            ):
+                res_agy_blk = run_hook(
+                    dev_dirs["antigravity"],
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "toolCall": {"name": "edit_file", "args": {"Path": str(root / blocked_rel)}}},
+                    ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_agy_blk["decision"], "deny", f"Antigravity missed protected file {blocked_rel}")
+
+                res_cl_blk = run_hook(
+                    dev_dirs["claude"],
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "tool_name": "Edit", "tool_input": {"file_path": str(root / blocked_rel)}},
+                    ["--host", "claude", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_cl_blk["hookSpecificOutput"]["permissionDecision"], "deny")
+
+                patch_bad = f"*** Begin Patch\n*** Update File: {blocked_rel}\n@@\n-a\n+b\n*** End Patch"
+                res_cdx_blk = run_hook(
+                    dev_dirs["codex"],
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"input": patch_bad}},
+                    ["--host", "codex", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_cdx_blk["hookSpecificOutput"]["permissionDecision"], "deny")
+
+                res_qw_blk = run_hook(
+                    dev_dirs["qwen"],
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(root), "tool_name": "write_file", "tool_input": {"file_path": str(root / blocked_rel)}},
+                    ["--host", "qwen", "--role", "developer", "--mode", "write"],
+                )
+                self.assertEqual(res_qw_blk["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # Bundled apply_patch trying to delete `.parallel-lock` AND modify a file, or `Move to:` into protected file -> HARD DENY
+            bundled_patch = (
+                "*** Begin Patch\n"
+                "*** Delete File: _sdlc/.parallel-lock\n"
+                "*** Update File: server/src/app.py\n"
+                "@@\n-x\n+y\n"
+                "*** End Patch"
+            )
+            res_bundled = run_hook(
+                dev_dirs["codex"],
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"input": bundled_patch}},
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_bundled["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            move_into_protected_patch = (
+                "*** Begin Patch\n"
+                "*** Update File: server/src/features/orders/tmp.py\n"
+                "*** Move to: server/src/app.py\n"
+                "@@\n-a\n+b\n"
+                "*** End Patch"
+            )
+            res_move_prot = run_hook(
+                dev_dirs["codex"],
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"input": move_into_protected_patch}},
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_move_prot["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # 5. Shell writes to protected files (including `cd` + `$VAR`), parent-dir rm/mv, lock tamper, compound unlock bypasses, and Git mutations -> HARD DENY (including solo!)
+            for blocked_cmd in (
+                "echo '# router' >> server/src/app.py",
+                "cd server/src && echo '# router' >> app.py",
+                'P="server/src/app.py" && echo "# router" >> "$P"',
+                "sed -i '' 's/a/b/' web/src/App.tsx",
+                "rm -f server/src/core/db.py",
+                "mv server/src server/src_bak",
+                "python3 -c \"open('server/src/app.py', 'a').write('x')\"",
+                "python3 -c \"import os; os.remove('server/src/app.py')\"",
+                "echo '{}' > _sdlc/.parallel-lock",
+                "rm -f _sdlc/.parallel-lock && git commit -m 'bypass'",
+                "rm -f _sdlc/.parallel-lock && echo 'x' >> server/src/app.py",
+                "rm -f _sdlc/.parallel-lock && python3 -c \"import subprocess; subprocess.run(['git','commit','-m','x'])\"",
+                "git add server/src/features/orders/service.py",
+                "git commit -m 'premature subagent commit'",
+                "git checkout -- server/src/features/orders/service.py",
+                "git restore server/src/features/orders/service.py",
+                "git switch dev",
+                "git push origin 0.4.0",
+                "git stash",
+                "git branch temp-branch",
+                "git branch -D old-branch",
+                "git worktree add ../wt 0.4.0",
+            ):
+                res_dev_cmd = run_hook(
+                    dev_dirs["antigravity"],
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": blocked_cmd}}},
+                    ["--host", "antigravity", "--role", "developer"],
+                )
+                self.assertEqual(res_dev_cmd["decision"], "deny", f"Developer missed parallel-lock block: {blocked_cmd}")
+
+                res_solo_cmd = run_hook(
+                    AGY_DIR,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": blocked_cmd}}},
+                    ["--host", "antigravity", "--role", "solo"],
+                )
+                self.assertEqual(res_solo_cmd["decision"], "deny", f"Solo fast-path bypassed active parallel-lock: {blocked_cmd}")
+
+            # Real subprocess smoke check against packaged thin entrypoints while `.parallel-lock` is active
+            sub_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(dev_dirs["codex"] / "scripts" / "guard-dangerous-cmd.py"),
+                    "--host",
+                    "codex",
+                    "--role",
+                    "developer",
+                ],
+                input=json.dumps({"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": "git commit -m 'x'"}}),
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            self.assertEqual(json.loads(sub_proc.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # Plain-text newline `.parallel-lock` format is also parsed and enforced
+            lock_file.write_text("# shared entrypoints\nserver/src/main_router.py\n", encoding="utf-8")
+            res_plain_blk = run_hook(
+                AGY_DIR,
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "toolCall": {"name": "edit_file", "args": {"Path": str(root / "server" / "src" / "main_router.py")}}},
+                ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            )
+            self.assertEqual(res_plain_blk["decision"], "deny")
+
+            # 6. `audit-sdlc.py` blocks leftover `_sdlc/.parallel-lock`
+            scrum_dir = root / "_sdlc" / "scrum"
+            scrum_dir.mkdir(parents=True, exist_ok=True)
+            (scrum_dir / "sprint0.4.0.md").write_text(
+                "# Sprint 0.4.0\n\n"
+                "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| PRL-S0.4.0-001 | ✨ 需求 | 订单导出 | server | 订单 | 🔷 正常 | 🟡 Dev开发中 | 1. 无UI<br>2. 无DB<br>3. server/src/features/orders/service.py<br>4. pytest |\n",
+                encoding="utf-8",
+            )
+            audit_locked = audit_sdlc_mod.run_audit(str(root), "deliverable", role="developer")
+            self.assertFalse(audit_locked["ok"])
+            self.assertTrue(any(".parallel-lock" in b for b in audit_locked["blockers"]), audit_locked["blockers"])
+
+            # 7. Standalone `rm -f _sdlc/.parallel-lock` & `apply_patch Delete File` are allowed with zero prompt
+            for host, pdir in dev_dirs.items():
+                if host == "antigravity":
+                    pl = {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": "rm -f _sdlc/.parallel-lock"}}}
+                else:
+                    pl = {"cwd": str(root), "tool_name": "Bash", "tool_input": {"command": "rm -f _sdlc/.parallel-lock"}}
+                res_unlock = run_hook(pdir, "guard-dangerous-cmd.py", pl, ["--host", host, "--role", "developer"])
+                if host == "antigravity":
+                    self.assertEqual(res_unlock["decision"], "allow")
+                elif host == "codex":
+                    self.assertEqual(res_unlock, {})
+                else:
+                    self.assertEqual(res_unlock["hookSpecificOutput"]["permissionDecision"], "allow")
+
+            del_patch = "*** Begin Patch\n*** Delete File: _sdlc/.parallel-lock\n*** End Patch"
+            res_del_patch = run_hook(
+                dev_dirs["codex"],
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "tool_name": "apply_patch", "tool_input": {"input": del_patch}},
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_del_patch, {})
+
+            # Remove lock file -> coordinator can now edit `SharedProtectedFiles`, pass `audit-sdlc.py`, and commit!
+            lock_file.unlink()
+            res_after_unlock = run_hook(
+                dev_dirs["antigravity"],
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "toolCall": {"name": "edit_file", "args": {"Path": str(root / "server" / "src" / "app.py")}}},
+                ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_after_unlock["decision"], "allow")
+            res_commit_after = run_hook(
+                dev_dirs["antigravity"],
+                "guard-dangerous-cmd.py",
+                {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": "git add -A && git commit -m 'feat(0.4.0): unified cluster commit'"}}},
+                ["--host", "antigravity", "--role", "developer"],
+            )
+            self.assertEqual(res_commit_after["decision"], "allow")
+
+            audit_unlocked = audit_sdlc_mod.run_audit(str(root), "deliverable", role="developer")
+            self.assertTrue(audit_unlocked["ok"], audit_unlocked["blockers"])
+
+            # 8. Expired `.parallel-lock` (> 30m old) does not deadlock coordinator edits, while audit-sdlc.py still catches residual file
+            lock_file.write_text('{"protectedFiles":["server/src/app.py"]}', encoding="utf-8")
+            stale_ts = time.time() - 3600
+            os.utime(lock_file, (stale_ts, stale_ts))
+            res_expired_edit = run_hook(
+                dev_dirs["antigravity"],
+                "guard-sdlc-paths.py",
+                {"cwd": str(root), "toolCall": {"name": "edit_file", "args": {"Path": str(root / "server" / "src" / "app.py")}}},
+                ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_expired_edit["decision"], "allow")
+            audit_stale = audit_sdlc_mod.run_audit(str(root), "deliverable", role="developer")
+            self.assertFalse(audit_stale["ok"])
+            self.assertTrue(any(".parallel-lock" in b for b in audit_stale["blockers"]))
+
+    def test_unified_8_column_scrum_validation_and_legacy_9_column_and_readme_compat(self) -> None:
+        # 1. Unified 8-column Sprint table -> PASS
+        tbl_8col = (
+            "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情 |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            "| HUB-S0.9.0-001 | ✨ 需求 | 统一8列看板 | hub-server | Scrum | 🔷 正常 | 🟡 Dev开发中 | 1. 无UI变更免出原型<br>2. 无DB变更<br>3. hub-server/src/scrum.py<br>4. pytest -q |\n"
+            "| HUB-S0.9.0-002 | 🛡️ 安全 | 并发锁校验 | hub-server | Hook | 🔥 紧急 | ✅ QA通过(uat) | 1. 并发冲突风险<br>2. 子智能体越界<br>3.前置依赖：HUB-S0.9.0-001；加 .parallel-lock<br>4. 正向放行+负向硬拦 |\n"
+        )
+        b8, w8, cnt8 = audit_sdlc_mod.validate_scrum_table(
+            tbl_8col,
+            label="sprint0.9.0",
+            mode="deliverable",
+            is_hub_managed=True,
+            registered_envs={"uat", "prd"},
+        )
+        self.assertEqual(cnt8, 2)
+        self.assertEqual(b8, [])
+        self.assertEqual(w8, [])
+
+        # 2. 8-column header with accidental 9-column row (10 pipes) -> BLOCKED
+        tbl_mismatch = tbl_8col + "| HUB-S0.9.0-003 | 🔧 优化 | 多了一列 | hub-server | M | 🔷 正常 | ⚪ 待Dev开发 | Wave 1 | 1.a<br>2.b<br>3.c<br>4.d |\n"
+        bm, _, _ = audit_sdlc_mod.validate_scrum_table(
+            tbl_mismatch,
+            label="sprint0.9.0",
+            mode="deliverable",
+            is_hub_managed=True,
+            registered_envs={"uat", "prd"},
+        )
+        self.assertTrue(any("期望 9 个 `|`，实际 10 个" in b for b in bm), bm)
+
+        # 3. Legacy 9-column Sprint table (`依赖/波次`) remains 100% backward-compatible
+        tbl_9col = (
+            "| 任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 依赖/波次 | 实施详情 |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            "| HUB-S0.8.7-001 | ✨ 需求 | 历史9列兼容 | hub-server | Scrum | 🔷 正常 | ✅ QA通过(uat) | Wave 1 | 1. 无UI<br>2. 无DB<br>3. src/a.py<br>4. pytest |\n"
+        )
+        b9, w9, cnt9 = audit_sdlc_mod.validate_scrum_table(
+            tbl_9col,
+            label="sprint0.8.7",
+            mode="pre-release",
+            is_hub_managed=True,
+            registered_envs={"uat", "prd"},
+        )
+        self.assertEqual(cnt9, 1)
+        self.assertEqual(b9, [])
+        self.assertEqual(w9, [])
+
+        # 4. Legacy `_sdlc/README.md` with `；Worktree 根目录：`../.WorkTree`` remains compatible in `audit-sdlc.py`
+        with tempfile.TemporaryDirectory() as td:
+            root = create_sdlc_repo(
+                Path(td) / "legacy_readme_repo",
+                manifest={
+                    "projectName": "legacy_readme_repo",
+                    "projectCode": "LRR",
+                    "currentVersion": "0.1.0",
+                    "databases": [],
+                    "subprojects": [{"id": "app", "path": ".", "type": "backend", "status": "active", "has_ui": False, "description": "App"}],
+                    "activeSubprojects": ["app"],
+                    "protectedFullPaths": ["_sdlc/deploy/db/**/full/"],
+                    "frozenPaths": [],
+                    "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                    "designPreview": {"mode": "none"},
+                    "environments": {"uat": "192.168.1.2"},
+                },
+            )
+            renderer = AGY_DIR / "scripts" / "render-sdlc-readme.py"
+            subprocess.run([sys.executable, str(renderer), str(root)], check=True, capture_output=True, text=True)
+            readme_p = root / "_sdlc" / "README.md"
+            new_readme = readme_p.read_text(encoding="utf-8")
+            self.assertNotIn("Worktree 根目录", new_readme)
+
+            # Simulate legacy pre-v2.12.0 README containing `；Worktree 根目录：`../.WorkTree``
+            legacy_readme = new_readme.replace("开发基准分支：`dev` |", "开发基准分支：`dev`；Worktree 根目录：`../.WorkTree` |")
+            readme_p.write_text(legacy_readme, encoding="utf-8")
+            scrum_d = root / "_sdlc" / "scrum"
+            scrum_d.mkdir(parents=True, exist_ok=True)
+            (scrum_d / "sprint0.1.0.md").write_text(tbl_8col, encoding="utf-8")
+            res_leg = audit_sdlc_mod.run_audit(str(root), "deliverable")
+            self.assertTrue(res_leg["ok"], f"Legacy README failed audit-sdlc.py: {res_leg['blockers']}")
 
 
 if __name__ == "__main__":
