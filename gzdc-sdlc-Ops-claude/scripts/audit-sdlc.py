@@ -74,7 +74,7 @@ EXACT_SPRINT_STATES = frozenset(
         "🚫 已取消",
     }
 )
-ENV_SPRINT_STATE_RE = re.compile(r"^(🔵 待QA验收|❌ QA未通过|✅ QA通过)\(([A-Za-z0-9_-]+)\)$")
+ENV_SPRINT_STATE_RE = re.compile(r"^(🔵 待QA验收|❌ QA未通过|✅ QA通过|✅ 已验证)\(([A-Za-z0-9_-]+)\)$")
 UNDECIDED_DETAIL_RE = re.compile(r"\[(?:方案)?待\s*(?:PO|TL)\s*(?:确认|细化|设计)\]", re.IGNORECASE)
 
 SCRIPT_MODULE_RE = re.compile(
@@ -458,8 +458,13 @@ def validate_scrum_table(
             if status == "📥 待排期":
                 blockers.append(f"{label}:L{lineno} (`{task_id}`) Sprint 表内严禁使用 Backlog 专属状态 `📥 待排期`")
             elif env_m:
+                state_prefix = env_m.group(1)
                 env_name = env_m.group(2).strip().lower()
-                if is_hub_managed and env_name == "local":
+                if is_hub_managed and state_prefix == "✅ 已验证":
+                    blockers.append(
+                        f"{label}:L{lineno} (`{task_id}`) `agent-hub` 托管模式下请使用标准 15 态 `✅ QA通过({env_name})`（当前：`{status}`）"
+                    )
+                elif is_hub_managed and env_name == "local":
                     blockers.append(
                         f"{label}:L{lineno} (`{task_id}`) `agent-hub` 托管模式下严禁出现 `(local)` 状态 `{status}`"
                     )
@@ -483,10 +488,13 @@ def validate_scrum_table(
                 )
 
             if mode == "pre-release" and not is_archived_doc:
+                is_verified_pass = status.startswith("✅ QA通过(") or (
+                    not is_hub_managed and status.startswith("✅ 已验证(")
+                )
                 if (
                     status != "🚫 已取消"
                     and status not in ("⏳ 待PO批准上线", "🔵 待QA验收(prd)", "🟢 已上线")
-                    and not status.startswith("✅ QA通过(")
+                    and not is_verified_pass
                 ):
                     blockers.append(
                         f"{label}:L{lineno} (`{task_id}`) `pre-release` 阻断：任务尚未达成非生产 `✅ QA通过({{env}})`（当前：`{status}`）"

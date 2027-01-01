@@ -1,0 +1,46 @@
+---
+name: gzdc-sdlc-init
+description: >-
+  Initialize or onboard a local solo workspace into `_sdlc/` (`manifest.json` Golden Source, rendered `README.md`,
+  `scrum/`, `design/`, `deploy/`, `test/`), migrating legacy SQL/Infra/Design assets cleanly.
+---
+
+# GZDC SDLC 项目初始化与老项目无感接入 (`gzdc-sdlc-init`)
+
+用于将任意单体（源码在根目录 `.`）或多子项目（Monorepo）仓库接入极简 `_sdlc/` 四域体系（以 **`_sdlc/manifest.json` 为唯一 Golden Source**，`_sdlc/README.md` 由脚本自动渲染，配 `scrum/`、`design/`、`deploy/`、`test/` 四大活跃目录）。
+
+---
+
+## 第 1 步：代码自动扫描与存量盘点（零文件写入 · 免冗余追问）
+
+1. **代码自动识别（以下 3 项严禁向用户提问）**：
+   - **子项目与前端属性（`subprojects` & `has_ui`）**：自动扫描目录与包配置识别单体（`path: "."`）或多子项目矩阵及各端 `has_ui: true/false`（空仓库默认注册根应用 `path: "."`, `status: "active"`）。
+   - **冻结目录（`inactive`）**：仅以仓库根目录 `AGENTS.md` 明确声明的冻结/废弃目录为准（未声明一律设为 `active`）。
+   - **数据库实例（`databases`）**：自动扫描依赖、连接配置及 SQL——有库记 `["main"]`（多库并列），无库记 `[]`。
+2. **存量老项目盘点（Brownfield）**：
+   - 若仓库已有散落的 SQL 脚本、部署编排（`Dockerfile` / `docker-compose*` / `k8s/`）或静态 HTML 原型，调用 **`gzdc-project-onboarder`**（`discover` 只读模式）盘点待迁入路径与全仓引用位置。
+
+---
+
+## 第 2 步：未指定基础设施参数一次集中确认
+
+仅对用户在当前对话中尚未说明的项集中确认一次（{{ASK_TOOL_HINT}}）：
+1. **Git 工作流与开发基准分支**（`devBranch`，如 `dev` 或 `main`；不启用记 `git.enabled: false`）；
+2. **项目名称与 3 字母大写短码**（`projectCode`）；
+3. **原型预览本机 Web Server 目录（`targetDir`）与域名前缀（`domainPrefix`）**（**纯后端无 `has_ui: true` 子项目时免询问，强制直设 `{"mode": "none"}`**；前端项目仅本地双击看原型亦可设 `none`）；
+4. **起始基准版本号**（默认 `0.1.0`）与**实际部署环境及地址**（如 `local`、`dev`、`uat`、`prd`，按实际拥有环境登记）；
+5. **Scrum 托管方式**（本地 `_sdlc/scrum/` Markdown 或 Outline 云端 MCP，本地起步后续随时可通过 `{{MIGRATE_SLASH_CMD}}` 迁移）。
+
+---
+
+## 第 3 步：生成 `manifest.json`、渲染 `_sdlc/README.md` 与存量资产迁入
+
+1. **落实 Git 基准分支**：启用 Git 时按需 `git init` / 切入 `<devBranch>`。
+2. **若选择 Outline 云端 Scrum 模式**：
+{{MCP_INIT_SETUP_SECTION}}
+   - 在 Outline 幂等建立 `<项目名>` -> `迭代管理` -> `Backlog` / `sprint{x.y.z}` / `completed` 标准文档树，本地仅写唯一 `_sdlc/scrum/_ref.md`（严禁双写本地实体 `.md`）。
+3. **写入 Golden Source 并自动重绘 `README.md`**：
+   - 幂等补齐 `.gitignore`（**仅隔离本机 CLI/MCP 配置、临时锁及不带尾斜杠的依赖目录**：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`；**严禁擅自将项目自身的 `.env*`、`config.*`、`secrets*` 等环境配置文件加入 `.gitignore` 或改成脱敏空壳**）；
+   - 按 `resources/manifest.json.tpl` 写入 `_sdlc/manifest.json`（`protectedFullPaths` 设为 `["_sdlc/deploy/db/**/full/"]`），创建默认 `_sdlc/test/.gitkeep`（不搬迁项目原有的 `tests/`、`e2e/` 目录）；
+   - 运行 **`python3 <plugin_root>/scripts/render-sdlc-readme.py <project_root>`** 自动渲染 `_sdlc/README.md`；
+   - 若有老项目存量资产待迁入：先建临时 `_sdlc/.init-lock`，调用 `gzdc-project-onboarder`（`apply` 模式）迁入 `_sdlc/` 并同步全仓引用，**提交前立即 `rm -f _sdlc/.init-lock`**，按需 commit 并在回复中清晰列出 **`原路径 -> _sdlc 新路径` 迁移对照表**。

@@ -27,6 +27,7 @@ from _sdlc_utils import (
     resolve_host,
     resolve_role,
     resolve_target_root_and_rel,
+    walk_up_for_sdlc,
 )
 
 WRITE_PATH_KEYS = (
@@ -262,34 +263,56 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                     return _build_frozen_root_scan_block(host, role, frozen)
         return build_pre_tool_decision(host, allow=True)
 
+    manifest_cache: dict[str, dict] = {}
+
     for target_path, content, is_create in entries:
         # 0. Global & external anti-tamper protection ALWAYS runs before `_sdlc/` root filtering
         if mode == "write":
-            tamper_err = check_global_or_anchor_tamper(role, target_path, base_dir)
-            if tamper_err:
-                return build_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
+            if role != "solo" or ".role." in target_path or os.path.islink(os.path.expanduser(target_path.strip())):
+                tamper_err = check_global_or_anchor_tamper(role, target_path, base_dir)
+                if tamper_err:
+                    return build_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
 
-        root, rel_posix, abs_target = resolve_target_root_and_rel(payload, target_path)
-        if not root:
-            if mode == "write" and role in ("developer", "ops", "qa"):
-                anchor_root, anchor_file = find_hub_anchor_root(abs_target or base_dir)
-                if anchor_root:
-                    norm_anchor = anchor_root.replace("\\", "/").rstrip("/")
-                    norm_abs = (abs_target or "").replace("\\", "/")
-                    if norm_abs == norm_anchor or norm_abs.startswith(norm_anchor + "/"):
-                        return build_pre_tool_decision(
-                            host,
-                            allow=False,
-                            reason=(
-                                f"[gzdc-sdlc · 未初始化防抢跑门禁] 当前托管协作项目（检测到 `{anchor_file}`）尚未初始化 `_sdlc/` 目录，"
-                                f"角色 `{role}` 严禁绕过 SDLC 流程直接修改工作区文件 `{rel_posix}`。"
-                                "请先交由 @Tech-Lead 执行 `gzdc-sdlc-init` 完成初始化与 Sprint 锁单（👉 交接：@Tech-Lead）。"
-                            ),
-                            hard_deny=True,
-                        )
-            continue
+        if role == "solo" and mode == "write":
+            exp_t = os.path.expanduser(target_path)
+            abs_target = os.path.abspath(exp_t) if os.path.isabs(exp_t) else os.path.abspath(os.path.join(base_dir or "", exp_t))
+            root = walk_up_for_sdlc(abs_target)
+            if not root:
+                continue
+            rel_posix = os.path.relpath(abs_target, root).replace("\\", "/")
+            try:
+                if os.path.islink(abs_target) or os.path.lexists(abs_target):
+                    real_root = os.path.realpath(root)
+                    real_target = os.path.realpath(abs_target)
+                    if real_target != abs_target and (real_target == real_root or real_target.startswith(real_root + os.sep)):
+                        rel_posix = os.path.relpath(real_target, real_root).replace("\\", "/")
+            except Exception:
+                pass
+        else:
+            root, rel_posix, abs_target = resolve_target_root_and_rel(payload, target_path)
+            if not root:
+                if mode == "write" and role in ("developer", "ops", "qa"):
+                    anchor_root, anchor_file = find_hub_anchor_root(abs_target or base_dir)
+                    if anchor_root:
+                        norm_anchor = anchor_root.replace("\\", "/").rstrip("/")
+                        norm_abs = (abs_target or "").replace("\\", "/")
+                        if norm_abs == norm_anchor or norm_abs.startswith(norm_anchor + "/"):
+                            return build_pre_tool_decision(
+                                host,
+                                allow=False,
+                                reason=(
+                                    f"[gzdc-sdlc · 未初始化防抢跑门禁] 当前托管协作项目（检测到 `{anchor_file}`）尚未初始化 `_sdlc/` 目录，"
+                                    f"角色 `{role}` 严禁绕过 SDLC 流程直接修改工作区文件 `{rel_posix}`。"
+                                    "请先交由 @Tech-Lead 执行 `gzdc-sdlc-init` 完成初始化与 Sprint 锁单（👉 交接：@Tech-Lead）。"
+                                ),
+                                hard_deny=True,
+                            )
+                continue
 
-        manifest = load_manifest(root)
+        manifest = manifest_cache.get(root)
+        if manifest is None:
+            manifest = load_manifest(root)
+            manifest_cache[root] = manifest
         frozen_list = get_frozen_patterns(manifest)
 
         # 1. Block root-wide Grep/Glob searches (`path="."` or `<repo_root>`) when frozen subprojects exist
@@ -317,6 +340,14 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
 
         if mode == "read":
             continue
+
+        # Fast-path for solo business code edits outside `_sdlc/` when no custom external protectedFullPaths exist
+        if role == "solo" and not rel_posix.startswith("_sdlc/") and ".role." not in rel_posix:
+            extra_full = manifest.get("protectedFullPaths")
+            if not isinstance(extra_full, list) or all(
+                not isinstance(p, str) or p.strip().startswith("_sdlc/") for p in extra_full
+            ):
+                continue
 
         # 3. Prevent split-brain writes inside _ref.md external-reference directories
         ref_hit = check_ref_split_brain(root, rel_posix)

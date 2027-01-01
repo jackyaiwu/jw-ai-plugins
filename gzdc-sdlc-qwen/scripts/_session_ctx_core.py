@@ -88,6 +88,12 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
         if dev_branch:
             cur_br = read_git_head_branch(root)
             cur_br_note = f"，当前分支：`{cur_br}`" if cur_br else ""
+            if role == "solo":
+                return (
+                    f"Git 工作流：已启用（开发基准分支：`{dev_branch}`{cur_br_note}）。"
+                    f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支并在该分支热上下文直通开发（免建 `.WorkTree`）；"
+                    f"归档时合并回 `{dev_branch}`、打 `{ver_hint}` tag 推送后删本地 `{ver_hint}` 分支。"
+                )
             header = f"Git 工作流：已启用（开发基准分支：`{dev_branch}`，Worktree 根目录：`{wt_root}`{cur_br_note}）。"
             if role == "tech-lead":
                 return (
@@ -263,7 +269,11 @@ def summarize_root(root: str, multi: bool, role: str, scripts_dir: str) -> str:
             "原型预览配置（待确认）：`_sdlc/manifest.json` 尚未配置 `designPreview`（本机 `targetDir` + `domainPrefix`，不启用记 `none`）。"
         )
 
-    drift = detect_hub_config_drift(root, manifest, is_outline_scrum=is_outline_scrum)
+    drift = (
+        detect_hub_config_drift(root, manifest, is_outline_scrum=is_outline_scrum)
+        if is_hub_managed
+        else {}
+    )
     if drift.get("has_drift"):
         reasons_str = "；".join(drift.get("reasons") or [])
         upd_note = f"（平台更新时间：{drift['configUpdatedAt']}）" if drift.get("configUpdatedAt") else ""

@@ -2285,6 +2285,52 @@ def check_git_destructive(
     return hard_reasons, catastrophic_reasons, confirm_reasons
 
 
+_SOLO_HAZARD_TOKEN_RE = re.compile(
+    r"(?:^|[\s;|&()/'\"])(?:"
+    r"rm|rmdir|find|mv|cp|dd|tee|sed|perl|patch|install|rsync|scp|ssh"
+    r"|kubectl|helm|docker|docker-compose|ansible-playbook|terraform|make"
+    r"|psql|mysql|mariadb|pgcli|mycli|sqlcmd|clickhouse-client|mongosh|redis-cli"
+    r"|az|aws|gcloud|drop|truncate|reset|clean|push|bash|sh|zsh"
+    r")\b|\./",
+    re.IGNORECASE,
+)
+
+
+def _is_solo_safe_fast_cmd(
+    cmd: str,
+    base_dir: str,
+    roots: list[str],
+    manifest_cache: dict[str, dict],
+) -> bool:
+    """Zero-parse O(1) fast-allow for routine solo dev/lint/test/build/git commands when no hazard tokens exist."""
+    if any(ch in cmd for ch in (">", "$", "`")):
+        return False
+    cmd_low = cmd.lower()
+    if any(tok in cmd_low for tok in (".role.", "_archived", "full", "prd", "prod")):
+        return False
+    norm_base = (base_dir or "").replace("\\", "/").lower()
+    if "/deploy/infra/prd" in norm_base or "/_archived" in norm_base:
+        return False
+    if _SOLO_HAZARD_TOKEN_RE.search(cmd):
+        return False
+    for r in roots:
+        m = manifest_cache.get(r)
+        if m is None:
+            m = load_manifest(r)
+            manifest_cache[r] = m
+        if get_frozen_patterns(m):
+            return False
+        extra_full = m.get("protectedFullPaths")
+        if isinstance(extra_full, list) and any(
+            isinstance(p, str) and p.strip() and "full" not in p.lower() for p in extra_full
+        ):
+            return False
+    for pt in _extract_prd_targets(roots, manifest_cache):
+        if pt.lower() in cmd_low:
+            return False
+    return True
+
+
 def check_workspace_path_bypasses(
     payload: dict,
     roots: list[str],
@@ -2292,11 +2338,15 @@ def check_workspace_path_bypasses(
     role: str,
     manifest_cache: dict[str, dict],
     wt_roots: list[str] | None = None,
+    explicit_write_triples: list[tuple[str, str, str]] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Return (hard_deny_reasons, confirmable_reasons)."""
     base_dir = get_base_dir(payload)
     tokens_with_cwd = extract_candidate_tokens_with_cwd(sanitized_cmd, base_dir)
-    explicit_write_triples = extract_explicit_shell_write_targets_with_cwd_and_verbs(sanitized_cmd, base_dir)
+    if explicit_write_triples is None:
+        explicit_write_triples = extract_explicit_shell_write_targets_with_cwd_and_verbs(
+            sanitized_cmd, base_dir
+        )
     hard_reasons: list[str] = []
     confirm_reasons: list[str] = []
 
@@ -2399,22 +2449,29 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
     if not isinstance(cmd, str) or not cmd.strip():
         return build_pre_tool_decision(host, allow=True)
 
-    sanitized_cmd = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd))
+    roots = find_all_sdlc_roots(payload)
+    manifest_cache: dict[str, dict] = {}
+    if role == "solo":
+        if not roots and ">" not in cmd and ".role." not in cmd.lower() and not _SOLO_HAZARD_TOKEN_RE.search(cmd):
+            return build_pre_tool_decision(host, allow=True)
+        if roots and _is_solo_safe_fast_cmd(cmd, base_dir, roots, manifest_cache):
+            return build_pre_tool_decision(host, allow=True)
 
-    for seg_cwd, wt_raw, _ in extract_explicit_shell_write_targets_with_cwd_and_verbs(sanitized_cmd, base_dir):
+    sanitized_cmd = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd))
+    explicit_writes = extract_explicit_shell_write_targets_with_cwd_and_verbs(sanitized_cmd, base_dir)
+
+    for seg_cwd, wt_raw, _ in explicit_writes:
         tamper_err = check_global_or_anchor_tamper(role, wt_raw, seg_cwd or base_dir)
         if tamper_err:
             return build_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
 
     # Stay silent in non-SDLC workspaces unless this is an uninitialized agent-hub managed role workspace (.role.{developer,ops,qa}.md)
-    roots = find_all_sdlc_roots(payload)
     if not roots:
         if role in ("developer", "ops", "qa"):
             anchor_root, anchor_file = find_hub_anchor_root(base_dir)
             if anchor_root:
-                writes = extract_explicit_shell_write_targets_with_cwd_and_verbs(sanitized_cmd, base_dir)
                 norm_ar = anchor_root.replace("\\", "/").rstrip("/")
-                for seg_cwd, wt_raw, wverb in writes:
+                for seg_cwd, wt_raw, wverb in explicit_writes:
                     exp_wt = os.path.expanduser(wt_raw)
                     abs_wt = os.path.abspath(exp_wt) if os.path.isabs(exp_wt) else os.path.abspath(os.path.join(seg_cwd or anchor_root, exp_wt))
                     norm_wt = abs_wt.replace("\\", "/")
@@ -2435,7 +2492,6 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                         )
         return build_pre_tool_decision(host, allow=True)
 
-    manifest_cache: dict[str, dict] = {}
     wt_roots = get_configured_worktree_roots(roots, manifest_cache)
 
     hard_labels: list[str] = []
@@ -2464,7 +2520,13 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
     confirmable_labels.extend(git_confirm)
 
     path_hard, path_confirm = check_workspace_path_bypasses(
-        payload, roots, sanitized_cmd, role, manifest_cache, wt_roots
+        payload,
+        roots,
+        sanitized_cmd,
+        role,
+        manifest_cache,
+        wt_roots,
+        explicit_write_triples=explicit_writes,
     )
     hard_labels.extend(path_hard)
     confirmable_labels.extend(path_confirm)
