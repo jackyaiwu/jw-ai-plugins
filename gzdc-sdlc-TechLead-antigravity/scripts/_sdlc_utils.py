@@ -941,8 +941,13 @@ def get_parallel_lock_protected_patterns(root: str) -> list[str]:
     return cleaned
 
 
-def match_parallel_lock_protected(rel_posix: str, patterns: list[str]) -> str:
-    """Return matching protected pattern if `rel_posix` hits or encompasses any pattern in `patterns`."""
+def match_parallel_lock_protected(
+    rel_posix: str,
+    patterns: list[str],
+    *,
+    include_ancestor_dirs: bool = True,
+) -> str:
+    """Return matching protected pattern if `rel_posix` hits (or, when `include_ancestor_dirs`, encompasses) any pattern."""
     clean_rel = strip_leading_dot_slash(rel_posix)
     if not clean_rel or clean_rel == ".":
         return ""
@@ -952,15 +957,16 @@ def match_parallel_lock_protected(rel_posix: str, patterns: list[str]) -> str:
             continue
         if matches_sdlc_pattern(clean_rel, clean_pat):
             return clean_pat
-        # Also block deleting/moving/overwriting a parent directory of a protected file
-        glob_cut = len(clean_pat)
-        for ch in ("*", "?", "["):
-            pos = clean_pat.find(ch)
-            if pos != -1 and pos < glob_cut:
-                glob_cut = pos
-        lit_prefix = clean_pat[:glob_cut].rstrip("/")
-        if lit_prefix and (lit_prefix == clean_rel or lit_prefix.startswith(clean_rel + "/")):
-            return clean_pat
+        if include_ancestor_dirs:
+            # Also block deleting/moving/overwriting a parent directory of a protected file
+            glob_cut = len(clean_pat)
+            for ch in ("*", "?", "["):
+                pos = clean_pat.find(ch)
+                if pos != -1 and pos < glob_cut:
+                    glob_cut = pos
+            lit_prefix = clean_pat[:glob_cut].rstrip("/")
+            if lit_prefix and (lit_prefix == clean_rel or lit_prefix.startswith(clean_rel + "/")):
+                return clean_pat
     return ""
 
 

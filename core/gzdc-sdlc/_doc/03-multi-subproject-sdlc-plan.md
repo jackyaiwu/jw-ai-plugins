@@ -12,7 +12,7 @@
    - **`_sdlc/deploy/`**：仅分 **`db/`（数据）** 和 **`infra/`（基础设施）** 两块：
      - `db/<db_id>/`（无库项目设为 `none` 不建此目录）：`full/` + `delta/1.2.3/`，增量支持跨环境通用 `1.2.3_02_Seed.sql`（免去三环境重复复制）及分环境 `1.2.3_02_Seed_{env}.sql`；
      - `infra/`：按共用 `dockerfiles/` + 项目实际拥有的各环境目录（如 `local/`、`dev/`、`test/`、`uat/`、`prd/` 的实际子集，不强求全套环境）组织，生产环境按需启用 `full/` + `delta/1.2.3/` 双轨。
-2. **防双源漂移的极简 `manifest.json`（含按角色分权的 Git / `.WorkTree`、本机原型预览与环境 IP 配置）**：
+2. **防双源漂移的极简 `manifest.json`（含按角色分权的 Git 分支、本机原型预览与环境 IP 配置）**：
    - 详细项目画像以 `_sdlc/README.md` 为唯一事实源（单体项目 `path` 填 `"."`）；
    - `_sdlc/manifest.json` 极简维护供 Python Hook 与自动化流程读取的核心字段：
      ```json

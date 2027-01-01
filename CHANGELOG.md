@@ -5,6 +5,13 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.1] - 2027-01-01
+
+### Fixed
+- **加固 `_sdlc/.parallel-lock` Shell/工具门禁防绕过与防误杀（全 20 目标同步）**：
+  - `guard-dangerous-cmd.py`：统一剥离子 Shell `(...)`、花括号组 `{ ...; }` 及命令前缀包装器（`command`［豁免只读 `command -v/-V`］、`env`、`timeout`、`nice`、`nohup`、`time`、`stdbuf`），递归拆解本机 `sh`/`bash`/`zsh -c <script>` 与 `eval` 内层脚本，彻底堵死 `(git commit ...)`、`{ git push --force ...; }`、`bash -c "rm -f _sdlc/.parallel-lock && git commit"` 等嵌套绕过；补齐 `rsync`、`patch`（含拦截并发窗口期无单文件目标的 `patch -p1 < ...`）、`find ... -delete/-exec rm`、`cp/mv/rsync <src> <dest_dir>/` 同名覆盖推导，以及内联脚本 `open(..., mode="w")` 与局部变量间接赋值（`p = Path("..."); p.write_text(...)`）写路径提取；同时为 `mkdir -p <parent_dir>` 豁免祖先目录反查，消除在受保护文件同级子目录建目录时的误拦截。
+  - `guard-sdlc-paths.py`：补齐 Claude Code `NotebookEdit`（`notebook_path`）参数提取及 `solo` 模式下未落盘新文件父级软链目录 `realpath` 解析。
+
 ## [2.12.0] - 2027-01-01
 
 ### Changed

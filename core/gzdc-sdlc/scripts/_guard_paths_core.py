@@ -40,8 +40,10 @@ WRITE_PATH_KEYS = (
     "AbsolutePath",
     "File",
     "TargetFile",
+    "NotebookPath",
     "file_path",
     "absolute_path",
+    "notebook_path",
     "path",
     "target_file",
 )
@@ -50,11 +52,13 @@ READ_PATH_KEYS = (
     "AbsolutePath",
     "File",
     "TargetFile",
+    "NotebookPath",
     "SearchPath",
     "SearchDirectory",
     "DirectoryPath",
     "file_path",
     "absolute_path",
+    "notebook_path",
     "dir_path",
     "directory",
     "path",
@@ -308,11 +312,12 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                 continue
             rel_posix = os.path.relpath(abs_target, root).replace("\\", "/")
             try:
-                if os.path.islink(abs_target) or os.path.lexists(abs_target):
-                    real_root = os.path.realpath(root)
-                    real_target = os.path.realpath(abs_target)
-                    if real_target != abs_target and (real_target == real_root or real_target.startswith(real_root + os.sep)):
-                        rel_posix = os.path.relpath(real_target, real_root).replace("\\", "/")
+                real_root = os.path.realpath(root)
+                real_target = os.path.realpath(abs_target)
+                if real_target != abs_target and (
+                    real_target == real_root or real_target.startswith(real_root + os.sep)
+                ):
+                    rel_posix = os.path.relpath(real_target, real_root).replace("\\", "/")
             except Exception:
                 pass
         else:
