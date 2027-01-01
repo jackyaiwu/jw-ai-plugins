@@ -25,6 +25,7 @@ from _sdlc_utils import (
     recommend_dev_branch,
     resolve_host,
     resolve_role,
+    resolve_role_at_sdlc_root,
 )
 
 VALID_SPRINT_RE = re.compile(r"^sprint\d+\.\d+\.\d+\.md$")
@@ -63,9 +64,23 @@ ROLE_BANNERS = {
 }
 
 
-def load_bundled_rules(scripts_dir: str) -> str:
-    """Load ../rules/AGENTS.md for hosts (Claude Code, Codex, Qwen Code) that do not auto-mount plugin rules."""
-    rules_path = os.path.normpath(os.path.join(scripts_dir, "..", "rules", "AGENTS.md"))
+def load_bundled_rules(scripts_dir: str, *, host: str = "", role: str = "") -> str:
+    """Load full bundled SDLC rules for dynamic SessionStart injection.
+
+    - Claude Code, Codex, Qwen Code: load `../rules/AGENTS.md` (hosts do not auto-mount plugin rules).
+    - Antigravity `solo`: on-disk `../rules/AGENTS.md` is a `<300B` activation boundary pointer to avoid
+      always-on prompt bloat in non-`_sdlc/` workspaces, so full `solo` rules are loaded from `./solo_rules.md`
+      only when `_sdlc/` is present.
+    """
+    if host == "antigravity":
+        if role != "solo":
+            return ""
+        rules_path = os.path.join(scripts_dir, "solo_rules.md")
+    elif host in ("claude", "codex", "qwen"):
+        rules_path = os.path.normpath(os.path.join(scripts_dir, "..", "rules", "AGENTS.md"))
+    else:
+        return ""
+
     if not os.path.isfile(rules_path):
         return ""
     try:
@@ -317,9 +332,11 @@ def run_with_payload(
     )
     host = resolve_host(argv, payload)
     base_ws = get_base_dir(payload) or str(payload.get("workspace_root") or os.getcwd())
-    role = resolve_role(argv, base_ws)
+    role = resolve_role(argv, base_ws, skip_upward_anchor_scan=True)
     roots = find_all_sdlc_roots(payload)
     if not roots:
+        if role == "solo":
+            return {}
         anchor_root, anchor_file = find_hub_anchor_root(base_ws)
         tl_anchor = os.path.join(anchor_root or base_ws, ".role.tech-lead.md")
         if role == "tech-lead" and os.path.isfile(tl_anchor):
@@ -329,32 +346,29 @@ def run_with_payload(
                 "**100% 免询问**自动调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（老项目迁移前建 `_sdlc/.init-lock`、提交前删除，"
                 "并在回复中列出 `原路径 -> _sdlc 新路径` 的迁移对照清单），严禁绕过 `_sdlc/` 直接修改业务源码！"
             )
-            if host in ("claude", "codex", "qwen"):
-                rules_text = load_bundled_rules(scripts_dir)
-                if rules_text:
-                    msg = f"{msg}\n\n{rules_text}"
+            rules_text = load_bundled_rules(scripts_dir, host=host, role=role)
+            if rules_text:
+                msg = f"{msg}\n\n{rules_text}"
         elif role in ("developer", "ops", "qa") and anchor_root:
             msg = (
                 f"[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `{anchor_file}`（当前角色：`{role}`），但尚未初始化 `_sdlc/` 目录："
                 "硬门禁已开启防抢跑写保护，严禁直接编写业务代码！请提示先由 `@Tech-Lead` 完成初始化，并在末尾输出 `👉 交接：@Tech-Lead`。"
             )
-            if host in ("claude", "codex", "qwen"):
-                rules_text = load_bundled_rules(scripts_dir)
-                if rules_text:
-                    msg = f"{msg}\n\n{rules_text}"
+            rules_text = load_bundled_rules(scripts_dir, host=host, role=role)
+            if rules_text:
+                msg = f"{msg}\n\n{rules_text}"
         else:
-            role_note = f"（当前插件角色：`{role}`）" if role != "solo" else ""
             msg = (
-                f"[gzdc-sdlc] 当前工作区未启用 `_sdlc/`{role_note}（插件处于待命状态，常规开发请求请正常执行；"
+                f"[gzdc-sdlc] 当前工作区未启用 `_sdlc/`（当前插件角色：`{role}`）（插件处于待命状态，常规开发请求请正常执行；"
                 "仅当用户明确要求初始化或接入 gzdc-sdlc 时，才调用 `gzdc-sdlc-init` 或 `gzdc-project-onboarder`）。"
             )
     else:
+        eff_role = resolve_role_at_sdlc_root(role, roots[0])
         multi = len(roots) > 1
-        msg = "\n".join(summarize_root(r, multi, role, scripts_dir) for r in roots)
-        if host in ("claude", "codex", "qwen"):
-            rules_text = load_bundled_rules(scripts_dir)
-            if rules_text:
-                msg = f"{msg}\n\n{rules_text}"
+        msg = "\n".join(summarize_root(r, multi, eff_role, scripts_dir) for r in roots)
+        rules_text = load_bundled_rules(scripts_dir, host=host, role=eff_role)
+        if rules_text:
+            msg = f"{msg}\n\n{rules_text}"
 
     return build_session_context(host, msg)
 

@@ -17,8 +17,9 @@ description: >-
    - **子项目与前端属性（`subprojects` & `has_ui`）**：自动扫描目录与包配置识别单体（`path: "."`）或多子项目矩阵及各端 `has_ui: true/false`（空仓库默认注册根应用 `path: "."`, `status: "active"`）。
    - **冻结目录（`inactive`）**：仅以仓库根目录 `AGENTS.md` 明确声明的冻结/废弃目录为准（未声明一律设为 `active`）。
    - **数据库实例（`databases`）**：自动扫描依赖、连接配置及 SQL——有库记 `["main"]`（多库并列），无库记 `[]`。
-2. **存量老项目盘点（Brownfield）**：
-   - 若仓库已有散落的 SQL 脚本、部署编排（`Dockerfile` / `docker-compose*` / `k8s/`）或静态 HTML 原型，调用 **`gzdc-project-onboarder`**（`discover` 只读模式）盘点待迁入路径与全仓引用位置。
+2. **存量老项目分级盘点（Brownfield · 小项目热上下文直通）**：
+   - **常规中小型存量仓库**：直接在主会话热上下文只读盘点散落的 SQL 脚本、部署编排（`Dockerfile` / `docker-compose*` / `k8s/`）与静态 HTML 原型及引用文件，**免去双次冷启动子智能体开销**；
+   - **大型复杂多子项目仓库**（存量脚本与跨文件引用众多时）：可按需委派 **`gzdc-project-onboarder`**（`discover` 模式）盘点，避免污染主会话上下文。
 
 ---
 
@@ -36,7 +37,9 @@ description: >-
 ## 第 3 步：生成 `manifest.json`、渲染 `_sdlc/README.md` 与存量资产迁入
 
 1. **落实 Git 基准分支**：启用 Git 时按需 `git init` / 切入 `<devBranch>`。
-2. **若选择 Outline 云端 Scrum 模式**：
+2. **初始化 Scrum 计划**：
+   - **本地模式**：按 `resources/{scrum_readme,backlog,sprint}.md.tpl` 在 `_sdlc/scrum/` 创建 `README.md`、`backlog.md`、`sprint{x.y.z}.md` 与 `completed/`。
+   - **Outline 云端模式**：
 1. **配置 `.agents/mcp_config.json`（如尚未配置）**：
    - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.agents/mcp_config.json` 中合并写入（保留已有其他 `mcpServers`）：
      ```json
@@ -51,11 +54,11 @@ description: >-
        }
      }
      ```
-   - **本地配置与依赖软链 `.gitignore` 隔离**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地 MCP 配置、临时锁及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`）；Outline API Token 仅存于上述 MCP 配置文件，不写入 `_sdlc/scrum/_ref.md`。
+   - **本地配置与依赖软链 `.gitignore` 隔离**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地 MCP 配置及不带末尾斜杠的依赖目录（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.venv`、`node_modules`）；Outline API Token 仅存于上述 MCP 配置文件，不写入 `_sdlc/scrum/_ref.md`。
    - *(若本次是新写入 `.agents/mcp_config.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在界面 `... > MCP Servers` 刷新/启用 `outline` 后回复“继续”，再执行下方云端建树。)*
-   - 在 Outline 幂等建立 `<项目名>` -> `迭代管理` -> `Backlog` / `sprint{x.y.z}` / `completed` 标准文档树，本地仅写唯一 `_sdlc/scrum/_ref.md`（严禁双写本地实体 `.md`）。
-3. **写入 Golden Source 并自动重绘 `README.md`**：
-   - 幂等补齐 `.gitignore`（**仅隔离本机 CLI/MCP 配置、临时锁及不带尾斜杠的依赖目录**：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`、`.venv`、`node_modules`；**严禁擅自将项目自身的 `.env*`、`config.*`、`secrets*` 等环境配置文件加入 `.gitignore` 或改成脱敏空壳**）；
+     - 在 Outline 幂等建立 `<项目名>` -> `迭代管理` -> `Backlog` / `sprint{x.y.z}` / `completed` 标准文档树（正文剥离首行 `# `，任务表页传 `fullWidth: true`），本地仅写唯一 `_sdlc/scrum/_ref.md`（严禁双写本地实体 `.md`）。
+3. **写入 Golden Source、自动重绘 `README.md` 与无锁顺滑迁入**：
+   - 幂等补齐 `.gitignore`（**仅隔离本机 CLI/MCP 配置及不带尾斜杠的依赖目录**：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.venv`、`node_modules`；**严禁擅自将项目自身的 `.env*`、`config.*`、`secrets*` 等环境配置文件加入 `.gitignore` 或改成脱敏空壳**）；
    - 按 `resources/manifest.json.tpl` 写入 `_sdlc/manifest.json`（`protectedFullPaths` 设为 `["_sdlc/deploy/db/**/full/"]`），创建默认 `_sdlc/test/.gitkeep`（不搬迁项目原有的 `tests/`、`e2e/` 目录）；
    - 运行 **`python3 <plugin_root>/scripts/render-sdlc-readme.py <project_root>`** 自动渲染 `_sdlc/README.md`；
-   - 若有老项目存量资产待迁入：先建临时 `_sdlc/.init-lock`，调用 `gzdc-project-onboarder`（`apply` 模式）迁入 `_sdlc/` 并同步全仓引用，**提交前立即 `rm -f _sdlc/.init-lock`**，按需 commit 并在回复中清晰列出 **`原路径 -> _sdlc 新路径` 迁移对照表**。
+   - **存量资产迁入**（未提交入 Git 基线前的初始 `full/*.sql` 可直接自由创建与多次编辑，无需任何临时锁文件）：常规项目直接在当前热上下文用 `git mv` 迁入 `_sdlc/{design,deploy/db,deploy/infra}/` 并同步全仓引用（大型复杂仓库可调用 `gzdc-project-onboarder` `apply` 模式），按需 commit 并在回复中清晰列出 **`原路径 -> _sdlc 新路径` 迁移对照表**。

@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.12.1"
+PLUGIN_VERSION = "2.13.0"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -79,7 +79,12 @@ ROLE_CONFIGS: dict[str, dict] = {
             "design/ (1:1 product-faithful modular offline HTML prototypes with prototype-only helpers isolated in a dual-labeled top bar, synced to local Web Server with domainPrefix preview URLs, tiered confirmation allowing fast-track minor tweaks/bugfixes, and default-exempt flow-*.html), "
             "deploy/ (db/ full/delta baselines + flat infra/ across local/dev/test/uat/cs/prd with live DB migration checks, in-place verification/fix without defect-task ping-pong, <50ms audit-sdlc.py gates, and _ref.md external references), and test/ (centralized acceptance & E2E test suite)."
         ),
-        "skills": ALL_SKILLS,
+        "skills": (
+            "gzdc-sdlc-init",
+            "gzdc-sdlc-migrate-outline",
+            "gzdc-sdlc-design",
+            "gzdc-sdlc-archive",
+        ),
         "agents": ("gzdc-project-onboarder",),
         "suggested_prompts": [
             "按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录",
@@ -322,14 +327,24 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
     agent_count = len(rcfg["agents"])
 
     if host == "antigravity":
+        rules_desc = (
+            "极简激活边界指针（<300B；完整规范由 SessionStart 在 _sdlc/ 仓库按需注入）"
+            if role == "solo"
+            else "常驻全局规则：按需激活边界 + 角色章程 + 8 条研发铁律"
+        )
+        hooks_desc = (
+            "Hook 绑定配置（SessionStart 按需注入 + PreToolUse 路径写门禁，--role solo）"
+            if role == "solo"
+            else f"Hook 绑定配置（SessionStart + PreToolUse 写/命令门禁，--role {role}）"
+        )
         return f"""{dir_name}/
 ├── plugin.json                         # Antigravity 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标
 ├── rules/
-│   └── AGENTS.md                       # 常驻全局规则：按需激活边界 + 角色章程 + 8 条研发铁律
-├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 写/命令门禁，--role {role}）
+│   └── AGENTS.md                       # {rules_desc}
+├── hooks.json                          # {hooks_desc}
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 与秒级 audit-sdlc.py 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / 命令
 └── agents/                             # {agent_count} 个 Antigravity Markdown 专职子智能体"""
@@ -350,6 +365,11 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 └── agents/                             # {agent_count} 个 Claude Code Subagents（含只读工具隔离）"""
 
     if host == "codex":
+        codex_hooks_desc = (
+            "Codex 插件 Hook 配置（SessionStart 按需注入 + apply_patch/Edit/Write 写门禁，--role solo）"
+            if role == "solo"
+            else f"Codex 插件 Hook 配置（拦截 apply_patch / Bash / 角色越界，--role {role}）"
+        )
         return f"""{dir_name}/
 ├── .codex-plugin/
 │   └── plugin.json                     # OpenAI Codex 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
@@ -359,7 +379,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 │   └── logo.svg                        # 插件图标
 ├── rules/
 │   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
-├── hooks.json                          # Codex 插件 Hook 配置（拦截 apply_patch / Bash / 角色越界，--role {role}）
+├── hooks.json                          # {codex_hooks_desc}
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 $gzdc-sdlc-* 调用）
 └── agents/                             # {agent_count} 个 Codex 原生 TOML 自定义 Subagents"""
@@ -381,6 +401,12 @@ def build_token_map(host: str, role: str) -> dict[str, str]:
     rcfg = ROLE_CONFIGS[role]
     dir_name, manifest_name, display_name = get_target_names(role, host)
     tokens = dict(hcfg)
+    if role == "solo" and "MCP_INIT_SETUP_SECTION" in tokens:
+        tokens["MCP_INIT_SETUP_SECTION"] = (
+            tokens["MCP_INIT_SETUP_SECTION"]
+            .replace("四端本地 MCP 配置、临时锁及不带末尾斜杠的依赖目录", "四端本地 MCP 配置及不带末尾斜杠的依赖目录")
+            .replace("、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`", "")
+        )
     tokens.update(
         {
             "PLUGIN_ID": dir_name,
@@ -658,11 +684,16 @@ def copy_and_render_tree(
         target_root = dst_dir / rel_root
         target_root.mkdir(parents=True, exist_ok=True)
         for fname in sorted(files):
-            if fname.endswith((".pyc", ".DS_Store", ".solo.md")):
+            if fname.endswith((".pyc", ".DS_Store", ".solo.md", ".solo.tpl", ".antigravity-solo.md")):
+                continue
+            if role == "solo" and src_dir.name == "scripts" and fname in (
+                "guard-dangerous-cmd.py",
+                "_guard_cmd_core.py",
+            ):
                 continue
             src_file = Path(root) / fname
-            if role == "solo" and src_file.suffix == ".md":
-                solo_override = Path(root) / f"{src_file.stem}.solo.md"
+            if role == "solo" and src_file.suffix in (".md", ".tpl"):
+                solo_override = Path(root) / f"{src_file.stem}.solo{src_file.suffix}"
                 if solo_override.is_file():
                     src_file = solo_override
             dst_file = target_root / fname
@@ -706,48 +737,47 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                 "suggestedPrompts": prompts,
             },
         )
-        write_json(
-            target_dir / "hooks.json",
-            {
-                "sdlc-session-context": {
-                    "SessionStart": [
-                        {
-                            "type": "command",
-                            "command": f"python3 ./scripts/session-context.py --host antigravity --role {role}",
-                            "timeout": 5,
-                        }
-                    ]
-                },
-                "guard-sdlc-paths": {
-                    "PreToolUse": [
-                        {
-                            "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f"python3 ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode write",
-                                    "timeout": 5,
-                                }
-                            ],
-                        }
-                    ]
-                },
-                "guard-dangerous-cmd": {
-                    "PreToolUse": [
-                        {
-                            "matcher": "run_command",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f"python3 ./scripts/guard-dangerous-cmd.py --host antigravity --role {role}",
-                                    "timeout": 5,
-                                }
-                            ],
-                        }
-                    ]
-                },
+        agy_hooks: dict = {
+            "sdlc-session-context": {
+                "SessionStart": [
+                    {
+                        "type": "command",
+                        "command": f"python3 ./scripts/session-context.py --host antigravity --role {role}",
+                        "timeout": 5,
+                    }
+                ]
             },
-        )
+            "guard-sdlc-paths": {
+                "PreToolUse": [
+                    {
+                        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": f"python3 ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode write",
+                                "timeout": 5,
+                            }
+                        ],
+                    }
+                ]
+            },
+        }
+        if role != "solo":
+            agy_hooks["guard-dangerous-cmd"] = {
+                "PreToolUse": [
+                    {
+                        "matcher": "run_command",
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": f"python3 ./scripts/guard-dangerous-cmd.py --host antigravity --role {role}",
+                                "timeout": 5,
+                            }
+                        ],
+                    }
+                ]
+            }
+        write_json(target_dir / "hooks.json", agy_hooks)
         return
 
     if host == "claude":
@@ -762,6 +792,31 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                 "license": "MIT",
             },
         )
+        claude_pre_tool = [
+            {
+                "matcher": "Edit|MultiEdit|Write|NotebookEdit",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode write',
+                        "timeout": 5,
+                    }
+                ],
+            }
+        ]
+        if role != "solo":
+            claude_pre_tool.append(
+                {
+                    "matcher": "Bash",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host claude --role {role}',
+                            "timeout": 5,
+                        }
+                    ],
+                }
+            )
         write_json(
             target_dir / "hooks" / "hooks.json",
             {
@@ -778,28 +833,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             ],
                         }
                     ],
-                    "PreToolUse": [
-                        {
-                            "matcher": "Edit|MultiEdit|Write|NotebookEdit",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode write',
-                                    "timeout": 5,
-                                }
-                            ],
-                        },
-                        {
-                            "matcher": "Bash",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host claude --role {role}',
-                                    "timeout": 5,
-                                }
-                            ],
-                        },
-                    ],
+                    "PreToolUse": claude_pre_tool,
                 }
             },
         )
@@ -850,6 +884,31 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                 },
             },
         )
+        codex_pre_tool = [
+            {
+                "matcher": "apply_patch|Edit|Write",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
+                        "timeout": 5,
+                    }
+                ],
+            }
+        ]
+        if role != "solo":
+            codex_pre_tool.append(
+                {
+                    "matcher": "Bash",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host codex --role {role}',
+                            "timeout": 5,
+                        }
+                    ],
+                }
+            )
         write_json(
             target_dir / "hooks.json",
             {
@@ -866,28 +925,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             ],
                         }
                     ],
-                    "PreToolUse": [
-                        {
-                            "matcher": "apply_patch|Edit|Write",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
-                                    "timeout": 5,
-                                }
-                            ],
-                        },
-                        {
-                            "matcher": "Bash",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "command": f'python3 "${{PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host codex --role {role}',
-                                    "timeout": 5,
-                                }
-                            ],
-                        },
-                    ],
+                    "PreToolUse": codex_pre_tool,
                 }
             },
         )
@@ -895,6 +933,33 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
         return
 
     if host == "qwen":
+        qwen_pre_tool = [
+            {
+                "matcher": "write_file|edit|Edit|MultiEdit|Write|apply_patch",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "name": "guard-sdlc-paths-write",
+                        "command": f'python3 "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode write',
+                        "timeout": 5000,
+                    }
+                ],
+            }
+        ]
+        if role != "solo":
+            qwen_pre_tool.append(
+                {
+                    "matcher": "run_shell_command|Bash",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "name": "guard-dangerous-cmd",
+                            "command": f'python3 "${{extensionPath}}/scripts/guard-dangerous-cmd.py" --host qwen --role {role}',
+                            "timeout": 5000,
+                        }
+                    ],
+                }
+            )
         write_json(
             target_dir / "qwen-extension.json",
             {
@@ -915,30 +980,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             ],
                         }
                     ],
-                    "PreToolUse": [
-                        {
-                            "matcher": "write_file|edit|Edit|MultiEdit|Write|apply_patch",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "name": "guard-sdlc-paths-write",
-                                    "command": f'python3 "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode write',
-                                    "timeout": 5000,
-                                }
-                            ],
-                        },
-                        {
-                            "matcher": "run_shell_command|Bash",
-                            "hooks": [
-                                {
-                                    "type": "command",
-                                    "name": "guard-dangerous-cmd",
-                                    "command": f'python3 "${{extensionPath}}/scripts/guard-dangerous-cmd.py" --host qwen --role {role}',
-                                    "timeout": 5000,
-                                }
-                            ],
-                        },
-                    ],
+                    "PreToolUse": qwen_pre_tool,
                 },
             },
         )
@@ -1173,23 +1215,22 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
         "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 维护子项目全功能集成同壳的可读纯 HTML/CSS/JS 原型（SPA 单壳 `index.html` + `pages/*.js` 或多页共享 `shell.js`，禁编译打包 bundle 与孤立无外壳页；情景切换/重置/预设及 `./flow-*.html` 入口按需统一置于真实页面正上方带双重标注的独立顶栏，禁放业务导航），整目录覆盖同步至本机 Web Server 并始终发送统一主入口 `index.html` + 产品内点击路径给 PO（无论改动大小一律先置 `👀 待PO确认` 等确认后再开发）。 |",
         "design_solo": f"| **产品原型与弹性分级确认** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型` | 维护子项目同壳可读纯 HTML/CSS/JS 离线原型（演示辅助控件与默认免出的 `./flow-*.html` 统一隔离于顶部双重标注辅助栏），同步本机 Web Server 并发统一主入口 `index.html` + 点击路径：新页面/复杂改版先置 `👀 待PO确认` 等拍板，局部微调/修 Bug 免打断直通。 |",
         "scrum_lead": f"| **全量预检方案与锁死实施详情派单** | `{cmd_prefix}gzdc-sdlc-scrum` | `PO 要求开始开发当前 sprint，请检查全部 tasks 的实施详情并派单` | 从 `devBranch` 切出/同步 `{{x.y.z}}` 分支，全量检查 `sprint{{x.y.z}}` 全部 Tasks；对 `📝 待TL设计` 或补录裸单拟定原型与方案置为 `👀 待PO确认` 与 PO 拍板，全部锁死（置为 `⚪ 待Dev开发`）后 `git push` 派单。 |",
-        "scrum_solo": f"| **需求拆单与热上下文直通开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的待办任务开发完` | 从 `devBranch` 切出 `{{x.y.z}}` 分支，**免建 `.WorkTree`、免拆波次、免中间排队态打卡**，直接在当前分支热上下文连续完成代码、单测、增量 SQL 与部署验证，一步更新为 `✅ QA通过({{env}})` / `✅ 已验证({{env}})`。 |",
+        "scrum_solo": "| **需求拆单与热上下文直通开发** | 自然语言直通（规则内建） | `开始把当前 sprint 里的待办任务开发完` | 从 `devBranch` 切出 `{x.y.z}` 分支，**免建 `.WorkTree`、免拆波次、免中间排队态打卡**，直接在当前分支热上下文连续完成代码、单测、增量 SQL 与部署验证，一步更新为 `✅ QA通过({env})` / `✅ 已验证({env})`。 |",
         "scrum_dev": f"| **免 `.WorkTree` 同目录聚类并发编码与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `切到当前版本分支 git pull，完成待开发任务自测后置为 🚀 待Ops部署并 git push` | 同步 `{{x.y.z}}` 锁定契约（优先 `🔧 待Dev修复` 再做 `⚪ 待Dev开发`），先短前缀打卡置 `🟡 Dev开发中`；`1~2` 个常规任务组直接在主工作区热上下文一气呵成写完，`>= 3` 个同文件聚类组（或 `2` 个跨端重型组）时加物理硬锁 `_sdlc/.parallel-lock` 同目录并发唤起零重叠 `AllowedFiles` 的 `gzdc-task-coder`，删锁收尾后统一跑 1 次全量测试构建 + `audit-sdlc.py`，置为 `🚀 待Ops部署` 并统一提交推送提测。 |",
         "db_infra": f"| **数据库与部署配置变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |",
+        "db_infra_solo": "| **DB 双轨、多环境部署与就地验证** | 自然语言直通（规则内建） | `检查 DB 影响并部署到本地/测试环境验证（或经我确认部署 Prd）` | 保护已提交 `full/` 基线，在 `delta/{x.y.z}/` 与扁平化 `deploy/infra/<env>/` 维护脚本；非生产免确认部署并按 `_sdlc/test/` 直连实测（**问题当场直修重验**，一步置 `✅ QA通过({env})`），`prd` 必过 `audit-sdlc.py --mode pre-release` + 用户确认 + 只读冒烟。 |",
         "migrate": f"| **本地 Scrum 迁至 Outline** | `{migrate_cmd}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |",
         "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 15 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
         "audit_solo": "| **秒级合规与发版门禁自检** | `python3 <plugin>/scripts/audit-sdlc.py` | `提交或发版前检查当前项目的 _sdlc 合规性` | `<50ms` 零依赖确定性核查 `manifest.json <-> README.md`、冻结端隔离、Scrum 表格、离线 HTML 原型与 `full/` 基线安全（`deliverable / pre-release / post-archive`），免冷启动审计子智能体。 |",
         "gate": f"| **发版前 Go/No-Go 就绪守门** | `{agent_gate_cmd}` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{{x.y.z}}` 任务均已 `✅ QA通过({{env}})`（无 `❌ QA未通过({{env}})` / `🔧 待Dev修复` / `⚠️ 待*裁决` 阻断）、环境编排齐备与 `delta/` 增量脚本命名合规无空文件。 |",
         "ops": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{{x.y.z}}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，缺 `03_Data` 或报错置 `🔧 待Dev修复` 打回开发、2 次未过置 `⚠️ 待PO裁决` 熔断通知 PO；仅 `prd` 需 `pre-release` + `⏳ 待PO批准上线` PO 确认，异常置 `⚠️ 待PO裁决` 即刻通知 PO），部署 `{{env}}` 完成后置为 `🔵 待QA验收({{env}})` 交接 `@QA`。 |",
-        "ops_solo": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `检查 DB 存量数据影响并部署到本地/测试环境（或经我确认部署 Prd）` | 对比 `delta/{{x.y.z}}/` 与目标库结构/数据（`local/dev/test/uat/cs` 免确认自动跑空库 `full/` 或增量 `delta/` + 扁平化 `infra/` 部署；`prd` 先跑 `audit-sdlc.py --mode pre-release` 并经用户确认后执行）。 |",
         "qa": f"| **增量审查、实测/冒烟与缺陷建单** | `{cmd_prefix}gzdc-sdlc-qa` | `对已部署至目标环境的 🔵 待QA验收({{env}}) 任务做按单增量审查与业务实测（或对 Prd 变更面做无损只读 Smoke Test）` | 免重跑 `audit-sdlc.py`/本地编译单测、采信 `@Ops` `/health` 探针、无 UI 变更免读原型、同 commit 跨环境晋级免重审：无问题置 `✅ QA通过({{env}})`（全量通过且无待修单时交接 `@Tech-Lead` 汇总汇报）；有问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（非生产置 `🔧 待Dev修复` 派回修复、`prd` 置 `⚠️ 待PO裁决` 告警 PO；严重置原任务 `❌ QA未通过({{env}})`，小问题置 `✅ QA通过({{env}})`）。 |",
-        "qa_solo": f"| **增量自审、就地直修与生产冒烟** | `{cmd_prefix}gzdc-sdlc-qa` | `对当前已部署环境做增量审查与实测（或对 Prd 做只读 Smoke Test）` | 按 `_sdlc/test/` 及变更业务接口直连实测（免重跑本地已通过单测）；**非生产发现问题直接当场改码修好重验**（免建缺陷单自己派自己），一步置 `✅ QA通过({{env}})`；`Prd` 严格执行无损只读 Smoke Test。 |",
         "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送 `refs/tags/{{x.y.z}}` 后删除本地与远端 `{{x.y.z}}` 分支。 |",
         "archive_solo": f"| **正式上线五步收口归档** | `{cmd_prefix}gzdc-sdlc-archive` | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，合并 `{{x.y.z}}` 回 `devBranch` 打 Tag 删分支，并运行 `audit-sdlc.py --mode post-archive` 秒级终验。 |",
     }
 
     if role == "solo":
-        keys = ("init", "design_solo", "scrum_solo", "db_infra", "migrate", "audit_solo", "ops_solo", "qa_solo", "archive_solo")
+        keys = ("init", "design_solo", "scrum_solo", "db_infra_solo", "migrate", "audit_solo", "archive_solo")
     elif role == "tech-lead":
         keys = ("init", "design", "scrum_lead", "migrate", "audit", "archive")
     elif role == "developer":
@@ -1485,6 +1526,23 @@ def generate_into(output_root: Path) -> None:
                 CORE_DIR / subdir, target_dir / subdir, tokens, label, role=role
             )
 
+        # For Antigravity `solo`: keep on-disk `rules/AGENTS.md` minimal (<300B activation pointer)
+        # while placing the full rendered `solo` rules at `scripts/solo_rules.md` for SessionStart injection
+        # only when `_sdlc/` is present in the workspace.
+        if role == "solo" and host == "antigravity":
+            full_solo_rules_path = target_dir / "rules" / "AGENTS.md"
+            (target_dir / "scripts" / "solo_rules.md").write_text(
+                full_solo_rules_path.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            minimal_ptr_raw = (CORE_DIR / "rules" / "AGENTS.antigravity-solo.md").read_text(
+                encoding="utf-8"
+            )
+            full_solo_rules_path.write_text(
+                render_placeholders(minimal_ptr_raw, tokens, label),
+                encoding="utf-8",
+            )
+
         # Copy and render only the skills assigned to this role
         for skill_name in rcfg["skills"]:
             copy_and_render_tree(
@@ -1498,6 +1556,10 @@ def generate_into(output_root: Path) -> None:
         # Compile only the host-specific subagents assigned to this role
         for agent_name in rcfg["agents"]:
             agent_md = CORE_DIR / "agents" / f"{agent_name}.md"
+            if role == "solo":
+                solo_agent_md = CORE_DIR / "agents" / f"{agent_name}.solo.md"
+                if solo_agent_md.is_file():
+                    agent_md = solo_agent_md
             build_agent_file(target_dir, host, tokens, agent_md, label)
 
         # Write host manifests, hooks, installer, and README

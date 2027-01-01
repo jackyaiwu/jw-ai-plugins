@@ -25,11 +25,13 @@ from _sdlc_utils import (
     has_active_init_lock,
     has_active_parallel_lock,
     is_ops_initial_full_env_seed,
+    is_uncommitted_or_pre_baseline_full_file,
     load_manifest,
     match_parallel_lock_protected,
     matches_sdlc_pattern,
     resolve_host,
     resolve_role,
+    resolve_role_at_sdlc_root,
     resolve_target_root_and_rel,
     strip_leading_dot_slash,
     walk_up_for_sdlc,
@@ -66,7 +68,6 @@ READ_PATH_KEYS = (
 )
 GREP_TOOL_NAMES = frozenset({"Grep", "grep_search", "grep"})
 GLOB_TOOL_NAMES = frozenset({"Glob", "glob", "find_by_name"})
-DIR_LIST_TOOL_NAMES = frozenset({"list_dir", "list_directory", "LS"})
 ROOT_SCAN_SENSITIVE_TOOLS = GREP_TOOL_NAMES | GLOB_TOOL_NAMES
 
 SUBSTANTIVE_STMT_RE = re.compile(
@@ -178,7 +179,7 @@ def extract_target_entries(
         if tool_name == "apply_patch":
             return []
 
-    keys = READ_PATH_KEYS if mode == "read" else WRITE_PATH_KEYS
+    keys = WRITE_PATH_KEYS if mode == "write" else READ_PATH_KEYS
     target_path = ""
     for key in keys:
         val = args.get(key)
@@ -186,10 +187,20 @@ def extract_target_entries(
             target_path = val.strip()
             break
 
+    if mode == "write":
+        if not target_path:
+            return []
+        is_create = (
+            tool_name in ("write_file", "write_to_file", "Write", "")
+            and args.get("Append") is not True
+        )
+        content = args.get("Content") or args.get("CodeContent") or args.get("content")
+        return [(target_path, content if isinstance(content, str) else None, is_create)]
+
     entries: list[tuple[str, Optional[str], bool]] = []
     has_narrowing_glob = False
 
-    if mode == "read" and tool_name not in GREP_TOOL_NAMES:
+    if tool_name not in GREP_TOOL_NAMES:
         raw_pat = (
             args.get("glob")
             if tool_name not in GLOB_TOOL_NAMES and args.get("glob")
@@ -201,7 +212,7 @@ def extract_target_entries(
                 has_narrowing_glob = True
                 combined = os.path.join(target_path, prefix) if target_path else prefix
                 entries.append((combined, None, False))
-    elif mode == "read" and tool_name in GREP_TOOL_NAMES:
+    else:
         raw_globs: list[str] = []
         for gkey in ("glob", "include"):
             gv = args.get(gkey)
@@ -217,13 +228,8 @@ def extract_target_entries(
                 combined = os.path.join(target_path, prefix) if target_path else prefix
                 entries.append((combined, None, False))
 
-    if target_path and not (mode == "read" and has_narrowing_glob and target_path in (".", "./")):
-        is_create = (
-            tool_name in ("write_file", "write_to_file", "Write", "")
-            and args.get("Append") is not True
-        )
-        content = args.get("Content") or args.get("CodeContent") or args.get("content")
-        entries.insert(0, (target_path, content if isinstance(content, str) else None, is_create))
+    if target_path and not (has_narrowing_glob and target_path in (".", "./")):
+        entries.insert(0, (target_path, None, False))
 
     return entries
 
@@ -282,19 +288,22 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
 
     host = resolve_host(argv, payload)
     base_dir = get_base_dir(payload)
-    role = resolve_role(argv, base_dir)
+    # Skip `.role.*.md` upward directory walks when running as `solo` without `GZDC_SDLC_ROLE`
+    role = resolve_role(argv, base_dir, skip_upward_anchor_scan=True)
 
     tool_name, args = extract_tool_invocation(payload)
     entries = extract_target_entries(tool_name, args, mode)
     if not entries:
         if mode == "read" and tool_name in ROOT_SCAN_SENSITIVE_TOOLS:
             for r in find_all_sdlc_roots(payload):
+                eff_r_role = resolve_role_at_sdlc_root(role, r)
                 frozen = get_frozen_patterns(load_manifest(r))
                 if frozen:
-                    return _build_frozen_root_scan_block(host, role, frozen)
+                    return _build_frozen_root_scan_block(host, eff_r_role, frozen)
         return build_pre_tool_decision(host, allow=True)
 
     manifest_cache: dict[str, dict] = {}
+    root_role_cache: dict[str, str] = {}
 
     for target_path, content, is_create in entries:
         # 0. Global & external anti-tamper protection ALWAYS runs before `_sdlc/` root filtering
@@ -341,6 +350,15 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                             )
                 continue
 
+        eff_role = root_role_cache.get(root)
+        if eff_role is None:
+            eff_role = resolve_role_at_sdlc_root(role, root)
+            root_role_cache[root] = eff_role
+        if mode == "write" and eff_role != role:
+            tamper_err = check_global_or_anchor_tamper(eff_role, target_path, base_dir)
+            if tamper_err:
+                return build_pre_tool_decision(host, allow=False, reason=tamper_err, hard_deny=True)
+
         manifest = manifest_cache.get(root)
         if manifest is None:
             manifest = load_manifest(root)
@@ -354,7 +372,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
             and tool_name in ROOT_SCAN_SENSITIVE_TOOLS
             and rel_posix in ("", ".")
         ):
-            return _build_frozen_root_scan_block(host, role, frozen_list)
+            return _build_frozen_root_scan_block(host, eff_role, frozen_list)
 
         # 2. Frozen / inactive subproject protection (both read & write modes)
         for fp in frozen_list:
@@ -367,7 +385,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                         f"[gzdc-sdlc] 目标路径 `{rel_posix}` 位于已冻结（`inactive`）子项目 `{fp}` 内。"
                         f"按项目铁律严禁{action_word}冻结子项目，请确认用户是否已在本轮显式要求解冻。"
                     ),
-                    hard_deny=(role in ("developer", "ops", "qa")),
+                    hard_deny=(eff_role in ("developer", "ops", "qa")),
                 )
 
         if mode == "read":
@@ -377,11 +395,11 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
         if has_active_parallel_lock(root):
             clean_rel_lock = strip_leading_dot_slash(rel_posix)
             if clean_rel_lock == PARALLEL_LOCK_REL:
-                role_lock_err = check_role_write_restriction(role, rel_posix, root=root)
+                role_lock_err = check_role_write_restriction(eff_role, rel_posix, root=root)
                 if role_lock_err:
                     return build_pre_tool_decision(host, allow=False, reason=role_lock_err, hard_deny=True)
                 if (
-                    role in ("solo", "developer")
+                    eff_role in ("solo", "developer")
                     and len(entries) == 1
                     and _is_pure_apply_patch_delete(tool_name, args)
                 ):
@@ -411,7 +429,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
                 )
 
         # Fast-path for solo business code edits outside `_sdlc/` when no custom external protectedFullPaths exist
-        if role == "solo" and not rel_posix.startswith("_sdlc/") and ".role." not in rel_posix:
+        if eff_role == "solo" and not rel_posix.startswith("_sdlc/") and ".role." not in rel_posix:
             extra_full = manifest.get("protectedFullPaths")
             if not isinstance(extra_full, list) or all(
                 not isinstance(p, str) or p.strip().startswith("_sdlc/") for p in extra_full
@@ -432,7 +450,7 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
             )
 
         # 4. Role-based write isolation (TechLead / Developer / Ops / QA separation of duties -> unconditional hard deny)
-        role_reason = check_role_write_restriction(role, rel_posix, root=root)
+        role_reason = check_role_write_restriction(eff_role, rel_posix, root=root)
         if role_reason:
             return build_pre_tool_decision(host, allow=False, reason=role_reason, hard_deny=True)
 
@@ -441,31 +459,34 @@ def run_with_payload(payload: Any, argv: list[str]) -> dict[str, Any]:
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):
                 continue
-            if role == "ops" and is_ops_initial_full_env_seed(root, rel_posix):
+            if eff_role == "ops" and is_ops_initial_full_env_seed(root, rel_posix):
                 continue
-            if role in ("developer", "ops", "qa"):
+            if eff_role in ("developer", "ops", "qa"):
                 return build_pre_tool_decision(
                     host,
                     allow=False,
                     reason=(
-                        f"[gzdc-sdlc · {role} 角色门禁] 严禁修改生产全量基线文件 `{rel_posix}`。"
+                        f"[gzdc-sdlc · {eff_role} 角色门禁] 严禁修改生产全量基线文件 `{rel_posix}`。"
                         "研发测试期仅允许维护 `delta/{x.y.z}/` 增量脚本，正式上线后的 `full/` 合流仅由 @Tech-Lead 执行。"
                     ),
                     hard_deny=True,
                 )
-            if role in ("solo", "tech-lead") and (
+            if eff_role in ("solo", "tech-lead") and (
                 (is_create and not os.path.exists(abs_target))
+                or is_uncommitted_or_pre_baseline_full_file(root, rel_posix, manifest)
                 or has_active_init_lock(root)
                 or has_active_archive_lock(root, manifest)
             ):
                 continue
+            full_hint = (
+                "研发测试期严禁修改数据库 `full/` 基线（仅在正式上线执行 `gzdc-sdlc-archive` 合流时允许修改）。"
+                if eff_role == "solo"
+                else "研发测试期严禁修改数据库 `full/` 基线（正式上线执行 `gzdc-sdlc-archive` 时可先写入 `_sdlc/.archive-lock` 免弹窗合流）。"
+            )
             return build_pre_tool_decision(
                 host,
                 allow=False,
-                reason=(
-                    f"[gzdc-sdlc] 即将修改生产全量基线文件 `{rel_posix}`。"
-                    "研发测试期严禁修改数据库 `full/` 基线（正式上线执行 `gzdc-sdlc-archive` 时可先写入 `_sdlc/.archive-lock` 免弹窗合流）。请确认是否允许本次写入。"
-                ),
+                reason=f"[gzdc-sdlc] 即将修改生产全量基线文件 `{rel_posix}`。{full_hint}请确认是否允许本次写入。",
                 hard_deny=False,
             )
 

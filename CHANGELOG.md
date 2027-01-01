@@ -5,6 +5,16 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.13.0] - 2027-01-01
+
+### Changed
+- **个人单兵全栈版（`solo`：`gzdc-sdlc-{antigravity,claude,codex,qwen}`）桌面 AI 零摩擦深度减负（16 个 4 角色团队版保持全套命令门禁与协同机制不变）**：
+  - **移除 `solo` 模式的 `guard-dangerous-cmd` Shell PreToolUse Hook**：`solo` 四端配置不再挂载 `guard-dangerous-cmd` 也不再打包 `guard-dangerous-cmd.py` / `_guard_cmd_core.py`，将 Shell 命令安全交回本地桌面 AI 工具（Antigravity / Claude Code / Codex / Qwen Code）原生沙箱与交互审批，彻底消除每次执行测试/构建/Git 命令的额外 Python Hook 进程开销；保留 `guard-sdlc-paths.py --mode write`（保护已提交 `full/` 基线、`frozenPaths` 与 `_ref.md` 防双写）及 `<50ms` `audit-sdlc.py`（16 个团队角色包 `TechLead / Developer / Ops / QA` 完整保留 `guard-dangerous-cmd`）。
+  - **去除 `solo` 临时锁文件仪式与未提交 `full/*.sql` 无锁多次编辑支持**：从 `solo` 规则、技能与接入管家中全面移除 `.init-lock`、`.archive-lock`、`.prd-deploy-lock`、`.parallel-lock` 锁文件操作；升级 `_guard_paths_core.py`（`is_uncommitted_or_pre_baseline_full_file`），允许 Git 仓库首次初始化或存量迁入期间尚未提交入 `HEAD` / `<devBranch>` 基线的 `full/*.sql` 直接创建与多次编辑（提交落定基线后自动恢复保护）；`solo` 无 `GZDC_SDLC_ROLE` 时跳过向上级父目录扫描 `.role.*.md` 锚点并短路 `--mode write` 路径提取。
+  - **`solo` 暴露技能由 9 个整合收敛为 4 个高频核心命令**：保留 `gzdc-sdlc-init`、`gzdc-sdlc-design`、`gzdc-sdlc-migrate-outline`、`gzdc-sdlc-archive`，将 `scrum / db / infra / ops / qa` 的单人极简规范完整折叠内建至 `solo` 8 条核心铁律（团队角色包的技能分配保持不变）。
+  - **非 `_sdlc/` 普通工作区 100% 零上下文污染**：工作区不存在 `_sdlc/` 时，`session-context.py`（`--role solo`）直接返回 `{}` 零注入；`gzdc-sdlc-antigravity` 磁盘常驻 `rules/AGENTS.md` 缩减为 `<300B` 的极简激活边界指针，仅当工作区存在 `_sdlc/` 时由 `SessionStart` 动态按需注入完整 `solo` 8 条核心铁律。
+  - **新增纯粹 `solo` 初始化模板与轻量老项目热上下文直通迁入**：新增 `manifest.json.solo.tpl`、`sprint.md.solo.tpl`、`scrum_readme.md.solo.tpl`、`backlog.md.solo.tpl` 与 `gzdc-project-onboarder.solo.md`（彻底剔除 `hubConfigRevision`、`.role.*.md`、`📝 待TL设计` 与小改强制停顿文案），常规中小型老项目支持直接在主会话热上下文 `git mv` 迁入并同步引用，免去双次冷启动子智能体。
+
 ## [2.12.1] - 2027-01-01
 
 ### Fixed
